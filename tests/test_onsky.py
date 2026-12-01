@@ -100,7 +100,7 @@ class TestOneNight(TempData):
 
     def test_cloud_bump(self):
         ds, t = night(cloud_mag=0.08)
-        r = onsky.analyse(ds, None, 356, 300)
+        r = onsky.analyse(ds, (0.20, "profile"), 356, 300)                    # a measured k, as a profile gives
         self.assertTrue(r.photometric)                                        # the clear hours on either side
         self.assertLess(r.phot_hours, r.run_hours - 0.2)
         self.assertLess(abs(r.zp1 - t["zp1"]), 0.01)                          # the bump is not in the zero point

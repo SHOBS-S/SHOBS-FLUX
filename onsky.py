@@ -1101,7 +1101,7 @@ def _fit_stretch(st: Stretch, ds: Dataset, zf, bins, k_try: float, k_prior, prio
     st.marginal = bool(math.isfinite(st.trend) and abs(st.trend) >= TREND_MAG)
 
 
-def _find_all(ds: Dataset, zf, ok, bins, width, k_try, k_prior, prior_measured, zp_ref) -> list:
+def _find_all(ds: Dataset, zf, ok, bins, width, k_try, k_prior, prior_measured, zp_ref, k_known=None) -> list:
     seg = np.asarray([str(v or "") for v in (ds.segment if ds.segment is not None and len(ds.segment) == len(zf)
                                              else [""] * len(zf))], dtype=object)
     flat = zf + k_try * (ds.airmass - 1.0)
@@ -1133,7 +1133,9 @@ def _find_all(ds: Dataset, zf, ok, bins, width, k_try, k_prior, prior_measured, 
         top = max(mine, key=lambda s: s.zp1)
         for s in mine:
             own_k = math.isfinite(s.k) and math.isfinite(top.k)
-            doubt = 0.0 if own_k else 0.02 * abs(s.x_mean - top.x_mean)
+            # a borrowed k's error times the airmass gap looks like cloud: 0.02 per airmass for a measured k, 0.1
+            # for a typical one (a site's k can be 0.1 off the band's typical value)
+            doubt = 0.0 if own_k else (0.02 if k_known else 0.10) * abs(s.x_mean - top.x_mean)
             if s.zp1 < top.zp1 - CIRRUS_MAG - doubt:
                 s.cirrus, s.cirrus_ref, s.cirrus_words = True, top.zp1, "the night's clearest stretch"
     return sorted(out, key=lambda s: s.jd0)
@@ -1151,7 +1153,7 @@ def _judge_stretches(res: NightResult, zf, ok, k_prior, zp_ref) -> None:
     kp, src = k_prior if k_prior and k_prior[0] is not None and math.isfinite(k_prior[0]) else \
         (TYPICAL_K.get(ds.catalog_band, 0.2), "typical")
     k_try = kp
-    sts = _find_all(ds, zf, ok, bins, width, k_try, k_prior, prior_measured, zp_ref)
+    sts = _find_all(ds, zf, ok, bins, width, k_try, k_prior, prior_measured, zp_ref, k_known=prior_measured)
 
     def used(group):
         counted = [s for s in group if s.counted]
@@ -1163,7 +1165,7 @@ def _judge_stretches(res: NightResult, zf, ok, k_prior, zp_ref) -> None:
     if ks:
         k_night, _e = wmean([a for a, _ in ks], [b for _, b in ks])
         if math.isfinite(k_night) and abs(k_night - k_try) > 0.005:
-            again = _find_all(ds, zf, ok, bins, width, k_night, k_prior, prior_measured, zp_ref)
+            again = _find_all(ds, zf, ok, bins, width, k_night, k_prior, prior_measured, zp_ref, k_known=True)
             if any(math.isfinite(s.k) for s in used(again)):
                 sts, k_try = again, k_night
     res.stretches = sts
