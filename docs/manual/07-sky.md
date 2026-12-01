@@ -64,7 +64,7 @@ The site is never stored in a profile: each SHOBS program keeps its own.
 ## Running it
 
 Press the green **Run**. The busy bar runs while the logs (or the folder) are read and judged. The status strip
-gives the headline, for example *On-sky run: 34 nights (29 photometric); zero point TG 20.593 ± 0.004, k 0.190,
+gives the headline, for example *On-sky run: 33 nights (29 photometric); zero point TG 20.589 ± 0.003, k 0.190,
 seeing 4.4″.*
 
 ## How nights are judged
@@ -169,7 +169,7 @@ shows them whole when you hold the pointer on it.
 - **every night's zero point**, the chosen night marked;
 - **every night's seeing**.
 
-![One night picked: its zero point against airmass and through the night, beside every night's zero point and seeing](img/07-sky-night.png)
+![One night picked (16 Nov 2026, MP UMa): thin cloud, then dew; its timeline and the ⚠ in its findings](img/07-sky-night.png)
 
 On the right, the **Findings** tab says what the run found: with no night picked, how many hours of the runs were
 clear and which nights looked like dew; for the picked night, its clear stretches, dew or cloud, its stars set aside

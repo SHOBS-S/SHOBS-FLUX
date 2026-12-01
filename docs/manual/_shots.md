@@ -1,4 +1,12 @@
-# Screenshots (SHOBS-FLUX manual, 1.0.1 edition)
+# Screenshots (SHOBS-FLUX manual, 1.1.0 edition)
+
+**1.1.0 (1 Dec 2026):** retaken from 1.1.0 (`Retake 1.1.0 shots.bat` = Take FLUX shots.bat bench sky history credits,
+then `Retake sky 1.1.0.bat` and `Retake history 1.1.0.bat`) on a fresh COPY of `.shobs` (1 Dec), after FLUX's first
+start had judged its runs again and learned its system profiles again: `01-window-parts.png` (the bench-page capture;
+sidebar Version 1.1.0), `07-sky-page.png` (wider columns, the timeline of 30 Nov GSC 03308-00462 with clear stretches
+and cloud, All nights findings), `07-sky-night.png` (16 Nov MP UMa: thin cloud, then the dew ⚠), `09-history-page.png`
+(the re-judged zero point trend; the copy's folder path shown as `C:\Users\<you>\.shobs`) and `11-credits-page.png`
+(1.1.0); `09-report-page.png` is page 4 of the new shared-copy report (150 dpi). The other shots' pages did not change (their sidebar still says 1.0.0).
 
 **1.0.1 (13 Nov 2026):** retaken from 1.0.1 with the same driver and the same copy of `.shobs` (Take FLUX shots.bat
 bench history credits): `01-window-parts.png` (= the new bench-page capture; sidebar Version 1.0.1),
@@ -22,7 +30,7 @@ CDK1000 / Andor profile) in a picker or list that shows; the main window maximiz
 | `img/05-save-camera.png` | 5 | Save to camera profile… window after that run. |
 | `img/06-dark-page.png` | 6 | Dark run on the dark library (W:\Exoplanet\Darks or similar), Findings tab. |
 | `img/07-sky-page.png` | 3, 7 | SHOBS-P's on-sky logs, the 14" RC setup, Run; the nights table and Findings. |
-| `img/07-sky-night.png` | 7 | One photometric night picked: its four pictures. |
+| `img/07-sky-night.png` | 7 | 1.1.0: 16 Nov 2026 MP UMa picked (thin cloud then dew): its four pictures and the dew ⚠. |
 | `img/08-profiles-page.png` | 8 | The ASI2600MC camera profile. |
 | `img/08-roll-back.png` | 8 | Roll back… on that profile, one earlier revision picked. |
 | `img/08-spec-curves.png` | 8 | Spec curves…, ZWO ASI2600MC, Gain curve. |
