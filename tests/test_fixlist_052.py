@@ -184,7 +184,7 @@ class TestHistoryValues(TempData):
         self.assertNotIn("bands.zero_point_low_scale", keys)
 
     def test_rules_version_raised(self):
-        self.assertEqual(history.RULES_VERSION, "0.5.2")
+        self.assertEqual(history.RULES_VERSION, "1.1.0")           # raised again in 1.1.0 (#5 stretches)
 
 
 class TestNewerLogWords(TempData):

@@ -635,9 +635,13 @@ def remove_unsaved_folder_runs() -> list[dict]:
 #   check runs     logged without a reason (FLUX 0.1) get one from their stored numbers.
 # A run judged again carries "rules": RULES_VERSION in its summary; raising RULES_VERSION makes it happen again.
 
-RULES_VERSION = "0.5.2"
+RULES_VERSION = "1.1.0"
 # 0.5.2: SHOBS-P 2.3.0 logs (format 2) carry their own electron scale; a zero point from an older log (flat factor
 #        left out, ~0.4 mag too faint on an OSC) is kept as bands.zero_point_low_scale, never in the zero point trend.
+# 1.1.0: nights judged in photometric stretches (GitHub #5): a night with cloud or dew in part of it gives the zero
+#        point and extinction of its clear stretches; a cloudy night is a plain note, not a ⚠. Every system profile
+#        with on-sky values is then learned again from its setup's logs and saved as a NEW revision (relearn_profiles;
+#        the one before stays in history/, so Roll back on the Profiles page puts it back).
 
 
 def _version(text) -> tuple | None:
@@ -775,7 +779,7 @@ def _night_status(r) -> str:
     except Exception:
         if not r.usable or any(k == "bad" for k, _t in r.lines):
             return "bad"
-        return "warn" if not r.photometric or any(k == "warn" for k, _t in r.lines) else "ok"
+        return "warn" if any(k == "warn" for k, _t in r.lines) else "ok"
 
 
 def _ds_focal(ds):
@@ -976,3 +980,102 @@ def dtg(when=None) -> str:
     now = when or datetime.now(timezone.utc)
     month = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")[now.month - 1]
     return now.strftime("%d%H%MZ ") + f"{month} {now:%y}"            # month in English whatever Windows' language
+
+
+# ---- the system profiles learned again by today's rules (1.1.0) --------------------------------------------------------
+
+def _onsky_profile(doc) -> bool:
+    """A system profile holding values its on-sky nights measured."""
+    for recs in ((doc or {}).get("bands") or {}).values():
+        for key in ("zero_point", "extinction_k", "fwhm_in_focus", "sky_brightness"):
+            if (recs or {}).get(key, {}).get("source") == "measured":
+                return True
+    return False
+
+
+def relearn_needed() -> list[str]:
+    """The system profiles (paths) whose on-sky values were learned before RULES_VERSION (cheap: profiles only)."""
+    out = []
+    for path in sp.list_profiles("systems"):
+        try:
+            doc = sp.load(path)
+        except sp.ProfileError:
+            continue
+        if doc.get("format") != sp.SYSTEM_FORMAT or not _onsky_profile(doc):
+            continue
+        if (doc.get("learning") or {}).get("rules") != RULES_VERSION:
+            out.append(path)
+    return out
+
+
+def relearn_profiles(step=None) -> list[dict]:
+    """Learn every system profile that needs it again from ALL of its setup's on-sky logs, as the Sky page's Run
+    and Save would today, and save each as a new revision (values you typed are kept; the revision before is kept in
+    history/ for Roll back). A profile whose logs are all gone only gets its rules mark. Returns [{"profile",
+    "revision", "nights", "changes"}]. Never raises for one profile (it is left as it was)."""
+    import onsky
+    paths = relearn_needed()
+    if not paths:
+        return []
+    try:
+        import settings
+        written_by = settings.WRITTEN_BY
+        skip = {str(n).lower() for n in (settings.load().get("sky_scratch_logs") or [])}
+    except Exception:
+        written_by, skip = "SHOBS-FLUX", set()
+    all_logs, _bad = onsky.read_logs([p for p in onsky.log_files(sp.onsky_dir(make=False))
+                                      if os.path.basename(p).lower() not in skip])
+    out = []
+    for path in paths:
+        try:
+            old = sp.load(path)
+            pid = old.get("profile_id") or ""
+            cam = old.get("camera_profile") or ""
+            tel = old.get("telescope") or {}
+            focal = sp._finite(tel.get("focal_header")) or sp._finite(tel.get("focal_mm"))
+            mine = [d for d in all_logs if d.camera_id == cam and _ds_focal(d) and focal
+                    and abs(_ds_focal(d) - focal) <= 0.03 * max(_ds_focal(d), focal)]
+            if not mine and not focal:
+                mine = [d for d in all_logs if d.camera_id == cam and not _ds_focal(d)]
+            doc = dict(old)
+            nights = 0
+            changes = 0
+            run_key = None
+            if mine:
+                if step:
+                    step(f"Learning system profile {pid} again by today's rules ({len(mine)} logs)")
+                ap, el = _tel_numbers(cam, focal, old)
+                summ = onsky.run_all(mine, old, ap, el)
+                changes = len(onsky.changes_for(summ, old))
+                run_key = new_run_key("sky")
+                doc = onsky.apply_to_profile(summ, old, written_by, run_key, keep_user=True)
+                nights = len({r.ds.night for r in summ.nights})
+            doc = dict(doc)
+            learning = dict(doc.get("learning") or {})
+            learning["rules"] = RULES_VERSION
+            learning["rejudged"] = {"rules": RULES_VERSION, "on": sp.now_iso(), "from_revision": old.get("revision"),
+                                    "why": "nights judged in photometric stretches (SHOBS-FLUX 1.1.0, GitHub #5)"}
+            doc["learning"] = learning
+            sp.save_profile(doc, written_by)
+            new = sp.load(path)
+            if mine:
+                try:
+                    import sky_page
+                    record_run("sky", sp.onsky_dir(make=False), sky_page.sky_summary(summ), camera_id=cam,
+                               system_id=pid, n_frames=sum(r.n_frames for r in summ.nights),
+                               status=sky_page.sky_status(summ), app=written_by,
+                               values=sky_page.sky_values(summ, pid), run_key=run_key)
+                except Exception as exc:             # the profile is saved; only its history line is missing
+                    try:
+                        import settings
+                        settings.log(f"re-learned profile {pid}: history line not written ({exc!r})")
+                    except Exception:
+                        pass
+            out.append({"profile": pid, "revision": new.get("revision"), "nights": nights, "changes": changes})
+        except Exception as exc:
+            try:
+                import settings
+                settings.log(f"learning system profile {path} again failed (left as it was): {exc!r}")
+            except Exception:
+                pass
+    return out

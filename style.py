@@ -294,10 +294,12 @@ def fit_headings(tree: ttk.Treeview, samples: dict | None = None) -> None:
 
 class HeadingTips:
     """A small hover note on a Treeview's column headings: what each column means (tips: column → words). Shown
-    after a short pause while the pointer is on a heading, gone when it leaves."""
+    after a short pause while the pointer is on a heading, gone when it leaves. With cells=True (1.1.0) a cell whose
+    text is cut off by its column shows its full text the same way."""
 
-    def __init__(self, tree: ttk.Treeview, tips: dict):
+    def __init__(self, tree: ttk.Treeview, tips: dict, cells: bool = False):
         self.tree, self.tips = tree, dict(tips)
+        self.cells = cells
         self.tip = None
         self.col = None
         self._job = None
@@ -316,22 +318,49 @@ class HeadingTips:
         except (tk.TclError, ValueError):
             return None
 
+    def cell_text_at(self, x: int, y: int) -> str | None:
+        """The full text of the cell at (x, y) when its column cuts it off, else None."""
+        try:
+            if self.tree.identify_region(x, y) != "cell":
+                return None
+            iid = self.tree.identify_row(y)
+            i = int(self.tree.identify_column(x).lstrip("#")) - 1
+            cols = self.tree["columns"]
+            if not iid or not 0 <= i < len(cols):
+                return None
+            text = str(self.tree.set(iid, cols[i]) or "")
+            if not text:
+                return None
+            from tkinter import font as tkfont
+            need = tkfont.Font(self.tree, font=font(10)).measure(text) + px(self.tree, 10)
+            return text if need > int(self.tree.column(cols[i], "width")) else None
+        except (tk.TclError, ValueError):
+            return None
+
     def _motion(self, e):
         c = self.column_at(e.x, e.y)
-        if c == self.col:
+        key = c
+        words = self.tips.get(c) if c else None
+        if c is None and self.cells:
+            words = self.cell_text_at(e.x, e.y)
+            key = ("cell", self.tree.identify_row(e.y), self.tree.identify_column(e.x)) if words else None
+        if key == self.col:
             return
         self._hide()
-        self.col = c
-        if c and self.tips.get(c):
-            self._job = self.tree.after(450, lambda: self.show(c, e.x_root, e.y_root))
+        self.col = key
+        if key and words:
+            self._job = self.tree.after(450, lambda: self.show_words(words, e.x_root, e.y_root))
 
     def show(self, c: str, x: int, y: int) -> None:
+        self.show_words(self.tips[c], x, y)
+
+    def show_words(self, words: str, x: int, y: int) -> None:
         self._job = None
         try:
             tip = tk.Toplevel(self.tree)
             tip.wm_overrideredirect(True)
             tip.wm_geometry(f"+{x + px(self.tree, 12)}+{y + px(self.tree, 16)}")
-            ttk.Label(tip, text=self.tips[c], style="Hint.TLabel", justify=tk.LEFT, padding=px(self.tree, 6),
+            ttk.Label(tip, text=words, style="Hint.TLabel", justify=tk.LEFT, padding=px(self.tree, 6),
                       relief="solid", borderwidth=1, wraplength=px(self.tree, 320)).pack()
             self.tip = tip
         except tk.TclError:
@@ -424,6 +453,11 @@ class BusyBar(ttk.Frame):
         self.bar = ttk.Progressbar(self, mode="indeterminate", length=px(parent, 110), style=bar_style)
         self.var = tk.StringVar()
         self.label = ttk.Label(self, textvariable=self.var, style=label_style)
+        # Tk keeps a frame at its last size when everything packed in it goes away, so the status words beside the
+        # bar would stay pushed right after a job (seen in SHOBS-DATA on Windows, 30 Nov 2026): a 1-pixel spacer
+        # always stays packed (1.1.0)
+        self._spacer = ttk.Frame(self, style=frame_style, width=1, height=1)
+        self._spacer.pack(side=tk.LEFT)
         self.jobs: dict[int, str] = {}           # token → words, oldest first
         self._next = 1
         self._show_job = None

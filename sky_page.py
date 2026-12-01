@@ -50,18 +50,20 @@ SCRATCH_PREF = "sky_scratch_logs"                    # folder-run logs never sav
 TEL_FIELDS = ("name", "aperture_mm", "elevation_m", "lat", "lon")
 # the nights table: (heading, width at 100 %, what the column means: the heading's hover note)
 NIGHT_HEADS = (("Night", 86, "The night's date (the evening's date); “imaging” for astrophotography frames."),
-               ("Target", 110, "The field's target as the log names it."),
+               ("Target", 150, "The field's target as the log names it."),
                ("Band", 44, "TG / TR / TB: the green, red or blue pixels of a color camera; a mono camera's filter."),
                ("Frames", 54, "Frames used from this night's log."),
                ("From", 64, "Who measured the night: SHOBS-P (its on-sky log) or FLUX (a folder of lights)."),
                ("Zero point", 76, "Magnitude that gives 1 e⁻/s at airmass 1."),
-               ("k", 92, "Extinction (mag per airmass): this night's own, or where it came from."),
-               ("Photometric", 82, "✔ = the zero point held steady in 10-minute bins; marginal = it drifted."),
-               ("Seeing ″", 110, "Star size (FWHM) in arcseconds; defocused and imaging runs are marked."),
+               ("k", 130, "Extinction (mag per airmass): this night's own, or where it came from."),
+               ("Photometric", 100, "✔ = the zero point held steady in 10-minute bins all run; 2.9/4.9 h = the clear "
+                                   "stretches' share of the run; marginal = it drifted; — = no clear stretch."),
+               ("Seeing ″", 150, "Star size (FWHM) in arcseconds; defocused and imaging runs are marked."),
                ("Sky mag/″²", 80, "Sky brightness in magnitudes per square arcsecond (bigger = darker)."),
                ("C_Y", 46, "Young's scintillation coefficient (Osborn et al. 2015)."),
                ("Between frames s", 108, "Seconds lost between frames (download, save and any delay you set)."),
-               ("Status", 320, "What the night was used for, or its worst finding."))
+               ("Status", 420, "What the night was used for, or its worst finding (hover over a cut-off cell to read "
+                                   "it whole)."))
 
 
 def resolve_system_id(name: str, focal, cam: str) -> str:
@@ -443,8 +445,10 @@ class SkyPage:
                              anchor="w" if c in ("night", "target", "band", "from", "seeing", "status", "phot")
                              else "e")
         # 0.6.0: every heading shows whole at any Windows scaling (100 %, 125 %, 150 %), with a hover note
-        style.fit_headings(self.tree, {"night": "2026-10-20", "from": "SHOBS-P", "zp": "20.200"})
-        self.head_tips = style.HeadingTips(self.tree, {c: tip for c, (_h, _w, tip) in zip(cols, NIGHT_HEADS)})
+        style.fit_headings(self.tree, {"night": "2026-10-20", "from": "SHOBS-P", "zp": "20.200",
+                                       "phot": "✔ 12.9/14.9 h"})
+        self.head_tips = style.HeadingTips(self.tree, {c: tip for c, (_h, _w, tip) in zip(cols, NIGHT_HEADS)},
+                                           cells=True)
         self.tree.tag_configure("old", foreground=GREY)
         self.tree.tag_configure("bad", foreground=style.BAD)
         vb = ttk.Scrollbar(tw, orient=tk.VERTICAL, command=self.tree.yview)
@@ -1329,9 +1333,9 @@ def night_status(r) -> str:
         return "bad"
     if any(k == "bad" for k, _t in r.lines):
         return "bad"
-    if not r.photometric or any(k == "warn" for k, _t in r.lines):
+    if any(k == "warn" for k, _t in r.lines):
         return "warn"
-    return "ok"
+    return "ok"                                       # 1.1.0: a cloudy night is a plain note (clouds are what they are)
 
 
 def night_row(r, s) -> tuple:
@@ -1356,8 +1360,21 @@ def night_row(r, s) -> tuple:
         status = f"⚠ set aside: {why}"
     return (ds.night + (" imaging" if r.imaging else ""), ds.target, ds.band, r.n_frames or len(ds.jd), _from(ds),
             _fmt(r.zp1, 3), k,
-            ("marginal" if r.marginal else "✔") if r.photometric else "—", see, _fmt(r.sky_mag, 2), _fmt(r.cy, 2), _fmt(r.overhead_s, 1),
+            phot_words(r), see, _fmt(r.sky_mag, 2), _fmt(r.cy, 2), _fmt(r.overhead_s, 1),
             status or "used")
+
+
+def phot_words(r) -> str:
+    """The Photometric column (1.1.0): ✔ for a night clear all through, the clear share in hours ('✔ 2.9/4.9 h')
+    when only stretches of it were, 'marginal' when they drifted, — when none was clear."""
+    if not r.photometric:
+        return "—"
+    if r.marginal:
+        return "marginal"
+    run, ph = getattr(r, "run_hours", float("nan")), getattr(r, "phot_hours", float("nan"))
+    if math.isfinite(run) and math.isfinite(ph) and ph < 0.95 * run:
+        return f"✔ {ph:.1f}/{run:.1f} h"
+    return "✔"
 
 
 def run_lines(res: SkyRun) -> list:
@@ -1376,6 +1393,16 @@ def run_lines(res: SkyRun) -> list:
     if s.replaced:
         bits.append(f"{_plural(len(s.replaced), 'older run')} of the same nights replaced (not counted)")
     out.append(("info", "Nights: " + ", ".join(bits) + "."))
+    run_h = sum(r.run_hours for r in used if math.isfinite(getattr(r, "run_hours", float("nan"))))
+    ph_h = sum(r.phot_hours for r in used if r.photometric and math.isfinite(getattr(r, "phot_hours", float("nan"))))
+    if run_h > 0:
+        out.append(("info", f"Clear (photometric) stretches: {ph_h:.1f} of {run_h:.1f} hours of runs. A night with "
+                            "cloud or dew in part of it still gives its clear stretches (each night counts once)."))
+    dew = [r for r in used if getattr(r, "dew", None) is not None]
+    if dew:
+        out.append(("info", f"{_plural(len(onsky_nights(dew)), 'night')} looked like dew in part of the run ("
+                            + ", ".join(sorted({r.ds.night for r in dew}, reverse=True)[:5])
+                            + (", …" if len(onsky_nights(dew)) > 5 else "") + "); each night's findings say when."))
     newer = [p for p, why in res.bad if str(why).startswith(onsky.NEWER_WORDS)]
     damaged = len(res.bad) - len(newer)
     if newer:
@@ -1449,7 +1476,7 @@ def status_text(s) -> str:
     for band, b in sorted(s.bands.items(), key=lambda kv: -len(kv[1].zp_nights)):
         bits = []
         if math.isfinite(b.zp1):
-            bits.append(f"zero point {band} {b.zp1:.2f} ± {b.zp1_sigma:.2f}")
+            bits.append(f"zero point {band} {b.zp1:.3f} ± {b.zp1_sigma:.3f}")
         else:
             bits.append(f"no zero point {band} yet")
         if math.isfinite(b.k):

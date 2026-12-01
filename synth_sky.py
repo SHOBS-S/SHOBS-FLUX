@@ -139,6 +139,24 @@ def make_log(night: str = "2026-10-20", target: str = "Test Star", band: str = "
     return doc, truth
 
 
+RAGGED = (0.0, 0.10, 0.02, 0.12, 0.0, 0.09, 0.03, 0.11, 0.01)
+
+
+def ragged_cloud(doc: dict, scale: float = 1.0) -> dict:
+    """Clouds all night (1.1.0): the stars dim by a different amount in every 10-minute stretch of time (RAGGED ×
+    scale mag), so no 30-minute stretch holds within the photometric limits. Changes doc in place and returns it."""
+    fr = [f for f in doc["frames"] if f.get("jd_mid") is not None]
+    if not fr:
+        return doc
+    j0 = min(float(f["jd_mid"]) for f in fr)
+    for f in fr:
+        a = scale * RAGGED[int((float(f["jd_mid"]) - j0) * 144.0) % len(RAGGED)]
+        for st in (f.get("stars") or {}).values():
+            if isinstance(st, dict) and st.get("flux") is not None:
+                st["flux"] = round(st["flux"] * 10 ** (-0.4 * a), 3)
+    return doc
+
+
 def write_log(doc: dict, folder: str | None = None) -> str:
     d = folder or sp.onsky_dir()
     os.makedirs(d, exist_ok=True)

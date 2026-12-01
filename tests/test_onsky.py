@@ -25,6 +25,11 @@ def lookup(_cam):
     return PROF
 
 
+def night_status_words(r):
+    import sky_page
+    return sky_page.night_status(r)
+
+
 def night(**kw):
     doc, truth = synth_sky.make_log(**kw)
     return onsky.load_dataset(doc, lookup), truth
@@ -64,7 +69,8 @@ class TestOneNight(TempData):
         self.assertIn("varies", out.get("Field 7", ""))
         self.assertLess(abs(r.zp1 - t["zp1"]), 0.02)
 
-    def test_haze_is_not_photometric(self):
+    def test_haze_bump_is_left_out(self):
+        """1.1.0 (#5): a haze bump is cut out of the night; the clear hours on either side still count."""
         doc, t = synth_sky.make_log(airmass=(1.2, 1.2))
         # a haze bump in the middle of the night (not along the airmass track)
         n = len(doc["frames"])
@@ -73,8 +79,12 @@ class TestOneNight(TempData):
             for s in f["stars"].values():
                 s["flux"] *= dim
         r = onsky.analyse(onsky.load_dataset(doc, lookup), None, 356, 300)
-        self.assertFalse(r.photometric)
-        self.assertTrue(any("Not photometric" in x for _, x in r.lines))
+        self.assertTrue(r.photometric)
+        self.assertGreaterEqual(len([s for s in r.stretches if s.counted]), 2)
+        self.assertLess(r.phot_hours, r.run_hours - 0.2)
+        self.assertLess(abs(r.zp1 - t["zp1"]), 0.02)
+        self.assertTrue(any(x.startswith("Clouds or haze") for _, x in r.lines))
+        self.assertFalse(any("dew" in x for _, x in r.lines))           # it cleared again: cloud, not dew
 
     def test_flip_step_does_not_spoil_a_clear_night(self):
         ds, t = night(airmass=(1.1, 1.18), flip_after=60, flip_step=0.06)
@@ -90,7 +100,23 @@ class TestOneNight(TempData):
 
     def test_cloud_bump(self):
         ds, t = night(cloud_mag=0.08)
-        self.assertFalse(onsky.analyse(ds, None, 356, 300).photometric)
+        r = onsky.analyse(ds, None, 356, 300)
+        self.assertTrue(r.photometric)                                        # the clear hours on either side
+        self.assertLess(r.phot_hours, r.run_hours - 0.2)
+        self.assertLess(abs(r.zp1 - t["zp1"]), 0.01)                          # the bump is not in the zero point
+        cloud = [p for p in r.bad_parts if p.kind == "cloud"]
+        self.assertEqual(len(cloud), 1)
+        self.assertEqual(night_status_words(r), "ok")                         # a cloud is a plain note, no ⚠
+
+    def test_all_cloud_is_a_plain_note(self):
+        ds, t = night(cloud_mag=1.0, airmass=(1.2, 1.2))
+        for f in range(len(ds.jd)):                                          # ragged all night
+            ds.flux[f] *= 10 ** (-0.4 * 0.15 * (((f // 10) * 7) % 5))
+        r = onsky.analyse(ds, None, 356, 300)
+        self.assertFalse(r.photometric)
+        line = next(x for _, x in r.lines if x.startswith("Not photometric"))
+        self.assertNotIn("⚠", line)
+        self.assertFalse(any(k == "warn" for k, _ in r.lines), r.lines)
 
     def test_short_exposures(self):
         ds, t = night(exptime=0.75, overhead=30.0, n_frames=200, airmass=(1.08, 1.14),
@@ -246,10 +272,10 @@ class TestReviewCases(TempData):
         self.assertEqual(kept[0].run_id, "a")
 
     def test_k_far_from_the_profile_is_not_taken(self):
-        ds, t = night(haze_mag=0.15)                                         # haze along the airmass track
+        ds, t = night(haze_mag=0.15, n_frames=240)                           # haze along the airmass track
         r = onsky.analyse(ds, (0.20, "profile"), 356, 300)
         self.assertTrue(math.isnan(r.k))
-        self.assertTrue(any("far from your measured" in x for _, x in r.lines))
+        self.assertTrue(r.marginal or not r.photometric, r.lines)            # the slow haze is never called clean
 
     def test_flip_step_helper(self):
         z = np.r_[np.full(10, 20.0), np.full(10, 19.9)]

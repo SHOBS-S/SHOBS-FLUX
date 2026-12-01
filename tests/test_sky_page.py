@@ -54,7 +54,7 @@ def write_nights(n_frames: int = 80) -> list:
                dict(night="2026-10-20", seed=3, haze_mag=0.15)):
         doc, _t = synth_sky.make_log(n_frames=n_frames, **kw)
         if kw["night"] == "2026-10-20":
-            haze_bump(doc)
+            synth_sky.ragged_cloud(doc)                  # 1.1.0: cloudy all night (a bump alone leaves clear stretches)
         paths.append(synth_sky.write_log(doc))
     return paths
 
@@ -175,7 +175,7 @@ class TestSkyPage(TempData):
         self.assertEqual([v[0] for v in vals[:3]], ["2026-10-20", "2026-10-19", "2026-10-18"])
         self.assertEqual(vals[1][7], "✔")
         self.assertEqual(vals[0][7], "—")                                    # the hazy night
-        self.assertIn("Not photometric", vals[0][12])
+        self.assertEqual(vals[0][12], "not photometric: clouds or haze")     # 1.1.0: a plain note, no ⚠
         self.assertEqual(vals[1][12], "used")
         self.assertEqual(vals[1][4], "SHOBS-P")
         self.assertAlmostEqual(float(vals[1][5]), 20.2, delta=0.03)
