@@ -94,7 +94,7 @@ Highlights:
   *pier-side zero-point step* is evidence about the flat, not cloud. On the observatory's 66 runs (25 Sep–30 Nov
   2026) the photometric nights went from 26 to 46.
 - **Dew or cloud.** Outside the clear stretches: a smooth fade that does not clear, with the stars growing or the sky
-  brightening, is dew (⚠ *Looks like dew from 02:56 UT … Check the dew heater*, its start time kept with the night for
+  brightening (its own light, 5 % or more), is dew (⚠ *Looks like dew from 02:56 UT … Check the dew heater*, its start time kept with the night for
   SHOBS-SCHED); anything else is clouds or haze, a plain note. A cloudy night no longer carries a ⚠.
 - **The night's timeline:** the Sky page's top-right plot shades the clear stretches, thin cloud, dew and cloud, and
   marks the meridian flip.

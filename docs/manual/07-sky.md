@@ -109,10 +109,14 @@ stretch is *not photometric*; one with fewer than three bins is *too short to ju
 
 **Dew or cloud?** The parts of the night outside the clear stretches are looked at too:
 
-- **Dew:** the zero point fades **smoothly** and does not come back later, while the **stars grow** (8 % or more) or
-  the **sky brightens** (0.05 mag/″² or more, measured against the stars). That is something you can fix, so it gets
-  a ⚠: *⚠ Looks like dew from 02:56 UT: … Check the dew heater.* The time dew started is kept with the night.
-- **Clouds or haze:** anything else, a ragged fade, or one that clears again. A plain note: clouds are what they are.
+- **Dew:** the zero point fades **smoothly** for at least half an hour and does not come back later, while the
+  **stars grow** (8 % or more) or the **sky's own light rises** (5 % or more; dew scatters light). That is something
+  you can fix, so it gets a ⚠: *⚠ Looks like dew from 02:56 UT: … Check the dew heater.* The time dew started is kept
+  with the night. A fade on its own, with steady stars and sky, could be dew or haze, so it is not called dew.
+- **Clouds or haze:** anything else: a ragged fade, one that clears again, or a smooth fade with no sign of dew. A
+  plain note: clouds are what they are.
+- **Steady but too short:** a part that held steady but was cut short (by a gap or the meridian flip) before it
+  reached 30 minutes. A plain note; it is not cloud.
 
 **What each night counts for.**
 
@@ -195,6 +199,8 @@ Every night you save goes into the run history once, for the History page. A run
 | A night with — under Photometric | Cloud or haze all through: no 30-minute stretch held steady. It still counts for seeing, sky and C_Y. |
 | *⚠ Looks like dew from … UT* | The zero point faded smoothly and did not come back, with the stars growing or the sky brightening. Check the dew heater; the clear part before it still counts. |
 | *Probably thin cloud …* | A steady stretch, but more than 0.05 mag fainter than your usual zero point. If a whole field always does this, its catalog stars may be off rather than the sky. |
+| *⚠ … nights held steady but all sat about … mag below your established zero point …* | Several steady nights agree with each other but sit below the profile's zero point, so none counts as clear. Clean the optics; if the system really changed, set the zero point on the Profiles page (Set a value…). |
+| *Steady but too short to count …* | Clear, but cut short by a gap or the meridian flip before it reached 30 minutes. |
 | *Pier-side zero-point step …* | The two sides of the meridian flip differ. Not cloud: the flat does not match both pier sides. |
 | *⚠ set aside: …* | That night's zero point disagrees with the others (dew on the optics? the wrong flat?). |
 | No zero point for a band | No photometric night in that band yet. |

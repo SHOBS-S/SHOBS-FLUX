@@ -31,7 +31,7 @@ linear. SHOBS-FLUX keeps defocused star sizes apart from in-focus seeing.
 **Donut.** A strongly defocused star, which shows the telescope's central obstruction as a dark middle.
 
 **Dew.** Water condensing on the telescope's optics. It dims the stars smoothly and does not clear by itself; the
-stars grow or the sky brightens around them. SHOBS-FLUX flags it with a ⚠ (chapter 7): check the dew heater.
+stars grow or the sky's own light rises. SHOBS-FLUX flags it with a ⚠ (chapter 7): check the dew heater.
 
 **EGAIN.** The FITS header keyword for the gain, in e⁻/ADU, written by the capture program from the camera driver.
 It is the maker's figure, not your camera's (chapter 5).
