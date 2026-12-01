@@ -305,6 +305,8 @@ class HeadingTips:
         self._job = None
         tree.bind("<Motion>", self._motion, add="+")
         tree.bind("<Leave>", lambda _e: self._hide(), add="+")
+        for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>", "<ButtonPress-1>"):   # the cell under it moved
+            tree.bind(ev, lambda _e: self._hide(), add="+")
 
     def column_at(self, x: int, y: int) -> str | None:
         """The column whose heading is at (x, y) in the tree, or None."""

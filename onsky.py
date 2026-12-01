@@ -850,7 +850,7 @@ STRETCH_MAX_GAP_BINS = 1        # empty bins a stretch may step over (more = a g
 CIRRUS_MAG = 0.05               # a steady stretch this much fainter than the established zero point: thin cloud
 FADE_SMOOTH = 0.25              # a fade is smooth when bin-to-bin climbs add up to no more than this share of it
 DEW_FWHM_RATIO = 1.08           # stars this much larger at the end of a fade than before it
-DEW_SKY_MAG = 0.05              # or the sky this much brighter (mag/arcsec², each frame's own zero point)
+DEW_SKY_MAG = 0.05              # or the sky's own count rate this much brighter (mag; 0.05 = 5 % more light)
 DEW_ONSET_MAG = 0.02            # dew starts at the first bin this far below the level before the fade
 
 
@@ -903,7 +903,7 @@ class BadPart:
     kind: str                                            # 'dew' / 'cloud'
     drop: float = float("nan")                           # how far the zero point fell (mag)
     fwhm_ratio: float = float("nan")
-    sky_change: float = float("nan")                     # mag/arcsec² (negative = brighter)
+    sky_change: float = float("nan")                     # the sky's count rate, in mag (negative = brighter)
     onset_jd: float = float("nan")
 
 
@@ -1120,7 +1120,9 @@ def _find_all(ds: Dataset, zf, ok, bins, width, k_try, k_prior, prior_measured, 
             # long enough on the frames it rests on (a bin half cloudy can pass on its clear half)
             if (st.jd1 - st.jd0 + gap) * 1440.0 < STRETCH_MIN_MINUTES - 0.5 or int(st.keep.sum()) < MIN_FRAMES:
                 continue
-            if zp_ref is not None and ds.scale_exact and st.zp1 < zp_ref[0] - CIRRUS_MAG:
+            # the margin grows with a borrowed k's doubt (0.02 per airmass), as the stretch's zero point does
+            doubt = 0.0 if math.isfinite(st.k) else 0.02 * abs(st.x_mean - 1.0)
+            if zp_ref is not None and ds.scale_exact and st.zp1 < zp_ref[0] - CIRRUS_MAG - doubt:
                 st.cirrus, st.cirrus_ref, st.cirrus_words = True, zp_ref[0], "your established"
             out.append(st)
     # the same night: a steady stretch well fainter than the night's clearest on the same pier side is thin cloud too
@@ -1128,10 +1130,12 @@ def _find_all(ds: Dataset, zf, ok, bins, width, k_try, k_prior, prior_measured, 
         mine = [s for s in out if s.side == side and not s.cirrus]
         if len(mine) < 2:
             continue
-        best = max(s.zp1 for s in mine)
+        top = max(mine, key=lambda s: s.zp1)
         for s in mine:
-            if s.zp1 < best - CIRRUS_MAG:
-                s.cirrus, s.cirrus_ref, s.cirrus_words = True, best, "the night's clearest stretch"
+            own_k = math.isfinite(s.k) and math.isfinite(top.k)
+            doubt = 0.0 if own_k else 0.02 * abs(s.x_mean - top.x_mean)
+            if s.zp1 < top.zp1 - CIRRUS_MAG - doubt:
+                s.cirrus, s.cirrus_ref, s.cirrus_words = True, top.zp1, "the night's clearest stretch"
     return sorted(out, key=lambda s: s.jd0)
 
 
@@ -1148,14 +1152,19 @@ def _judge_stretches(res: NightResult, zf, ok, k_prior, zp_ref) -> None:
         (TYPICAL_K.get(ds.catalog_band, 0.2), "typical")
     k_try = kp
     sts = _find_all(ds, zf, ok, bins, width, k_try, k_prior, prior_measured, zp_ref)
-    # a stretch that measured its own k: judge the whole night again with it (a typical k can chop a long, clear
-    # run on a wide airmass track into pieces)
-    ks = [(s.k, s.k_sigma) for s in sts if math.isfinite(s.k) and s.counted]
+
+    def used(group):
+        counted = [s for s in group if s.counted]
+        return [s for s in counted if not s.marginal] or counted
+    # a stretch the night uses measured its own k: judge the whole night again with it (a typical k can chop a long,
+    # clear run on a wide airmass track into pieces). Kept only when a stretch the night then USES has that k, so
+    # every zero point the night gives was worked out with the k it says it used.
+    ks = [(s.k, s.k_sigma) for s in used(sts) if math.isfinite(s.k)]
     if ks:
         k_night, _e = wmean([a for a, _ in ks], [b for _, b in ks])
         if math.isfinite(k_night) and abs(k_night - k_try) > 0.005:
             again = _find_all(ds, zf, ok, bins, width, k_night, k_prior, prior_measured, zp_ref)
-            if any(math.isfinite(s.k) and s.counted for s in again):
+            if any(math.isfinite(s.k) for s in used(again)):
                 sts, k_try = again, k_night
     res.stretches = sts
     res.too_short = res.n_bins < MIN_BINS
@@ -1167,7 +1176,7 @@ def _judge_stretches(res: NightResult, zf, ok, k_prior, zp_ref) -> None:
     jd_all = ds.jd[np.isfinite(ds.jd)]
     gap = float(np.median(np.diff(np.sort(jd_all)))) if jd_all.size > 1 else 0.0
     res.run_hours = float((np.ptp(jd_all) + gap) * 24.0) if jd_all.size else float("nan")
-    res.phot_hours = float(sum(s.hours + gap * 24.0 for s in counted)) if res.photometric else 0.0
+    res.phot_hours = float(sum(s.hours + gap * 24.0 for s in use)) if res.photometric else 0.0
     if res.photometric and math.isfinite(res.run_hours):
         res.phot_hours = min(res.phot_hours, res.run_hours)
     # extinction: this night's when a counted stretch measured it
@@ -1219,56 +1228,70 @@ def _judge_stretches(res: NightResult, zf, ok, k_prior, zp_ref) -> None:
 
 
 def _bad_parts(res: NightResult, zf, ok, bins, k) -> list:
-    """The runs of bins outside the stretches, each called dew or cloud."""
+    """The runs of bins outside the stretches, each called dew, cloud, or (when it held steady but was too short to
+    be a stretch) short. A run never crosses the meridian flip, and is compared with a stretch on its own pier side."""
     ds = res.ds
     flat = zf + k * (ds.airmass - 1.0)
     meds = _bin_meds(bins, flat, ok)
     if not meds:
         return []
+    seg = np.asarray([str(v or "") for v in (ds.segment if ds.segment is not None and len(ds.segment) == len(zf)
+                                             else [""] * len(zf))], dtype=object)
+    side_of = {}
+    for b in meds:
+        sel = ok & (bins == b)
+        vals, counts = np.unique(seg[sel], return_counts=True)
+        side_of[b] = str(vals[int(np.argmax(counts))]) if vals.size else ""
     clear = set()                                     # every stretch, thin cloud too (it has its own note)
     for s in res.stretches:
         clear.update(range(s.b0, s.b1 + 1))
-    keys = sorted(meds)
     runs, cur = [], []
-    for b in keys:
-        if b in clear:
+    for b in sorted(meds):
+        if b in clear or (cur and side_of[b] != side_of[cur[-1]]):
             if cur:
                 runs.append(cur)
             cur = []
-            continue
-        cur.append(b)
+        if b not in clear:
+            cur.append(b)
     if cur:
         runs.append(cur)
     with np.errstate(divide="ignore", invalid="ignore"):
         fw = ds.fwhm_px * (ds.px_arcsec or 1.0)
-        mu = None
-        if ds.px_arcsec and ds.e_per_unit:
-            rate = ds.sky * ds.e_per_unit / ds.exptime / ds.px_arcsec ** 2
-            mu = zf - 2.5 * np.log10(np.where(rate > 0, rate, np.nan))
+        # the sky's own count rate per arcsec² (no zero point in it: measured against the stars, any fade of the
+        # stars would look like a brighter sky, so cloud and dew alike would "brighten" it)
+        sky_rate = ds.sky / ds.exptime if ds.sky is not None else None
     out = []
     for run in runs:
-        if len(run) < 2:
-            continue
-        # the level before it: the clear stretch just before, else the run's own first two bins
-        before = [s for s in res.stretches if s.b1 < run[0]]
+        side = side_of[run[0]]
+        f_run = ok & np.isin(bins, run)
+        jd0, jd1 = float(np.min(ds.jd[f_run])), float(np.max(ds.jd[f_run]))
+        # the level before it: the stretch just before on the same pier side, else the run's own first bins
+        before = [s for s in res.stretches if s.b1 < run[0] and s.side == side]
         if before:
             ref_bins = list(range(before[-1].b0, before[-1].b1 + 1))
             seq = run
         else:
-            ref_bins = run[:2]
-            seq = run[2:] if len(run) > 3 else run[1:]
+            ref_bins = run[:2] if len(run) > 3 else run[:1]
+            seq = run[len(ref_bins):]
         ref_vals = [meds[b] for b in ref_bins if b in meds]
-        if not ref_vals or not seq:
+        vals = np.array([meds[b] for b in seq]) if seq else np.array([])
+        ref = float(np.median(ref_vals)) if ref_vals else float("nan")
+        allv = np.array([meds[b] for b in run] + ([ref] if before else []))
+        moved = float(allv.max() - allv.min()) if allv.size else 0.0
+        drop = (ref - float(np.median(vals[-2:]))) if vals.size >= 2 else (ref - float(vals[-1]) if vals.size
+                                                                           else float("nan"))
+        part = BadPart(jd0=jd0, jd1=jd1, kind="cloud", drop=drop)
+        # held within the limits (it was clear, only too short or cut by a gap or the flip): not cloud
+        if moved <= PHOT_BIN_RANGE and not (math.isfinite(drop) and drop >= DEW_ONSET_MAG):
+            part.kind = "short"
+            out.append(part)
             continue
-        ref = float(np.median(ref_vals))
-        vals = np.array([meds[b] for b in seq])
-        f_run = ok & np.isin(bins, run)
-        jd0, jd1 = float(np.min(ds.jd[f_run])), float(np.max(ds.jd[f_run]))
-        drop = ref - float(np.median(vals[-2:])) if vals.size >= 2 else ref - float(vals[-1])
+        if len(run) < STRETCH_MIN_BINS or not vals.size or not math.isfinite(ref):
+            out.append(part)
+            continue
         chain = np.concatenate([[ref], vals])
         climbs = float(np.sum(np.clip(np.diff(chain), 0, None)))
         smooth = drop >= PHOT_BIN_RANGE and climbs <= FADE_SMOOTH * drop
-        part = BadPart(jd0=jd0, jd1=jd1, kind="cloud", drop=drop)
         ref_mask = ok & np.isin(bins, ref_bins)
         late = seq[len(seq) // 2:] or seq
         late_mask = ok & np.isin(bins, late)
@@ -1279,16 +1302,18 @@ def _bad_parts(res: NightResult, zf, ok, bins, k) -> list:
         f_ref, f_late = med(fw, ref_mask), med(fw, late_mask)
         if math.isfinite(f_ref) and f_ref > 0 and math.isfinite(f_late):
             part.fwhm_ratio = f_late / f_ref
-        if mu is not None:
-            m_ref, m_late = med(mu, ref_mask), med(mu, late_mask)
-            if math.isfinite(m_ref) and math.isfinite(m_late):
-                part.sky_change = m_late - m_ref
+        if sky_rate is not None:
+            s_ref, s_late = med(sky_rate, ref_mask), med(sky_rate, late_mask)
+            if math.isfinite(s_ref) and s_ref > 0 and math.isfinite(s_late) and s_late > 0:
+                part.sky_change = -2.5 * math.log10(s_late / s_ref)        # negative = brighter
         grows = math.isfinite(part.fwhm_ratio) and part.fwhm_ratio >= DEW_FWHM_RATIO
         brighter = math.isfinite(part.sky_change) and part.sky_change <= -DEW_SKY_MAG
-        # dew does not clear by itself: a clear stretch later at the level before the fade means it was cloud passing
-        after = [s for s in res.stretches if s.b0 > run[-1]]
-        recovers = any(abs(s.zp1 - ref) <= PHOT_BIN_RANGE for s in after) if after else False
-        if smooth and (grows or brighter) and not recovers:
+        # dew does not clear by itself: a stretch later on the same side, back at the level before the fade, means
+        # it was cloud passing
+        after = [s for s in res.stretches if s.b0 > run[-1] and s.side == side]
+        recovers = any(abs(s.zp1 - ref) <= PHOT_BIN_RANGE for s in after)
+        starts_at_flip = side == "flip" and not before
+        if smooth and (grows or brighter) and not recovers and not starts_at_flip:
             part.kind = "dew"
             for b, v in zip(seq, vals):
                 if ref - v >= DEW_ONSET_MAG:
@@ -1311,7 +1336,7 @@ def _stretch_lines(res: NightResult) -> None:
         whole = res.phot_hours >= 0.95 * res.run_hours
         hours = ("all " if whole else "") + f"{res.phot_hours:.1f} of {res.run_hours:.1f} h"
         if not res.marginal:
-            L.append(("ok", f"✔ Photometric for {hours} ({_span_words(counted)}): the zero point held within "
+            L.append(("ok", f"✔ Photometric for {hours} ({_span_words(use)}): the zero point held within "
                             f"{res.bin_range:.3f} mag in time bins (rms {res.bin_rms:.3f})."))
         else:
             tr = res.trend
@@ -1325,10 +1350,20 @@ def _stretch_lines(res: NightResult) -> None:
             L.append(("info", f"Left out of the night's zero point: {_span_words(mg)} drifted (more than "
                               f"{TREND_MAG} mag along the stretch)."))
     else:
-        L.append(("info", f"Not photometric: no stretch of at least {STRETCH_MIN_MINUTES:g} minutes held the zero "
-                          f"point within {PHOT_BIN_RANGE} mag (it moved {res.bin_range:.3f} mag across the night in "
-                          "time bins). Kept out of the zero point and extinction; seeing, sky, scintillation and "
-                          "cadence still count."))
+        thin = [s for s in res.stretches if s.cirrus]
+        short = [p for p in res.bad_parts if p.kind == "short"]
+        if thin:
+            why = "its steady stretches were all fainter than they should be (thin cloud, below)"
+        elif short and not [p for p in res.bad_parts if p.kind != "short"]:
+            why = (f"it held steady, but no part of it lasted {STRETCH_MIN_MINUTES:g} minutes without a gap or the "
+                   "meridian flip")
+        else:
+            why = (f"no stretch of at least {STRETCH_MIN_MINUTES:g} minutes held the zero point within "
+                   f"{PHOT_BIN_RANGE} mag" + (f" (it moved {res.bin_range:.3f} mag across the night in time bins)"
+                                              if math.isfinite(res.bin_range) and res.bin_range > PHOT_BIN_RANGE
+                                              else ""))
+        L.append(("info", f"Not photometric: {why}. Kept out of the zero point and extinction; seeing, sky, "
+                          "scintillation and cadence still count."))
     for s in res.stretches:
         if s.cirrus:
             L.append(("info", f"Probably thin cloud {_span_words([s])}: steady, but its zero point {s.zp1:.3f} is "
@@ -1348,19 +1383,24 @@ def _stretch_lines(res: NightResult) -> None:
             if math.isfinite(p.fwhm_ratio) and p.fwhm_ratio >= DEW_FWHM_RATIO:
                 signs.append(f"the stars grew {100 * (p.fwhm_ratio - 1):.0f} %")
             if math.isfinite(p.sky_change) and p.sky_change <= -DEW_SKY_MAG:
-                signs.append(f"the sky brightened {-p.sky_change:.2f} mag/″²")
+                signs.append(f"the sky brightened {100 * (10 ** (-0.4 * p.sky_change) - 1):.0f} %")
             L.append(("warn", f"⚠ Looks like dew from {utc_hm(p.onset_jd)} UT: the zero point faded smoothly by "
                               f"{p.drop:.2f} mag while {' and '.join(signs)}. Check the dew heater."))
+        elif p.kind == "short":
+            L.append(("info", f"Steady but too short to count {_span_words([p])} "
+                              f"({max(1, round((p.jd1 - p.jd0) * 1440.0)):.0f} min; a stretch needs "
+                              f"{STRETCH_MIN_MINUTES:g})."))
         else:
             L.append(("info", f"Clouds or haze {_span_words([p])}" + (f": the zero point fell {p.drop:.2f} mag"
-                                                                       if math.isfinite(p.drop) and p.drop > 0
+                                                                       if math.isfinite(p.drop) and p.drop >= 0.01
                                                                        else "") + "."))
 
 
 def _k_lines(res: NightResult, k_prior) -> None:
     L = res.lines
     counted = [s for s in res.stretches if s.counted]
-    kk = [s for s in counted if math.isfinite(s.k)]
+    use = [s for s in counted if not s.marginal] or counted
+    kk = [s for s in use if math.isfinite(s.k)]
     if math.isfinite(res.k) and kk:
         lo, hi = min(s.x_min for s in kk), max(s.x_max for s in kk)
         L.append(("ok", f"✔ Extinction measured: k = {res.k:.3f} ± {res.k_sigma:.3f} mag/airmass over airmass "
@@ -1369,8 +1409,10 @@ def _k_lines(res: NightResult, k_prior) -> None:
     tried = [s for s in counted if math.isfinite(s.k_fit)]
     if tried:
         s = max(tried, key=lambda s: s.x_max - s.x_min)
+        why = s.k_why_not or ("the stretch drifted (more than " f"{TREND_MAG} mag along it)" if s.marginal
+                              else "it is not one the night's zero point uses")
         L.append(("info", f"Extinction not measured: the fit over airmass {s.x_min:.2f}–{s.x_max:.2f} "
-                          f"({_span_words([s])}) gave k = {s.k_fit:.3f} ± {s.k_fit_sigma:.3f}, but {s.k_why_not}; "
+                          f"({_span_words([s])}) gave k = {s.k_fit:.3f} ± {s.k_fit_sigma:.3f}, but {why}; "
                           f"k = {res.k_used:.2f} used ({res.k_used_source})."))
     elif res.photometric:
         span = max((s.x_max - s.x_min for s in counted), default=0.0)
@@ -1767,8 +1809,9 @@ def combine(results: list, replaced: list | None = None, old_profile: dict | Non
                 if not math.isfinite(r.k) and math.isfinite(r.zp_mean):
                     r.k_used, r.k_used_source = bs.k, "all nights"
                     r.zp1 = r.zp_mean + bs.k * (r.x_mean - 1.0)
-                    r.zp1_sigma = max(r.rms / math.sqrt(max(r.n_frames, 1)), ZP_FLOOR) + \
-                        (bs.k_sigma if math.isfinite(bs.k_sigma) else 0.02) * abs(r.x_mean - 1.0)
+                    r.zp1_sigma = max(r.zp1_sigma if math.isfinite(r.zp1_sigma) else 0.0,   # the stretches' scatter
+                                      max(r.rms / math.sqrt(max(r.n_frames, 1)), ZP_FLOOR)
+                                      + (bs.k_sigma if math.isfinite(bs.k_sigma) else 0.02) * abs(r.x_mean - 1.0))
         # zero point: photometric nights only, each night once, clipped across nights
         for r in rs:
             if math.isfinite(r.zp1) and not r.photometric:
@@ -1835,6 +1878,7 @@ def combine(results: list, replaced: list | None = None, old_profile: dict | Non
         out[band] = bs
     s = Summary(nights=sorted(results, key=lambda r: (r.ds.night, r.ds.written), reverse=True),
                 replaced=list(replaced or []), bands=out)
+    s.lines += _locked_out(usable)
     # the overhead per frame: the LOWEST run's value. The headers cannot tell a delay set in the capture software
     # (e.g. 30 s between 0.75 s frames) from the download and save time, and a delay only ever adds to it.
     oh = [(r.overhead_s, r.overhead_n, r) for r in usable if math.isfinite(r.overhead_s)]
@@ -1844,6 +1888,36 @@ def combine(results: list, replaced: list | None = None, old_profile: dict | Non
         s.overhead_from = f"{best.ds.night} {best.ds.target}, {best.exptime_s:g} s exposures"
     s.camera_ids = sorted({r.ds.camera_id for r in results})
     return s
+
+
+LOCKOUT_NIGHTS = 3              # steady nights that all sit below the established zero point before FLUX says so
+
+
+def _locked_out(results: list) -> list:
+    """[(kind, line)]: a band whose steady nights all sit below the established zero point (each set aside as thin
+    cloud against it) and agree with each other. The thin cloud guard would keep them out for ever: the system may
+    have changed (dusty optics) or the established value may be off. Said once per band, with what to do."""
+    lines = []
+    bands: dict = {}
+    for r in results:
+        thin = [st for st in r.stretches if st.cirrus and st.cirrus_words == "your established"]
+        if thin and not r.photometric:
+            bands.setdefault(r.ds.band, {}).setdefault(r.ds.night, []).append(
+                (float(np.median([st.zp1 for st in thin])), float(np.median([st.cirrus_ref for st in thin]))))
+    for band, nights in sorted(bands.items()):
+        if len(nights) < LOCKOUT_NIGHTS:
+            continue
+        zps = [float(np.median([v for v, _ in vs])) for vs in nights.values()]
+        ref = float(np.median([c for vs in nights.values() for _, c in vs]))
+        spread = rsigma(zps)
+        if math.isfinite(spread) and spread <= 0.03:
+            w = BAND_WORDS.get(band, band)
+            lines.append(("warn", f"⚠ {w[0].upper() + w[1:]}: {len(zps)} nights held steady but all sat about "
+                                  f"{ref - float(np.median(zps)):.2f} mag below your established zero point "
+                                  f"{ref:.3f} ({float(np.median(zps)):.3f} ± {spread:.3f}), so none counted as "
+                                  "clear. Dusty optics, or is the established value off? If your system changed, set "
+                                  "the zero point on the Profiles page (Set a value…) and these nights will count."))
+    return lines
 
 
 def k_prior_from(profile: dict | None, band: str) -> tuple | None:

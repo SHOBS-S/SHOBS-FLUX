@@ -122,9 +122,14 @@ def _zp_airmass(ax, r):
     x = np.asarray(r.ds.airmass, dtype=float)
     z = np.asarray(r.zp_frame, dtype=float)
     ok = np.isfinite(x) & np.isfinite(z)
-    col = BLUE if r.photometric else ORANGE
-    ax.scatter(x[ok], z[ok], s=12, color=col, alpha=0.75, zorder=3,
-               label="frames (photometric)" if r.photometric else "frames (not photometric)")
+    use = getattr(r, "use_mask", None)
+    clear = (np.asarray(use, dtype=bool) & ok) if (r.photometric and use is not None and len(use) == len(z)) \
+        else np.zeros(len(z), dtype=bool)
+    if (ok & ~clear).any():                        # 1.1.0: only the clear stretches' frames are blue
+        ax.scatter(x[ok & ~clear], z[ok & ~clear], s=12, color=ORANGE if not clear.any() else "#9aa7b0",
+                   alpha=0.75, zorder=3, label="frames (not photometric)" if not clear.any() else "other frames")
+    if clear.any():
+        ax.scatter(x[clear], z[clear], s=12, color=BLUE, alpha=0.75, zorder=3, label="frames in clear stretches")
     if _finite(r.zp1) and _finite(r.k_used) and ok.any():
         xs = np.linspace(float(np.min(x[ok])), float(np.max(x[ok])), 20)
         ax.plot(xs, r.zp1 - r.k_used * (xs - 1.0), color=INK, linewidth=1.4, zorder=4,

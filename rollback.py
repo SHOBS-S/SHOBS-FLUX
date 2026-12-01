@@ -159,6 +159,11 @@ def roll_back(path: str, revision_path: str, written_by: str = "") -> dict:
     doc["rolled_back"] = {"to_revision": old.get("revision"), "from_revision": now.get("revision"),
                           "as_revision": doc["revision"], "on": sp.now_iso()}
     doc["updated"] = sp.now_iso()
+    # the revision put back was learned by older rules, but it is the one you chose: never learned again by today's
+    # rules over your head (1.1.0, history.relearn_needed)
+    rules = (now.get("learning") or {}).get("rules")
+    if rules:
+        doc["learning"] = dict(doc.get("learning") or {}, rules=rules)
     if written_by:
         doc["written_by"] = written_by
     try:

@@ -311,12 +311,14 @@ class HistoryPage:
         n = len(stale)
 
         def work(step):
+            # 1.1.0: each system profile learned again by today's rules first, saved as a new revision (Roll back
+            # is there), so the older runs are then judged against the zero point the Sky page now uses
+            profiles = history.relearn_profiles(step)
             got = {}
             if n:
                 step(f"Judging {n} older run{'s' if n != 1 else ''} by today's rules")
                 got = history.rejudge(step)
-            # 1.1.0: each system profile learned again by today's rules, saved as a new revision (Roll back is there)
-            got["profiles"] = history.relearn_profiles(step)
+            got["profiles"] = profiles
             return got
 
         def done(got, exc):
