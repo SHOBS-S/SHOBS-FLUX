@@ -83,7 +83,7 @@ class TestOneNight(TempData):
         self.assertGreaterEqual(len([s for s in r.stretches if s.counted]), 2)
         self.assertLess(r.phot_hours, r.run_hours - 0.2)
         self.assertLess(abs(r.zp1 - t["zp1"]), 0.02)
-        self.assertTrue(any(x.startswith("Clouds or haze") for _, x in r.lines))
+        self.assertTrue(any(x.startswith(("Clouds or haze", "Probably thin cloud")) for _, x in r.lines), r.lines)
         self.assertFalse(any("dew" in x for _, x in r.lines))           # it cleared again: cloud, not dew
 
     def test_flip_step_does_not_spoil_a_clear_night(self):
@@ -104,8 +104,8 @@ class TestOneNight(TempData):
         self.assertTrue(r.photometric)                                        # the clear hours on either side
         self.assertLess(r.phot_hours, r.run_hours - 0.2)
         self.assertLess(abs(r.zp1 - t["zp1"]), 0.01)                          # the bump is not in the zero point
-        cloud = [p for p in r.bad_parts if p.kind == "cloud"]
-        self.assertEqual(len(cloud), 1)
+        # the bump: its bottom is steady but faint (thin cloud), its flanks cloud; either way not counted
+        self.assertTrue([s for s in r.stretches if s.cirrus] or [p for p in r.bad_parts if p.kind == "cloud"])
         self.assertEqual(night_status_words(r), "ok")                         # a cloud is a plain note, no ⚠
 
     def test_all_cloud_is_a_plain_note(self):

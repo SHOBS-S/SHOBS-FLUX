@@ -91,7 +91,7 @@ class Citing(unittest.TestCase):
         cff = open(os.path.join(APP, "CITATION.cff"), encoding="utf-8").read()
         self.assertIn(f"doi: {self.DOI}", cff)
         self.assertIn(f"value: {self.DOI}", cff)
-        self.assertIn("version: 1.0.1", cff)
+        self.assertIn("version: 1.1.0", cff)                # 1.1.0 (1 Dec 2026)
         readme = open(os.path.join(APP, "README.md"), encoding="utf-8").read()
         self.assertIn(f"https://zenodo.org/badge/DOI/{self.DOI}.svg", readme)
 

@@ -972,6 +972,20 @@ def _windows(meds: dict, width: float) -> list[tuple[int, int]]:
     need = max(STRETCH_MIN_BINS, min_bins_by_time)
     found = []
 
+    def ok_window(seq, i, j) -> tuple | None:
+        """(rms, drift) of seq[i..j] when it is a clear window (range, rms, length), else None."""
+        if j - i + 1 < STRETCH_MIN_BINS or seq[j] - seq[i] + 1 < need:
+            return None
+        vals = np.array([meds[b] for b in seq[i:j + 1]])
+        if float(vals.max() - vals.min()) > PHOT_BIN_RANGE:
+            return None
+        rms = float(np.sqrt(np.mean((vals - vals.mean()) ** 2)))
+        if rms > PHOT_BIN_RMS:
+            return None
+        bs = np.array(seq[i:j + 1], dtype=float)
+        drift = float(np.polyfit(bs, vals, 1)[0]) * float(bs[-1] - bs[0])
+        return rms, drift
+
     def search(seq):
         n = len(seq)
         if n < STRETCH_MIN_BINS:
@@ -984,19 +998,27 @@ def _windows(meds: dict, width: float) -> list[tuple[int, int]]:
                 lo, hi = min(lo, v), max(hi, v)
                 if hi - lo > PHOT_BIN_RANGE:
                     break
-                nb = j - i + 1
-                if nb < STRETCH_MIN_BINS or seq[j] - seq[i] + 1 < need:
+                got = ok_window(seq, i, j)
+                if got is None:
                     continue
-                vals = np.array([meds[b] for b in seq[i:j + 1]])
-                rms = float(np.sqrt(np.mean((vals - vals.mean()) ** 2)))
-                if rms > PHOT_BIN_RMS:
-                    continue
-                cand = (seq[j] - seq[i], nb, -rms, i, j)
+                cand = (seq[j] - seq[i], j - i + 1, -got[0], i, j)
                 if best is None or cand > best:
                     best = cand
         if best is None:
             return
         _s, _n, _r, i, j = best
+        # the flank of a cloud: a window that drifts and borders bad bins is trimmed on that side until it is steady
+        # (a slow drift across the whole run has no bad side to trim: it stays, and is called marginal)
+        got = ok_window(seq, i, j)
+        if got and abs(got[1]) >= TREND_MAG and (i > 0 or j < n - 1):
+            trims = []
+            for a in range(i, j + 1 if i > 0 else i + 1):
+                for b in range(j, a - 1 if j < n - 1 else j - 1, -1):
+                    g = ok_window(seq, a, b)
+                    if g and abs(g[1]) < TREND_MAG:
+                        trims.append((seq[b] - seq[a], b - a + 1, -g[0], a, b))
+            if trims:
+                _s, _n, _r, i, j = max(trims)
         found.append((seq[i], seq[j]))
         search(seq[:i])
         search(seq[j + 1:])
@@ -1040,7 +1062,11 @@ def _fit_stretch(st: Stretch, ds: Dataset, zf, bins, k_try: float, k_prior, prio
                 else:
                     st.k_why_not = "the stretch did not hold with it"
     flat = zf + k_use * (x - 1.0)
-    keep = clipped(np.where(f, flat, np.nan), nsig=3.0) & f
+    # odd frames out (a satellite, a cosmic ray on a star), never the stretch's own slow change: a frame within
+    # PHOT_BIN_RANGE of the stretch's median always stays (3 robust sigma of very quiet frames would cut a slope)
+    med = float(np.median(flat[f]))
+    lim = max(3.0 * (rsigma(flat[f]) if math.isfinite(rsigma(flat[f])) else 0.0), PHOT_BIN_RANGE)
+    keep = f & np.isfinite(flat) & (np.abs(flat - med) <= lim)
     if keep.sum() < 3:
         keep = f.copy()
     st.keep = keep
