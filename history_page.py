@@ -333,6 +333,11 @@ class HistoryPage:
             except tk.TclError:
                 return
             self._show()
+            try:                                     # the Profiles page shows the new revision (1.1.0)
+                if got.get("profiles"):
+                    self.app.profiles_page.refresh()
+            except Exception:
+                pass
             bits = []
             if got.get("onsky"):
                 bits.append(f"{got['onsky']} night{'s' if got['onsky'] != 1 else ''}")

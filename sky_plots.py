@@ -183,6 +183,8 @@ def _zp_time(ax, r):
             ax.axvspan(float(hrs(st.jd0)), float(hrs(st.jd1)), color="#e0e0e0", alpha=0.8, zorder=1,
                        label=label("thin", "thin cloud"))
     for p in getattr(r, "bad_parts", []) or []:
+        if p.kind == "short":                       # steady, only too short to count: not cloud, left unshaded
+            continue
         dew = p.kind == "dew"
         ax.axvspan(float(hrs(p.jd0)), float(hrs(p.jd1)), color="#ffccbc" if dew else "#dfe7ee", alpha=0.75,
                    zorder=1, label=label(p.kind, "dew" if dew else "cloud or haze"))

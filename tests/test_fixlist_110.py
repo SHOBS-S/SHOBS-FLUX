@@ -241,6 +241,103 @@ class TestRelearnProfiles(TempData):
         self.assertEqual(new["learning"]["rules"], history.RULES_VERSION)
 
 
+class TestReviewFixes(TempData):
+    """The Fable review of 1.1.0 (1 Dec 2026)."""
+
+    def test_cloud_fade_with_steady_sky_counts_is_not_dew(self):
+        # a cloud bank fading in smoothly, sky counts and star sizes untouched: the old test measured the sky
+        # against the faded stars and called it dew
+        doc, t = synth_sky.make_log(n_frames=200, airmass=(1.2, 1.22))
+        n = len(doc["frames"])
+        dim(doc, [0.0 if i < n // 2 else 0.006 * (i - n // 2) for i in range(n)])
+        r = analyse(doc)
+        self.assertIsNone(r.dew, r.lines)
+        self.assertFalse(any(k == "warn" for k, _ in r.lines))
+
+    def test_cloud_fade_with_brighter_sky_counts_is_dew(self):
+        doc, t = synth_sky.make_log(n_frames=200, airmass=(1.2, 1.22))
+        n = len(doc["frames"])
+        dim(doc, [0.0 if i < n // 2 else 0.006 * (i - n // 2) for i in range(n)])
+        for i, f in enumerate(doc["frames"]):
+            if i >= n // 2:
+                f["sky"] = round(f["sky"] * (1 + 0.4 * (i - n // 2) / (n // 2)), 3)   # dew scatters light
+        r = analyse(doc)
+        self.assertIsNotNone(r.dew)
+        self.assertIn("the sky brightened", next(x for k, x in r.lines if k == "warn"))
+
+    def test_pier_step_with_a_short_flip_side_is_not_dew(self):
+        doc, t = synth_sky.make_log(n_frames=120, airmass=(1.1, 1.15), flip_after=100, flip_step=0.07)
+        r = analyse(doc)
+        self.assertIsNone(r.dew, r.lines)
+
+    def test_clear_but_short_is_not_cloud(self):
+        doc, t = synth_sky.make_log(n_frames=26, airmass=(1.2, 1.21))        # 27 clear minutes
+        r = analyse(doc)
+        self.assertFalse(r.photometric)
+        self.assertFalse(any(x.startswith("Clouds or haze") for _, x in r.lines), r.lines)
+        self.assertFalse(any("fell 0.00" in x or "moved 0.000" in x for _, x in r.lines), r.lines)
+
+    def test_typical_k_doubt_widens_the_same_night_guard(self):
+        # no profile, true k 0.30 (typical 0.20), two clear stretches far apart in airmass, neither spanning 0.25
+        doc, t = synth_sky.make_log(n_frames=240, airmass=(1.1, 1.8), k=0.30)
+        n = len(doc["frames"])
+        synth_sky.ragged_cloud(doc)
+        jd = np.array([f["jd_mid"] for f in doc["frames"]])
+        for i, f in enumerate(doc["frames"]):
+            a = synth_sky.RAGGED[int((jd[i] - jd.min()) * 144.0) % len(synth_sky.RAGGED)]
+            clear = i < 45 or i >= n - 45
+            for st in f["stars"].values():
+                st["flux"] = st["flux"] * 10 ** (0.4 * a) if clear else st["flux"]
+        r = analyse(doc)
+        far = [s for s in r.stretches if s.cirrus and s.cirrus_words == "the night's clearest stretch"]
+        for s in far:                                   # only a real cloud may be flagged, not the k error
+            self.assertGreater(s.cirrus_ref - s.zp1, onsky.CIRRUS_MAG + 0.02 * 0.5)
+
+    def test_night_zero_point_uses_the_k_it_names(self):
+        # a stretch measures k but drifts (left out); the night must not keep zero points made with that k
+        doc, t = synth_sky.make_log(n_frames=240, airmass=(1.05, 1.6), haze_mag=0.06)
+        r = analyse(doc, (0.20, "profile"))
+        if not math.isfinite(r.k):
+            self.assertEqual(r.k_used_source, "profile")
+            for s in r.stretches:
+                if s.counted and not s.marginal:
+                    flat = r.zp_frame + 0.20 * (r.ds.airmass - 1.0)
+                    self.assertAlmostEqual(s.zp1, float(np.mean(flat[s.keep])), places=6)
+        self.assertFalse(any(", but ;" in x for _, x in r.lines), r.lines)
+
+    def test_roll_back_is_not_learned_again(self):
+        import history
+        import rollback
+        from tests import m5_data
+        d = m5_data.make(self.tmp)
+        import shutil
+        for name in os.listdir(os.path.join(self.tmp, "logs")):
+            shutil.copy(os.path.join(self.tmp, "logs", name), sp.onsky_dir())
+        path = d["system_path"]
+        doc = sp.load(path)
+        doc["learning"].pop("rules", None)
+        doc["bands"]["TG"]["zero_point"]["value"] = 20.0
+        sp.save_profile(doc, "test")                         # an older revision, older rules
+        history.relearn_profiles()                           # learned again: new revision
+        before = [p for p in sp.history_of("systems", d["system_id"])
+                  if sp.load(p)["bands"]["TG"]["zero_point"]["value"] == 20.0]
+        self.assertTrue(before)
+        rollback.roll_back(path, before[-1], "test")
+        self.assertEqual(sp.load(path)["bands"]["TG"]["zero_point"]["value"], 20.0)
+        self.assertEqual(history.relearn_needed(), [])       # your choice sticks
+        self.assertEqual(history.relearn_profiles(), [])
+
+    def test_lockout_is_said(self):
+        rs = []
+        for i, night in enumerate(("2026-11-01", "2026-11-02", "2026-11-03")):
+            doc, t = synth_sky.make_log(n_frames=120, night=night, seed=10 + i, airmass=(1.2, 1.22))
+            rs.append(analyse(doc, zp_ref=(t["zp1"] + 0.08, "profile")))
+        self.assertTrue(all(not r.photometric for r in rs))
+        s = onsky.combine(rs)
+        line = next(x for k, x in s.lines if k == "warn")
+        self.assertIn("Set a value", line)
+
+
 class TestPageWords(unittest.TestCase):
     def test_status_line_three_places(self):
         import sky_page
