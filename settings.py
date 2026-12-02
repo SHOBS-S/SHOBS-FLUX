@@ -14,7 +14,7 @@ import shobs_profile as sp
 
 APP_NAME = "SHOBS-FLUX"
 APP_TITLE = "Shiloh Hill Observatory – Optical System Characterization (SHOBS-FLUX)"
-APP_VERSION = "1.0.1"          # milestone builds 0.1–0.6.1; 1.0.0 the first release (John, 9 Nov 2026); 1.0.1 (13 Nov)
+APP_VERSION = "1.1.0"          # milestone builds 0.1–0.6.1; 1.0.0 the first release (John, 9 Nov 2026); 1.0.1 (13 Nov); 1.1.0 (#5)
 WRITTEN_BY = f"{APP_NAME} {APP_VERSION}"
 
 DEFAULTS = {"last_folder": "", "header_answers": {}, "check_updates": True}

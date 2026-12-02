@@ -4,8 +4,9 @@ draw(fig, summary, selected) fills a matplotlib Figure (no Tk needed, so the tes
 Agg), 2 × 2:
   top left      the selected night: each frame's zero point against airmass, with the fitted line ZP1 − k (X − 1)
                 (blue = a photometric night, orange = not photometric);
-  top right     the selected night: each frame's zero point moved to airmass 1, against the time (hours UT), the
-                frames after a meridian flip shaded;
+  top right     the selected night's timeline (1.1.0): each frame's zero point moved to airmass 1 against the time
+                (hours UT), the clear stretches shaded green, thin cloud grey, dew and cloud labelled, the meridian
+                flip dashed;
   bottom left   every night: the zero point at airmass 1 with its error bar (filled = photometric and used, hollow =
                 set aside), the combined value as a line with its ± band;
   bottom right  every night: the seeing (in focus = blue dots, defocused = orange triangles, imaging focus = grey
@@ -121,9 +122,14 @@ def _zp_airmass(ax, r):
     x = np.asarray(r.ds.airmass, dtype=float)
     z = np.asarray(r.zp_frame, dtype=float)
     ok = np.isfinite(x) & np.isfinite(z)
-    col = BLUE if r.photometric else ORANGE
-    ax.scatter(x[ok], z[ok], s=12, color=col, alpha=0.75, zorder=3,
-               label="frames (photometric)" if r.photometric else "frames (not photometric)")
+    use = getattr(r, "use_mask", None)
+    clear = (np.asarray(use, dtype=bool) & ok) if (r.photometric and use is not None and len(use) == len(z)) \
+        else np.zeros(len(z), dtype=bool)
+    if (ok & ~clear).any():                        # 1.1.0: only the clear stretches' frames are blue
+        ax.scatter(x[ok & ~clear], z[ok & ~clear], s=12, color=ORANGE if not clear.any() else "#9aa7b0",
+                   alpha=0.75, zorder=3, label="frames (not photometric)" if not clear.any() else "other frames")
+    if clear.any():
+        ax.scatter(x[clear], z[clear], s=12, color=BLUE, alpha=0.75, zorder=3, label="frames in clear stretches")
     if _finite(r.zp1) and _finite(r.k_used) and ok.any():
         xs = np.linspace(float(np.min(x[ok])), float(np.max(x[ok])), 20)
         ax.plot(xs, r.zp1 - r.k_used * (xs - 1.0), color=INK, linewidth=1.4, zorder=4,
@@ -138,6 +144,8 @@ def _hours(jd) -> np.ndarray:
 
 
 def _zp_time(ax, r):
+    """1.1.0 (#5): the night's timeline. Frames in a clear stretch blue, the rest grey; clear stretches shaded green,
+    thin cloud grey, dew red-orange, cloud or haze blue-grey (labelled); the meridian flip a dashed line."""
     _title(ax, "Zero point at airmass 1 through the night")
     ax.set_xlabel("time (hours UT)")
     ax.set_ylabel("zero point at X = 1 (mag)")
@@ -151,18 +159,57 @@ def _zp_time(ax, r):
     if not ok.any():
         _empty(ax, "no zero point this night")
         return
-    h = _hours(jd[ok])
-    col = BLUE if r.photometric else ORANGE
-    ax.scatter(h, z[ok], s=12, color=col, alpha=0.75, zorder=3)
+    base = math.floor(float(np.nanmin(jd[ok])) - 0.5) + 0.5
+
+    def hrs(v):
+        return (np.asarray(v, dtype=float) - base) * 24.0
+    stretches = list(getattr(r, "stretches", []) or [])
+    clear = np.zeros(len(jd), dtype=bool)
+    for st in stretches:
+        if st.counted and st.frames is not None and len(st.frames) == len(jd):
+            clear |= st.frames
+    shown = set()
+
+    def label(key, words):
+        if key in shown:
+            return None
+        shown.add(key)
+        return words
+    for st in stretches:
+        if st.counted:
+            ax.axvspan(float(hrs(st.jd0)), float(hrs(st.jd1)), color="#c8e6c9", alpha=0.7, zorder=1,
+                       label=label("clear", "clear stretch"))
+        else:
+            ax.axvspan(float(hrs(st.jd0)), float(hrs(st.jd1)), color="#e0e0e0", alpha=0.8, zorder=1,
+                       label=label("thin", "thin cloud"))
+    for p in getattr(r, "bad_parts", []) or []:
+        if p.kind == "short":                       # steady, only too short to count: not cloud, left unshaded
+            continue
+        dew = p.kind == "dew"
+        ax.axvspan(float(hrs(p.jd0)), float(hrs(p.jd1)), color="#ffccbc" if dew else "#dfe7ee", alpha=0.75,
+                   zorder=1, label=label(p.kind, "dew" if dew else "cloud or haze"))
+    in_c, out_c = ok & clear, ok & ~clear
+    if out_c.any():
+        ax.scatter(hrs(jd[out_c]), z[out_c], s=10, color="#9aa7b0", alpha=0.8, zorder=3)
+    if in_c.any():
+        ax.scatter(hrs(jd[in_c]), z[in_c], s=12, color=BLUE, alpha=0.8, zorder=3)
     seg = r.ds.segment
     if seg is not None and len(seg) == len(jd):
-        flip = np.asarray([s == "flip" for s in seg])[ok]
-        if flip.any():
-            ax.axvspan(float(h[flip].min()), float(h[flip].max()), color="#ffe0b2", alpha=0.6, zorder=1,
-                       label="after the meridian flip")
-    if _finite(r.zp1):
+        flip = np.asarray([str(v or "") == "flip" for v in seg]) & ok
+        if flip.any() and (~flip & ok).any():
+            ax.axvline(float(hrs(np.min(jd[flip]))), color=INK, linewidth=1.0, linestyle=":", zorder=2,
+                       label="meridian flip")
+    if _finite(r.zp1) and r.photometric:
         ax.axhline(r.zp1, color=INK, linewidth=1.0, linestyle="--", zorder=2, label=f"ZP1 {r.zp1:.3f}")
-    _legend_top(ax, ncol=2)
+    # the whole night shows, but a deep fade (dew, thick cloud) must not flatten the clear part
+    if in_c.any():
+        lo, hi = float(np.nanmin(z[in_c])), float(np.nanmax(z[in_c]))
+        allz = z[ok]
+        span = max(hi - lo, 0.05)
+        ylo = max(float(np.nanmin(allz)), lo - 4.0 * span)
+        yhi = min(float(np.nanmax(allz)), hi + 2.0 * span)
+        ax.set_ylim(ylo - 0.1 * span, yhi + 0.1 * span)
+    _legend_top(ax, ncol=3, room=0.45)
     from matplotlib.ticker import FuncFormatter
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v % 24:g}"))
 

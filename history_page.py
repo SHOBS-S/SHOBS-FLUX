@@ -301,14 +301,25 @@ class HistoryPage:
             stale = history.stale_runs()
         except Exception:
             stale = []
-        if not stale:
+        try:
+            relearn = history.relearn_needed()
+        except Exception:
+            relearn = []
+        if not stale and not relearn:
             return False
         self._rejudging = True
         n = len(stale)
 
         def work(step):
-            step(f"Judging {n} older run{'s' if n != 1 else ''} by today's rules")
-            return history.rejudge(step)
+            # 1.1.0: each system profile learned again by today's rules first, saved as a new revision (Roll back
+            # is there), so the older runs are then judged against the zero point the Sky page now uses
+            profiles = history.relearn_profiles(step)
+            got = {}
+            if n:
+                step(f"Judging {n} older run{'s' if n != 1 else ''} by today's rules")
+                got = history.rejudge(step)
+            got["profiles"] = profiles
+            return got
 
         def done(got, exc):
             self._rejudging = False
@@ -322,15 +333,28 @@ class HistoryPage:
             except tk.TclError:
                 return
             self._show()
+            try:                                     # the Profiles page shows the new revision (1.1.0)
+                if got.get("profiles"):
+                    self.app.profiles_page.refresh()
+            except Exception:
+                pass
             bits = []
             if got.get("onsky"):
                 bits.append(f"{got['onsky']} night{'s' if got['onsky'] != 1 else ''}")
             if got.get("check") or got.get("darks"):
                 m = got.get("check", 0) + got.get("darks", 0)
                 bits.append(f"{m} camera run{'s' if m != 1 else ''}")
+            prof = [p for p in got.get("profiles") or [] if p.get("nights")]
+            text = ""
             if bits:
                 text = (f"✔ {' and '.join(bits)} logged by an older FLUX judged again by today's rules (the old "
                         "values are kept in each run).")
+            if prof:
+                text += (" " if text else "") + (
+                    "✔ System profile " + ", ".join(f"{p['profile']} (revision {p['revision']})" for p in prof)
+                    + " learned again from its nights by today's rules; Roll back on the Profiles page puts the "
+                    "revision before back.")
+            if text:
                 if got.get("kept"):
                     text += (f" ⚠ {got['kept']} night{'s' if got['kept'] != 1 else ''} kept as judged then: "
                              "the on-sky log is gone.")

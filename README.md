@@ -8,8 +8,9 @@ It writes the shared instrument profiles that [SHOBS-P](https://github.com/SHOBS
 [SHOBS-SCHED](https://github.com/SHOBS-S/SHOBS-SCHED) read, so their noise models and exposure choices use your
 own system's numbers instead of guesses.
 
-> **Version 1.0.1** (13 November 2026), a small update to 1.0.0, the first release (9 November 2026). Built in
-> milestones 0.1 to 0.6.1; every milestone's notes are kept below. The user's manual comes with the release.
+> **Version 1.1.0** (December 2026): on-sky nights judged in clear stretches. 1.0.0 was the first release
+> (9 November 2026). Built in milestones 0.1 to 0.6.1; every milestone's notes are kept below. The user's manual
+> comes with the release.
 
 ## What it does
 
@@ -77,6 +78,31 @@ own system's numbers instead of guesses.
   ones you know, the rest are assumed and the report says so), the zero point and seeing over time with a
   before / after split, and the methods and caveats. A **shared copy** leaves out the site (latitude, longitude,
   elevation) and the file locations on your computer.
+
+## New in 1.1.0
+
+Highlights:
+- Sky page judges each night in clear stretches: a long run with an hour of cloud keeps its clear hours
+- Tells dew (⚠, check the dew heater) from cloud (a plain note), with each night's timeline plotted
+- Your saved nights are judged again and each system profile is learned again as a new revision (Roll back is there)
+
+- **Photometric stretches** (GitHub #5). A night's zero points in 10-minute bins are split into clear stretches (at
+  least 30 minutes and three bins, never across a meridian flip). Each stretch has its own zero point; the night's is
+  their weighted mean, so each night still counts once. Extinction only from a stretch spanning 0.25 in airmass. A
+  steady stretch more than 0.05 mag fainter than your established zero point, or than the night's clearest
+  stretch, is *probably thin cloud* and does not count. The two pier sides' zero points are compared: a
+  *pier-side zero-point step* is evidence about the flat, not cloud. On the observatory's 66 runs (25 Sep–30 Nov
+  2026) the photometric nights went from 26 to 46.
+- **Dew or cloud.** Outside the clear stretches: a smooth fade that does not clear, with the stars growing or the sky
+  brightening (its own light, 5 % or more), is dew (⚠ *Looks like dew from 02:56 UT … Check the dew heater*, its start time kept with the night for
+  SHOBS-SCHED); anything else is clouds or haze, a plain note. A cloudy night no longer carries a ⚠.
+- **The night's timeline:** the Sky page's top-right plot shades the clear stretches, thin cloud, dew and cloud, and
+  marks the meridian flip.
+- **Judged again:** every saved run once by the new rules at the first start, and each system profile learned again
+  from all its nights as a new revision (Profiles → Roll back… puts the one before back).
+- **Small things:** the Sky table's Target, k, Seeing and Status columns are wider, and a cut-off cell shows its whole
+  text on hover; the status line gives the zero point to three places (*20.593 ± 0.004*); the status words go back to
+  the left once the busy bar is gone.
 
 ## New in 1.0.1
 

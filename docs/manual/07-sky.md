@@ -64,8 +64,8 @@ The site is never stored in a profile: each SHOBS program keeps its own.
 ## Running it
 
 Press the green **Run**. The busy bar runs while the logs (or the folder) are read and judged. The status strip
-gives the headline, for example *On-sky run: 23 nights (13 photometric); zero point TG 20.61 ± 0.01, k 0.208, seeing
-4.8″.*
+gives the headline, for example *On-sky run: 33 nights (29 photometric); zero point TG 20.589 ± 0.003, k 0.190,
+seeing 4.4″.*
 
 ## How nights are judged
 
@@ -80,21 +80,48 @@ in the reduction (comp, check or none), but never the target. Stars are **set as
 - they **vary**: their own scatter is more than three times the rest's;
 - they were measured in **too few frames**, or are **too faint to help**.
 
-The frames' zero points are then fitted against airmass: ZP(X) = ZP₁ − k (X − 1).
+The frames' zero points are then moved to airmass 1 with the extinction: ZP(X) = ZP₁ − k (X − 1).
 
-**Photometric?** A night is **photometric** when its zero point holds steady: the fit's residuals, in 10-minute
-bins, stay within 0.025 mag rms, and the lowest and highest bins are within 0.05 mag of each other. Thin cloud or
-haze moves them. Photon noise and scintillation average out in the bins, so a noisy but clear night still passes.
-The test needs at least three bins and ten frames; a shorter night is *too short to judge*. A night that passes but
-whose zero point climbed or fell steadily by 0.03 mag or more through the night is **marginal**: it is used for the
-zero point and extinction only when there is no clean photometric night.
+**Photometric stretches (1.1.0).** A night is not judged as one block. Its zero points are put in **10-minute
+bins**, and SHOBS-FLUX looks for **clear stretches**: runs of bins whose lowest and highest are within 0.05 mag of
+each other (and within 0.025 mag rms). Thin cloud, haze and dew move them; photon noise and scintillation average out
+in the bins, so a noisy but clear night still passes. A stretch must be at least **30 minutes and three bins** long,
+with at least ten frames. It never runs across a **meridian flip** (each pier side is judged on its own) or across a
+gap of more than one empty bin.
+
+So a five-hour run with an hour of cloud still gives its four clear hours. The Findings say how much of the run was
+clear and when, for example *✔ Photometric for 4.1 of 5.0 h (22:10–00:20, 01:15–03:10 UT)*. A night with no clear
+stretch is *not photometric*; one with fewer than three bins is *too short to judge*.
+
+- **Each stretch has its own zero point.** The night's zero point is their weighted mean, so across nights each
+  night still counts once.
+- **Extinction** is measured only in a stretch that spans at least **0.25 in airmass** (and gives a sensible slope).
+  The stretches are then judged again with that k. Without one, the night uses the profile's measured k, or a
+  typical value for the band, and says which.
+- **Thin cloud guard.** A stretch that is steady but whose zero point is more than **0.05 mag fainter** than your
+  established zero point (the system profile's), or than the night's clearest stretch on the same pier side, is
+  *probably thin cloud*. It is a plain note and does not count as clear.
+- **The meridian flip.** When both pier sides have clear stretches, the difference between their zero points is
+  reported as a *pier-side zero-point step*. It is not cloud: it says the flat does not match both sides exactly.
+- **Marginal.** A stretch whose zero point climbed or fell steadily by 0.03 mag or more is **marginal**. A night
+  with only marginal stretches is used for the zero point and extinction only when there is no clean photometric
+  night.
+
+**Dew or cloud?** The parts of the night outside the clear stretches are looked at too:
+
+- **Dew:** the zero point fades **smoothly** for at least half an hour and does not come back later, while the
+  **stars grow** (8 % or more) or the **sky's own light rises** (5 % or more; dew scatters light). That is something
+  you can fix, so it gets a ⚠: *⚠ Looks like dew from 02:56 UT: … Check the dew heater.* The time dew started is kept
+  with the night. A fade on its own, with steady stars and sky, could be dew or haze, so it is not called dew.
+- **Clouds or haze:** anything else: a ragged fade, one that clears again, or a smooth fade with no sign of dew. A
+  plain note: clouds are what they are.
+- **Steady but too short:** a part that held steady but was cut short (by a gap or the meridian flip) before it
+  reached 30 minutes. A plain note; it is not cloud.
 
 **What each night counts for.**
 
-- The **zero point** and the **extinction** come from photometric nights only, each night once. A night that
+- The **zero point** and the **extinction** come from the clear stretches only, each night once. A night that
   disagrees with the others (3-sigma, across nights) is **set aside**, not averaged in.
-- The **extinction** needs an airmass span of at least 0.25 in the night and a sensible slope. A night without one
-  uses the profile's measured k, or a typical value for the band, and says which.
 - **Seeing, sky, scintillation and the time between frames** count from every usable night, photometric or not.
 - **Seeing** is kept apart for defocused nights. A night is **defocused** when its stars are much bigger than the
   same setup's in-focus nights (more than 2.2 times the night's best in-focus run, or matching a defocus already
@@ -121,28 +148,32 @@ Each night's row:
 | **From** | SHOBS-P (its on-sky log) or FLUX (a folder of lights). |
 | **Zero point** | That night's zero point at airmass 1. |
 | **k** | The night's own extinction, or the one used and where it came from. |
-| **Photometric** | ✔, *marginal*, or — (not photometric). |
+| **Photometric** | ✔ (clear all run), the clear share when only part was (*✔ 2.9/4.9 h*), *marginal*, or — (no clear stretch). |
 | **Seeing ″** | Its FWHM in arcseconds, with *defocused*, *defocus +125* or *imaging* when so. |
 | **Sky mag/″²** | Its sky brightness. |
 | **C_Y** | Its scintillation coefficient. |
 | **Between frames s** | Seconds lost between its frames. |
-| **Status** | What the night was used for (*used*), or its worst finding (*⚠ set aside: …*). |
+| **Status** | What the night was used for (*used*), its worst finding (*⚠ Looks like dew …*, *⚠ set aside: …*), or a plain *not photometric: clouds or haze*. |
 
-Hold the pointer on a heading for what its column means.
+Hold the pointer on a heading for what its column means. A cell too narrow for its words (a long Status or Seeing)
+shows them whole when you hold the pointer on it.
 
 ## The pictures and the findings
 
 **Pick a night** in the table for its pictures on the left:
 
 - that night's **zero point against airmass**, with the fitted line (its slope is the extinction);
-- its **zero point through the night**, which shows cloud or haze as dips;
+- its **timeline**: the zero point at airmass 1 through the night (hours UT), the **clear stretches shaded green**
+  (their frames in blue, the rest grey), thin cloud grey, **dew** red-orange and **cloud or haze** blue-grey, each
+  named in the legend, and the **meridian flip** as a dotted line;
 - **every night's zero point**, the chosen night marked;
 - **every night's seeing**.
 
-![One night picked: its zero point against airmass and through the night, beside every night's zero point and seeing](img/07-sky-night.png)
+![One night picked (16 Nov 2026, MP UMa): thin cloud, then dew; its timeline and the ⚠ in its findings](img/07-sky-night.png)
 
-On the right, the **Findings** tab says what the run found (and, for the picked night, what that night says: its
-stars set aside and why, its photometric test, its extinction). The **Values** tab lists every value the system
+On the right, the **Findings** tab says what the run found: with no night picked, how many hours of the runs were
+clear and which nights looked like dew; for the picked night, its clear stretches, dew or cloud, its stars set aside
+and why, and its extinction. The **Values** tab lists every value the system
 profile would get, **Now** and **Measured**.
 
 ## Saving to the system profile
@@ -165,7 +196,12 @@ Every night you save goes into the run history once, for the History page. A run
 | You see | What it means |
 |---|---|
 | *No on-sky log files yet in …* | SHOBS-P has not written any: it needs 2.2.19.1 or later, and a reduction. Or use A folder of lights. |
-| A night with — under Photometric | Cloud or haze: its zero point drifted. It still counts for seeing, sky and C_Y. |
+| A night with — under Photometric | Cloud or haze all through: no 30-minute stretch held steady. It still counts for seeing, sky and C_Y. |
+| *⚠ Looks like dew from … UT* | The zero point faded smoothly and did not come back, with the stars growing or the sky brightening. Check the dew heater; the clear part before it still counts. |
+| *Probably thin cloud …* | A steady stretch, but more than 0.05 mag fainter than your usual zero point. If a whole field always does this, its catalog stars may be off rather than the sky. |
+| *⚠ … nights held steady but all sat about … mag below your established zero point …* | Several steady nights agree with each other but sit below the profile's zero point, so none counts as clear. Clean the optics; if the system really changed, set the zero point on the Profiles page (Set a value…). |
+| *Steady but too short to count …* | Clear, but cut short by a gap or the meridian flip before it reached 30 minutes. |
+| *Pier-side zero-point step …* | The two sides of the meridian flip differ. Not cloud: the flat does not match both pier sides. |
 | *⚠ set aside: …* | That night's zero point disagrees with the others (dew on the optics? the wrong flat?). |
 | No zero point for a band | No photometric night in that band yet. |
 | *⚠ On-sky run: the folder of lights gave no night to learn from.* | The folder's frames could not be matched to the catalog, or clouds hid the stars. The Findings say which. |

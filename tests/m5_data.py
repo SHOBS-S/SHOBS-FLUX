@@ -29,11 +29,7 @@ def make(folder: str, nights=(("2026-10-18", 1, {}), ("2026-10-19", 2, {"airmass
         doc, t = synth_sky.make_log(n_frames=80, night=night, seed=seed, **kw)
         truth = truth or t
         if kw.get("haze_mag"):
-            n = len(doc["frames"])
-            for i, f in enumerate(doc["frames"]):
-                bump = 0.12 * math.exp(-0.5 * ((i - n / 2) / (n / 8)) ** 2)
-                for st in f["stars"].values():
-                    st["flux"] = round(st["flux"] * 10 ** (-0.4 * bump), 3)
+            synth_sky.ragged_cloud(doc)              # 1.1.0: cloudy all night (a bump alone leaves clear stretches)
         synth_sky.write_log(doc, logs)
     ds, _bad = onsky.read_logs(onsky.log_files(logs), cam_lookup=lambda _cid: cam)
     s = onsky.run_all(ds, None, truth["aperture_mm"], truth["elevation_m"])

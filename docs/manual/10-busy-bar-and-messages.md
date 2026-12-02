@@ -21,7 +21,7 @@ You see it while SHOBS-FLUX is:
 | A Sky run of SHOBS-P's logs | *On-sky run…* |
 | A Sky run of a folder of lights | *Looking at the folder of lights…*, then *On-sky run on Lights…*: *Reading the folder…*, *Asking the star catalog…*, *Matching the stars to the catalog…*, *Writing the log…* |
 | Making the system report | *Making the system report…* |
-| Judging older runs again (History page, once after an update) | *Judging older runs by today's rules…* |
+| Judging older runs again (once after an update, at start) | *Judging older runs by today's rules…*, then *Learning system profile … again by today's rules…* |
 
 A job's words change step by step. The bar itself moves back and forth; it never fills up. You can keep looking at
 other pages while it works. When the job is done, the bar disappears and the result appears.
@@ -64,6 +64,8 @@ equation (Howell)    Full list: Credits and sources*.
 | *✖ "…" is not a number.* | Set a value… wants a plain number (commas are fine). |
 | *✖ The run history could not be written (is another FLUX open?).* | Close the other SHOBS-FLUX window. |
 | *⚠ On-sky run: the folder of lights gave no night to learn from.* | See chapter 7. |
+| *✔ … nights logged by an older FLUX judged again by today's rules … ✔ System profile … (revision …) learned again …* | Once after an update. Nothing to do; Roll back on the Profiles page puts the revision before back. |
+| *⚠ Looks like dew from … UT: … Check the dew heater.* | Chapter 7. |
 
 ---
 

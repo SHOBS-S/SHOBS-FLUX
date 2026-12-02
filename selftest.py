@@ -246,8 +246,8 @@ def s3d_onsky():
     truth = None
     for kw in (dict(night="2026-10-18", seed=1, cat_error={4: 1.4}, variable=7),
                dict(night="2026-10-19", seed=2, airmass=(1.1, 1.9)),
-               dict(night="2026-10-20", seed=3, haze_mag=0.1)):
-        doc, t = synth_sky.make_log(n_frames=100, **kw)
+               dict(night="2026-10-20", seed=3, n_frames=160)):
+        doc, t = synth_sky.make_log(**{"n_frames": 100, **kw})
         truth = truth or t
         if kw["night"] == "2026-10-20":                 # thin cloud passing in the middle of the night
             n = len(doc["frames"])
@@ -267,8 +267,14 @@ def s3d_onsky():
     check("the star with the wrong catalog value is left out", "Field 5" in first.stars_out
           and "Field 5" not in first.stars_used)
     hazy = next(r for r in s.nights if r.ds.night == "2026-10-20")
-    check("the hazy night is not photometric (and not in the zero point)",
-          not hazy.photometric and "2026-10-20" not in b.zp_nights)
+    # 1.1.0 (#5): the passing cloud is cut out; the clear stretches either side still count
+    check(f"the cloud is cut out of the hazy night ({hazy.phot_hours:.1f} of {hazy.run_hours:.1f} h clear)",
+          hazy.photometric and hazy.phot_hours < hazy.run_hours - 0.2 and abs(hazy.zp1 - truth["zp1"]) < 0.03
+          and (any(p.kind == "cloud" for p in hazy.bad_parts) or any(st.cirrus for st in hazy.stretches)))
+    dc, _ = synth_sky.make_log(n_frames=100, night="2026-10-22", seed=6, airmass=(1.2, 1.25))
+    rc = onsky.analyse(onsky.load_dataset(synth_sky.ragged_cloud(dc), lambda _c: cam), None, 356, 300)
+    check("a night cloudy all through is not photometric, a plain note",
+          not rc.photometric and not any(k == "warn" for k, _l in rc.lines))
     # SHOBS-P 2.3.0 (format 2) carries its own electrons per unit, flat factor in; an older log (format 1) does not
     d2, t2 = synth_sky.make_log(n_frames=80, night="2026-10-21", seed=4, flat_factor=1.3)
     d1, _ = synth_sky.make_log(n_frames=80, night="2026-10-21", seed=4, flat_factor=1.3, format_version=1)

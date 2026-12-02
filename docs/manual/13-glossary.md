@@ -30,6 +30,9 @@ linear. SHOBS-FLUX keeps defocused star sizes apart from in-focus seeing.
 
 **Donut.** A strongly defocused star, which shows the telescope's central obstruction as a dark middle.
 
+**Dew.** Water condensing on the telescope's optics. It dims the stars smoothly and does not clear by itself; the
+stars grow or the sky's own light rises. SHOBS-FLUX flags it with a ⚠ (chapter 7): check the dew heater.
+
 **EGAIN.** The FITS header keyword for the gain, in e⁻/ADU, written by the capture program from the camera driver.
 It is the maker's figure, not your camera's (chapter 5).
 
@@ -71,8 +74,13 @@ star's light in every frame, the sky, the airmass and the seeing (chapter 7).
 
 **One-shot color (OSC).** A camera with a Bayer pattern, which records color in one frame.
 
-**Photometric night.** A night whose zero point held steady (in 10-minute bins, within 0.025 mag rms and 0.05 mag from lowest to highest): no cloud or
-haze.
+**Photometric night.** A night with at least one **clear stretch**: no cloud, haze or dew in that part of it.
+
+**Photometric (clear) stretch.** At least 30 minutes of a night whose zero point held steady (in 10-minute bins,
+within 0.025 mag rms and 0.05 mag from lowest to highest), on one side of the meridian flip (chapter 7).
+
+**Pier-side zero-point step.** The difference between the zero points before and after a meridian flip. It comes
+from the flat (the stars fall on other pixels), not the sky.
 
 **Photon transfer curve (PTC).** The noise (variance) of flat pairs against their signal. For shot noise it is a
 straight line whose slope is 1 / gain (Janesick 2007).
@@ -107,6 +115,9 @@ bigger aperture and a higher site.
 
 **System profile.** SHOBS-FLUX's file of one telescope with one camera: per band, its zero point, extinction, seeing,
 sky and scintillation (chapter 1).
+
+**Thin cloud (probably).** A steady stretch more than 0.05 mag fainter than the system's established zero point, or
+than the night's clearest stretch. A plain note; not counted as clear.
 
 **TG, TR, TB.** The green, red and blue pixels of a one-shot-color camera used as photometric bands (AAVSO's codes).
 TG is calibrated against V.

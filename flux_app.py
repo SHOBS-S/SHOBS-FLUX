@@ -1082,6 +1082,9 @@ class App(tk.Tk):
         settings.log(f"opened {settings.WRITTEN_BY}")
         if not testing:
             self.check_for_update()
+            # 1.1.0: runs and profiles from an older FLUX are judged again by today's rules once, at start (not only
+            # when the History page opens), so the Sky page's Now column already shows the new revision
+            self.after(1500, self.history_page.rejudge_older)
 
     def check_for_update(self):
         """GitHub SHOBS-FLUX #2: ask, in the background, whether a newer release is out (once a day at most)."""

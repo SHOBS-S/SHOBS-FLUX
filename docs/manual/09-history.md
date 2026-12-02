@@ -45,6 +45,11 @@ grey) and **Put back** to bring one back.
 Taking a run off the page does not change a profile. To leave a night out of the system profile, run the Sky page
 again (the night is judged again) and save.
 
+**After an update.** When a new SHOBS-FLUX judges nights differently (1.1.0 judges them in clear stretches,
+chapter 7), it judges every saved run again the first time it starts, on the busy bar. Each run keeps the values it
+had before inside it. Then each system profile is **learned again** from all its nights and saved as a **new
+revision**; the status strip names it. To go back, use **Roll back…** on the Profiles page (chapter 8).
+
 ## The system report
 
 Press **System report…** for one PDF of a telescope and camera, to keep or to send to someone. Pick the **System**,
