@@ -42,7 +42,7 @@ NEWER = "its results file was written by a newer SHOBS-DATA"
 FOREIGN = "its results file is not one SHOBS-DATA wrote"
 UNREADABLE = "its results file can't be read"
 NO_VERDICT = "its results file has no verdict"
-OTHER_FRAMES = "it was made for other frames than these"
+OTHER_FRAMES = "none of these frames is one it looked at"
 
 
 def data_home() -> str:
@@ -205,18 +205,26 @@ def _key_matches(key, path: str, folder: str) -> bool:
     return True
 
 
-def _known(keys, paths: list, folder: str) -> list:
+def _known(keys, paths: list, folder: str, first: bool = False) -> list:
+    """The paths the check looked at (folder, name and size match). first=True: stop at the first one (a yes/no)."""
     by_name: dict = {}
     for k in keys:
         by_name.setdefault(k[1], []).append(k)
-    return [p for p in paths if any(_key_matches(k, p, folder)
-                                    for k in by_name.get(os.path.normcase(os.path.basename(p)), ()))]
+    out = []
+    for p in paths:
+        if any(_key_matches(k, p, folder) for k in by_name.get(os.path.normcase(os.path.basename(p)), ())):
+            out.append(p)
+            if first:
+                break
+    return out
 
 
 def _fits_in(folder: str) -> list:
     try:
+        # not dot files, and not masters (a master beside the lights is not a frame the check could have seen)
         return [os.path.join(folder, n) for n in os.listdir(folder)
-                if not n.startswith(".") and n.lower().endswith(FITS_EXT) and os.path.isfile(os.path.join(folder, n))]
+                if not n.startswith(".") and not n.lower().startswith("master") and n.lower().endswith(FITS_EXT)
+                and os.path.isfile(os.path.join(folder, n))]
     except OSError:
         return []
 
@@ -226,20 +234,24 @@ def find_quality(lights_dir: str):
     if not lights_dir or not str(lights_dir).strip():
         return None
     lights_dir = str(lights_dir).strip()
+    other = None
     try:
+        here = None
         for folder in _candidates(lights_dir):
             for p in (os.path.join(folder, RESULT_NAME), outside_store(folder)):
                 if os.path.isfile(p):
                     q = _read(p, folder)
                     if not q.get("problem"):
-                        here = _fits_in(lights_dir)
+                        here = _fits_in(lights_dir) if here is None else here
                         # a folder used again for another night keeps the old result: not these frames, not used
-                        if here and not _known(q["frames"], here, folder):
-                            return {"problem": OTHER_FRAMES, "path": p, "folder": folder}
+                        # (a nearer result that isn't for these frames lets a farther one be tried)
+                        if here and not _known(q["frames"], here, folder, first=True):
+                            other = other or {"problem": OTHER_FRAMES, "path": p, "folder": folder}
+                            continue
                     return q
     except Exception:   # never raises (a damaged file, an odd path, a drive that went away)
         return None
-    return None
+    return other
 
 
 def _under(path: str, folder: str) -> bool:

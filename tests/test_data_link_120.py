@@ -34,7 +34,7 @@ class TestQualityWords(TempData):
         self.assertEqual(link.SHOBS_DATA_LINK_VERSION, "1.0.0")   # raise with a new copy from SHOBS-DATA
         here_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         here = open(os.path.join(here_dir, "shobs_data_link.py"), "rb").read()
-        self.assertEqual(hashlib.sha256(here).hexdigest(), "54e2bfac86a6ec737ce2aaa244470e4f12bf5b66b175a317e0825f48f598ea8b")   # M6 review S11: the bytes, not just the version
+        self.assertEqual(hashlib.sha256(here).hexdigest(), "4f8b6a7a28ac3575e994918a0f0254512b57e81f9572c8d80da0fb3f5add0c2a")   # M6 review S11: the bytes, not just the version
         master = os.path.join(os.path.dirname(here_dir), "shobs-data", "shobs_data_link.py")
         if os.path.exists(master):
             self.assertEqual(here, open(master, "rb").read())
