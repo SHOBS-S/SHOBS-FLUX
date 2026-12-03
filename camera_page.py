@@ -22,6 +22,7 @@ import history
 import settings
 import shobs_profile as sp
 import style
+import shobs_data_link as data_link   # 1.2.0 (SHOBS-DATA M6)
 from style import px
 
 
@@ -229,7 +230,7 @@ class CameraPage:
         for d in (v, self.folder_var.get(), self.darks_var.get(), self.app.prefs.get("last_folder")):
             if d and os.path.isdir(d):
                 return d
-        return None
+        return data_link.library() or None   # 1.2.0 (SHOBS-DATA M6): else SHOBS-DATA's library, if there is one
 
     def pick_folder(self):
         d = filedialog.askdirectory(parent=self.app, title="The folder of flat pairs",

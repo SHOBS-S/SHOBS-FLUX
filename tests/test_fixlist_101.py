@@ -73,7 +73,7 @@ class SharedCode(unittest.TestCase):
 
     def test_version(self):
         import settings
-        self.assertEqual(settings.APP_VERSION, "1.1.0")
+        self.assertEqual(settings.APP_VERSION, "1.2.0")
         self.assertEqual(settings.REPO, "SHOBS-S/SHOBS-FLUX")
 
 
@@ -91,7 +91,7 @@ class Citing(unittest.TestCase):
         cff = open(os.path.join(APP, "CITATION.cff"), encoding="utf-8").read()
         self.assertIn(f"doi: {self.DOI}", cff)
         self.assertIn(f"value: {self.DOI}", cff)
-        self.assertIn("version: 1.1.0", cff)                # 1.1.0 (1 Dec 2026)
+        self.assertIn("version: 1.2.0", cff)                # 1.2.0 (SHOBS-DATA M6)
         readme = open(os.path.join(APP, "README.md"), encoding="utf-8").read()
         self.assertIn(f"https://zenodo.org/badge/DOI/{self.DOI}.svg", readme)
 

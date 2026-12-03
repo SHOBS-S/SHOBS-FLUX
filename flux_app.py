@@ -27,6 +27,7 @@ import history                # noqa: E402
 import settings               # noqa: E402
 import shobs_profile as sp    # noqa: E402
 import style                  # noqa: E402
+import shobs_data_link as data_link   # 1.2.0 (SHOBS-DATA M6)
 from style import px          # noqa: E402
 
 APP_USER_MODEL_ID = "ShilohHill.SHOBS-FLUX"
@@ -237,7 +238,7 @@ class CheckPage:
 
     # ---- actions
     def choose(self):
-        start = self.app.prefs.get("last_folder") or os.path.expanduser("~")
+        start = self.app.prefs.get("last_folder") or data_link.library() or os.path.expanduser("~")   # 1.2.0 (M6)
         path = filedialog.askopenfilename(
             parent=self.app, title="Open a frame", initialdir=start if os.path.isdir(start) else None,
             filetypes=[("FITS or XISF frames", "*.fit *.fits *.fts *.xisf *.FIT *.FITS *.FTS *.XISF"),

@@ -29,6 +29,7 @@ import onsky
 import settings
 import shobs_profile as sp
 import style
+import shobs_data_link as data_link   # 1.2.0 (SHOBS-DATA M6): the library folder, a night's quality check
 from style import px
 
 SOURCES = (("SHOBS-P's on-sky logs (every night)", "logs"), ("A folder of lights", "folder"))
@@ -675,7 +676,7 @@ class SkyPage:
         return self._setups[0][0] if self._setups else None
 
     def pick_folder(self):
-        start = self.folder_var.get() or self.app.prefs.get("last_folder")
+        start = self.folder_var.get() or self.app.prefs.get("last_folder") or data_link.library()   # 1.2.0 (DATA M6)
         d = filedialog.askdirectory(parent=self.app, title="One night's lights (a field with catalogued stars)",
                                     initialdir=start if start and os.path.isdir(start) else None)
         if d:
@@ -712,9 +713,15 @@ class SkyPage:
         def work(step):
             step(f"Looking at {os.path.basename(folder)}")
             import sky_folder
-            return sky_folder.scan(folder)
+            info = sky_folder.scan(folder)
+            try:   # 1.2.0 (SHOBS-DATA M6): SHOBS-DATA's quality check of these lights, said as a plain note
+                words = quality_words(data_link.find_quality(folder))
+            except Exception:
+                words = ""
+            return info, words
 
-        def done(info, exc):
+        def done(got, exc):
+            info, q = got if exc is None else (None, "")
             if self._scanning == folder:
                 self._scanning = None
             if exc is not None:
@@ -722,7 +729,7 @@ class SkyPage:
                 if folder == self.folder_var.get():
                     self._scan_failed = folder
                 return
-            self.scan_var.set(scan_line(info))
+            self.scan_var.set(scan_line(info) + (f"\n{q}" if q else ""))
             if folder != self.folder_var.get():
                 return                                   # another folder was picked meanwhile
             self._folder_info = info
@@ -1551,6 +1558,23 @@ def sky_values(s, pid: str) -> list:
     for key, rec in cad.items():
         add(f"cadence.{key}", rec, None)
     return rows
+
+
+
+QUALITY_PLAIN = {"ok": "worth reducing", "marginal": "marginal", "bad": "not worth reducing"}
+
+
+def quality_words(q) -> str:
+    """1.2.0 (SHOBS-DATA M6, John 3 Dec 2026): SHOBS-DATA's verdict on these lights as a plain note (no ⚠ or ✖: FLUX's
+    own photometric stretches judge the night; DATA's verdict is shown, never acted on). "" when there is none."""
+    if not q:
+        return ""
+    if q.get("problem"):
+        return f"SHOBS-DATA's quality check of these lights is not used ({q['problem']})."
+    when = f" ({q['checked']})" if q.get("checked") else ""
+    summary = (q.get("summary") or "").strip()
+    return (f"SHOBS-DATA's quality check{when} called this night {QUALITY_PLAIN.get(q.get('verdict'), 'checked')}"
+            + (f": {summary}" if summary else ".") + " FLUX judges the night itself, by its photometric stretches.")
 
 
 def scan_line(info) -> str:
