@@ -676,9 +676,10 @@ class SkyPage:
         return self._setups[0][0] if self._setups else None
 
     def pick_folder(self):
-        start = self.folder_var.get() or self.app.prefs.get("last_folder") or data_link.library()   # 1.2.0 (DATA M6)
+        start = next((d for d in (self.folder_var.get(), self.app.prefs.get("last_folder")) if d and os.path.isdir(d)),
+                     None) or data_link.library() or None   # 1.2.0 (DATA M6): a folder that is gone falls through
         d = filedialog.askdirectory(parent=self.app, title="One night's lights (a field with catalogued stars)",
-                                    initialdir=start if start and os.path.isdir(start) else None)
+                                    initialdir=start)
         if d:
             self.set_folder(os.path.normpath(d))
 
@@ -1572,7 +1573,7 @@ def quality_words(q) -> str:
     if q.get("problem"):
         return f"SHOBS-DATA's quality check of these lights is not used ({q['problem']})."
     when = f" ({q['checked']})" if q.get("checked") else ""
-    summary = (q.get("summary") or "").strip()
+    summary = data_link.summary_words(q)   # without a last sentence that only repeats the verdict
     return (f"SHOBS-DATA's quality check{when} called this night {QUALITY_PLAIN.get(q.get('verdict'), 'checked')}"
             + (f": {summary}" if summary else ".") + " FLUX judges the night itself, by its photometric stretches.")
 

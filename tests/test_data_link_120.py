@@ -30,7 +30,14 @@ def _result(night, verdict="marginal", summary="Cloud 19:23–19:48."):
 
 class TestQualityWords(TempData):
     def test_link_version(self):
+        import hashlib
         self.assertEqual(link.SHOBS_DATA_LINK_VERSION, "1.0.0")   # raise with a new copy from SHOBS-DATA
+        here_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        here = open(os.path.join(here_dir, "shobs_data_link.py"), "rb").read()
+        self.assertEqual(hashlib.sha256(here).hexdigest(), "54e2bfac86a6ec737ce2aaa244470e4f12bf5b66b175a317e0825f48f598ea8b")   # M6 review S11: the bytes, not just the version
+        master = os.path.join(os.path.dirname(here_dir), "shobs-data", "shobs_data_link.py")
+        if os.path.exists(master):
+            self.assertEqual(here, open(master, "rb").read())
 
     def test_plain_note_never_an_icon(self):
         for verdict, word in (("ok", "worth reducing"), ("marginal", "marginal"), ("bad", "not worth reducing")):
@@ -95,7 +102,41 @@ class TestSkyPageNote(TempData):
         self.assertIn("60 lights", line)
         self.assertNotIn("SHOBS-DATA", line)
 
+    def test_scan_failure_shows_no_note_and_no_error(self):
+        """M6 review N8: a failed folder scan (the worker raised) leaves the line as before; the note never breaks it."""
+        boom = types.SimpleNamespace(scan=mock.Mock(side_effect=RuntimeError("no frames")))
+        folder = _result(self.path("W/Variables/S033/3Dec26"))
+        with mock.patch.dict(sys.modules, {"sky_folder": boom}):
+            self.app.show_page(2)
+            self.page.source_var.set(sky_page.SOURCES[1][0])
+            self.page.source_changed()
+            self.page.set_folder(folder)
+            self.assertTrue(self.app.jobs.wait(30))
+        self.assertNotIn("SHOBS-DATA", self.page.scan_var.get())
+
+    def test_quality_lookup_raising_never_breaks_the_scan(self):
+        with mock.patch.object(sky_page.data_link, "find_quality", side_effect=RuntimeError("odd")):
+            line = self._scan(_result(self.path("W/Variables/S033/4Dec26")))
+        self.assertIn("60 lights", line)
+        self.assertNotIn("SHOBS-DATA", line)
+
+    def test_gone_folder_falls_through_to_the_library(self):
+        lib = self.path("W2")
+        os.makedirs(lib)
+        os.makedirs(os.environ["SHOBS_DATA_HOME"], exist_ok=True)
+        with open(os.path.join(os.environ["SHOBS_DATA_HOME"], "data_settings.json"), "w", encoding="utf-8") as fh:
+            json.dump({"library": lib}, fh)
+        link.forget_library()
+        self.page.folder_var.set(self.path("gone"))
+        self.app.prefs["last_folder"] = self.path("gone too")
+        seen = {}
+        with mock.patch.object(sky_page.filedialog, "askdirectory", lambda **k: seen.update(k) or ""):
+            self.page.pick_folder()
+        self.assertEqual(seen.get("initialdir"), os.path.normpath(lib))
+        link.forget_library()
+
     def test_sky_picker_opens_in_the_library(self):
+        link.forget_library()
         lib = self.path("W")
         os.makedirs(lib)
         os.makedirs(os.environ["SHOBS_DATA_HOME"], exist_ok=True)
@@ -111,6 +152,7 @@ class TestSkyPageNote(TempData):
         cam.folder_var.set("")
         cam.darks_var.set("")
         self.assertEqual(cam._start_dir(""), os.path.normpath(lib))
+        link.forget_library()
 
 
 if __name__ == "__main__":
