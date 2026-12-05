@@ -90,6 +90,8 @@ Highlights:
   (`night_quality.json`), whose verdict the Sky page shows under the folder of lights. FLUX's own photometric
   stretches still judge the night; no frame is left out because of SHOBS-DATA. `shobs_data_link.py` is a byte copy
   of SHOBS-DATA's file (link format 1.0.0).
+- **Citation.** The Credits page's line now ends *…, Zenodo, doi:10.5281/zenodo.24115980 (all versions)*, the same
+  form as SHOBS-P's and SHOBS-DATA's.
 
 ## New in 1.1.0
 

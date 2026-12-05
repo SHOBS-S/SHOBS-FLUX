@@ -84,6 +84,7 @@ class Citing(unittest.TestCase):
         import credits as cr
         line = cr.citation_text("1.0.1")
         self.assertIn(f"doi:{self.DOI}", line)
+        self.assertIn(f"Zenodo, doi:{self.DOI} (all versions)", line)   # 1.2.0: same form as SHOBS-P and SHOBS-DATA
         self.assertIn("version 1.0.1", line)
         self.assertNotIn("github.com", line)            # the DOI, not the repository, once there is one
 
