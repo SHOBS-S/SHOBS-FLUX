@@ -11,7 +11,8 @@ It needs no calibration frames. It works on the frame as the camera wrote it.
 ## Opening a frame
 
 Press **Open frame…** and pick any **FITS** (`.fits`, `.fit`, `.fts`) or **XISF** frame: a light, or a flat, bias or
-dark. The line beside the button names the file. SHOBS-FLUX remembers the folder for next time.
+dark. The line beside the button names the file. SHOBS-FLUX remembers the folder for next time. (From 1.2.0, the first time, it opens in SHOBS-DATA's library if you use SHOBS-DATA; the bench
+and dark pickers do the same.)
 
 **Check again** measures the same frame again. Use it after you have changed the camera profile (on the Profiles
 page, or by saving a bench run), so the frame is judged with the new values.

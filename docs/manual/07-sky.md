@@ -45,6 +45,13 @@ field's catalog magnitudes once (APASS DR9, and Gaia DR3 for the rest), so this 
 measured; only a folder of more than 600 lights is cut down, to runs of frames in a row spread through the night. A
 frame whose stars cannot be found, or where fewer than 30 % of them show (clouds), is left out with a line saying so.
 
+**If you use SHOBS-DATA** (from 1.2.0): the **Folder of lights…** picker opens in SHOBS-DATA's library when FLUX has no
+folder of its own to start from. When SHOBS-DATA's **Quality check** has been run on that night, the line under the
+folder adds its verdict as a plain note, for example *SHOBS-DATA's quality check (3 Dec 16:20) called this night
+marginal: Cloud came and went… FLUX judges the night itself, by its photometric stretches.* It is shown only: no
+frame is left out because of it, and the clear stretches below decide what FLUX learns from the night. Without
+SHOBS-DATA nothing changes.
+
 A run, of either source, is a look until you **Save** it: only saved nights go into the run history.
 
 ## The setup and the telescope

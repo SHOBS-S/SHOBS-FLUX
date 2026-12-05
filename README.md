@@ -8,7 +8,7 @@ It writes the shared instrument profiles that [SHOBS-P](https://github.com/SHOBS
 [SHOBS-SCHED](https://github.com/SHOBS-S/SHOBS-SCHED) read, so their noise models and exposure choices use your
 own system's numbers instead of guesses.
 
-> **Version 1.1.0** (December 2026): on-sky nights judged in clear stretches. 1.0.0 was the first release
+> **Version 1.2.0** (December 2026): reads SHOBS-DATA's library and quality check. 1.1.0 judged on-sky nights in clear stretches. 1.0.0 was the first release
 > (9 November 2026). Built in milestones 0.1 to 0.6.1; every milestone's notes are kept below. The user's manual
 > comes with the release.
 
@@ -78,6 +78,20 @@ own system's numbers instead of guesses.
   ones you know, the rest are assumed and the report says so), the zero point and seeing over time with a
   before / after split, and the methods and caveats. A **shared copy** leaves out the site (latitude, longitude,
   elevation) and the file locations on your computer.
+
+## New in 1.2.0
+
+Highlights:
+- Folder and file pickers open in SHOBS-DATA's library when you use SHOBS-DATA
+- The Sky page shows SHOBS-DATA's quality-check verdict for a folder of lights, as a plain note
+
+- **SHOBS-DATA link.** FLUX reads two things from SHOBS-DATA, a convenience only (FLUX works the same without it):
+  the library folder, where pickers with nowhere better to start now open, and a night's quality-check result
+  (`night_quality.json`), whose verdict the Sky page shows under the folder of lights. FLUX's own photometric
+  stretches still judge the night; no frame is left out because of SHOBS-DATA. `shobs_data_link.py` is a byte copy
+  of SHOBS-DATA's file (link format 1.0.0).
+- **Citation.** The Credits page's line now ends *…, Zenodo, doi:10.5281/zenodo.24115980 (all versions)*, the same
+  form as SHOBS-P's and SHOBS-DATA's.
 
 ## New in 1.1.0
 

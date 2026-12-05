@@ -242,7 +242,14 @@ class TestHeadingsAndCheckboxes(TempData):
 
     def test_sky_headings_fit_at_100_and_125_percent(self):
         import style
+        import tkinter as tk
         from tkinter import font as tkfont
+        # Tk keeps 'tk scaling' per display for the whole process, so a scaled app here would leave every later
+        # test's window at 125 % (and its rows cut off on a small test screen): put the display's own value back
+        probe = tk.Tk()
+        default = float(probe.tk.call("tk", "scaling"))
+        probe.destroy()
+        self.addCleanup(self._put_back_scaling, default)
         for scaling in (1.3333, 1.6667):              # Windows 100 % and 125 %
             app = self._sky_tree(scaling)
             try:
@@ -259,6 +266,13 @@ class TestHeadingsAndCheckboxes(TempData):
                 self.assertIn("arcsecond", tips["sky"])
             finally:
                 app.destroy()
+
+    @staticmethod
+    def _put_back_scaling(value: float):
+        import tkinter as tk
+        root = tk.Tk()
+        root.tk.call("tk", "scaling", value)
+        root.destroy()
 
     def test_heading_tip_shows_and_goes(self):
         import flux_app

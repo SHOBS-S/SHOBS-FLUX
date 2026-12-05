@@ -16,7 +16,8 @@ REPO_URL = "https://github.com/SHOBS-S/SHOBS-FLUX"
 
 
 def citation_text(version: str) -> str:
-    where = ", ".join(x for x in (f"doi:{CITATION_DOI}" if CITATION_DOI else "",
+    # 1.2.0: same form as SHOBS-P's and SHOBS-DATA's citations ("Zenodo, doi:… (all versions)")
+    where = ", ".join(x for x in (f"Zenodo, doi:{CITATION_DOI} (all versions)" if CITATION_DOI else "",
                                   f"ascl:{ASCL_ID}" if ASCL_ID else "") if x) or REPO_URL
     return (f"Armbrust, J. W., and Shiloh Hill Observatory, SHOBS-FLUX: Shiloh Hill Observatory Optical System "
             f"Characterization, version {version}, {where}")

@@ -1,4 +1,13 @@
-# Screenshots (SHOBS-FLUX manual, 1.1.0 edition)
+# Screenshots (SHOBS-FLUX manual, 1.2.0 edition)
+
+**1.2.0 (5 Dec 2026):** every shot retaken from 1.2.0 (`Take FLUX shots.bat` with no steps named = all, drive_shots.py)
+on the same COPY of `.shobs` as 1.1.0, so every sidebar says Version 1.2.0 and the Credits page shows 1.2.0; the 3840 x 2088
+window captures scaled to 2200 x 1196, `10-busy-bar.png` the lower-left 2400 x 208 of the bench-run capture,
+`09-report-page.png` page 4 of the shared-copy report at 150 dpi, `01-window-parts.png` = `05-bench-page.png`. Headlines
+unchanged: bench gain 0.2571 e⁻/ADU, read noise 1.12 e⁻ (31 flat pairs, 50 bias pairs); dark 0.00043 ± 0.000022
+e⁻/px/s at -10 °C (80 darks, 16 bias); on-sky 33 nights (29 photometric), ZP TG 20.589 ± 0.003, k 0.190, seeing 4.4″.
+`11-credits-page.png` retaken once more (`Retake credits 1.2.0.bat`) after the citation took the P/DATA form
+(*…, version 1.2.0, Zenodo, doi:10.5281/zenodo.24115980 (all versions)*).
 
 **1.1.0 (1 Dec 2026):** retaken from 1.1.0 (`Retake 1.1.0 shots.bat` = Take FLUX shots.bat bench sky history credits,
 then `Retake sky 1.1.0.bat` and `Retake history 1.1.0.bat`) on a fresh COPY of `.shobs` (1 Dec), after FLUX's first
