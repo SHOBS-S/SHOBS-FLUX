@@ -1,0 +1,18 @@
+# shobs-build-kit: line endings of the files carried from the kit (sync_shared.py adds missing lines)
+/shobs_update.py text eol=lf
+/shobs_profile.py text eol=lf
+/shobs_data_link.py text eol=lf
+/shared_check.py text eol=lf
+/setup_python.ps1 -text
+/make_shortcuts.ps1 -text
+/run_windows.bat -text
+/Create?shortcuts.bat -text
+/Run?self-test.bat -text
+/shobs_setup.sh text eol=lf
+/run_linux.sh text eol=lf
+/run_selftest.sh text eol=lf
+/Start?SHOBS-FLUX.command text eol=lf
+/Run?self-test.command text eol=lf
+/Create?shortcut.command text eol=lf
+/shobs_check_python.py text eol=lf
+/shared_manifest.json text eol=lf

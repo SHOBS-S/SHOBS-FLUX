@@ -1,11 +1,12 @@
-"""SHOBS-DATA link, format v1: what SHOBS-P and SHOBS-FLUX may read from SHOBS-DATA (read only, never written).
+"""SHOBS-DATA link, format v1: what the other SHOBS apps may read from SHOBS-DATA (read only, never written).
 
-ONE FILE, COPIED BYTE FOR BYTE. The master copy lives in the SHOBS-DATA repository; SHOBS-P and SHOBS-FLUX carry an
-identical copy. Change it only in SHOBS-DATA, raise SHOBS_DATA_LINK_VERSION, and copy it into the other apps. Each
-app's tests check the version it was built against; SHOBS-DATA's own tests check this file against its settings and
-quality-check code, so the two cannot drift. Standard library only (each app ships as a plain zip).
+ONE FILE, COPIED BYTE FOR BYTE. Maintained centrally for all SHOBS apps: SHOBS-DATA, SHOBS-P, SHOBS-FLUX and
+SHOBS-SCHED carry an identical copy, and an app's copy is never edited (the next build replaces it). A change to its
+code raises SHOBS_DATA_LINK_VERSION; each app's tests check the version it was built against; SHOBS-DATA's own tests
+check this file against its settings and quality-check code, so the two cannot drift. Standard library only (each
+app ships as a plain zip).
 
-Two things are read, both a convenience only (the stand-alone rule: every app works fully without SHOBS-DATA):
+Three things are read, all a convenience only (the stand-alone rule: every app works fully without SHOBS-DATA):
   library()          the library folder the user chose in SHOBS-DATA (data_settings.json in the SHOBS data folder),
                      so folder pickers open there. "" when SHOBS-DATA is not installed, not set up, or the folder is
                      not there (a drive not plugged in).
@@ -13,6 +14,11 @@ Two things are read, both a convenience only (the stand-alone rule: every app wo
                      the night folder (a library night: <night>/Lights), or for a folder outside the library the copy
                      in <data folder>/data_quality/. None when there is none. A file that can't be used comes back
                      as {"problem": "..."} (shown, never acted on).
+  night_lights(names, night)  1.1.0: the lights folder of one target's night in the library
+                     (<library>/<Exoplanet|Variables|Discovery>/<target>/<night>/Lights), found by the target's
+                     name (or any alias) and the night's date, whatever style the night folder is named in
+                     (night_from_folder). "" when there is no library or no such folder. SHOBS-SCHED uses it to
+                     pre-fill a block's Lights folder when it is marked Done or Partial.
 
 A reader never moves, removes or changes a frame because of a quality result: the user is asked (SHOBS-P), or the
 verdict is shown as a note (SHOBS-FLUX)."""
@@ -23,16 +29,18 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-SHOBS_DATA_LINK_VERSION = "1.0.0"
+SHOBS_DATA_LINK_VERSION = "1.2.0"
 
 SETTINGS_NAME = "data_settings.json"
 RESULT_NAME = "night_quality.json"
 OUTSIDE_FOLDER = "data_quality"
 FORMAT = "shobs-data-quality"
 FORMAT_VERSION = 1
-VERDICT_WORDS = {"ok": "✔ Worth reducing", "marginal": "⚠ Marginal", "bad": "✖ Don't bother"}
+# 1.2.0 (Fable review S-11 / X-18): one set of plain words for the verdict in every app; clouds are not a fault, so no
+# ✔/⚠/✖ (SHOBS-P and SHOBS-FLUX already show it as a plain note). The stored keys "ok"/"marginal"/"bad" are unchanged.
+VERDICT_WORDS = {"ok": "Worth reducing", "marginal": "Marginal", "bad": "Not worth reducing"}
 # A night's lights folder, named as SHOBS-DATA's catalogue knows it (catalogue._LIGHT_DIR_RX): Lights, Light, Science,
 # 'Lights post-flip'… A result is looked for in the night folder above such a folder, up to two levels inside it.
 LIGHT_DIR_RX = re.compile(r"^(lights?|science)(?![a-z0-9_])", re.I)
@@ -287,3 +295,105 @@ def summary_words(quality) -> str:
     while len(parts) > 1 and parts[-1].strip().lower() in _VERDICT_SENTENCES:
         parts.pop()
     return " ".join(parts).strip()
+
+
+# ---- 1.1.0: a target's night folder in the library ----------------------------------------------------------------
+
+WORK_DIRS = ("Exoplanet", "Variables", "Discovery")      # SHOBS-DATA's work folders (ingest.WORK_DIRS)
+MON = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+MOBS_RX = re.compile(r"\bmobs\b", re.I)                   # "15Nov26 MOBS (Joanna)": someone else's (MicroObservatory) frames
+
+
+_TRANSIENT_RX = re.compile(r"^\s*(sn|at)[\s_-]*\d{4}", re.I)      # SN 2024b, AT 2024abc: the letters are the name
+
+
+def norm_name(name: str) -> str:
+    """For matching target names (SHOBS-DATA's ingest uses this one): lower case, letters and digits only, and a planet
+    letter b-h at the end dropped when it is one ("HD 219134 b", "HD219134" -> "hd219134"; "TOI-2046 b", "TOI-2046b"
+    -> "toi2046"; "55 Cnc e" -> "55cnc"). 1.2.0 (Fable review X-12): a letter standing alone after a space, hyphen or
+    underscore is a planet letter after a name too when written in lower case ("55 Cnc e"; "Alpha Cen B" keeps its B);
+    after a number it is one only when the name is not a transient's designation ("SN 2024b" and "SN 2024c" stay
+    apart)."""
+    raw = str(name or "").strip()
+    n = re.sub(r"[^a-z0-9]", "", raw.lower())
+    if len(n) < 2:
+        return n
+    if re.search(r"\d[\s_-]*[b-h]$", raw, re.I) and not _TRANSIENT_RX.match(raw):
+        return n[:-1]           # after a number: "HD 219134 b", "TOI-2046b" (as 1.0.0 and 1.1.0)
+    if re.search(r"[a-z][\s_-]+[b-h]$", raw, re.I) and raw[-1].islower():
+        return n[:-1]           # alone after a name, lower case as planets are written: "55 Cnc e" (not "Alpha Cen B")
+    return n
+
+
+_YEAR_RX = r"(\d{4}|\d{2})(?!\d)"
+
+
+def night_from_folder(name: str):
+    """The night (a date: the local date the night starts on) a night folder is named for, in any of SHOBS-DATA's
+    styles (29Nov26, 29-30Nov26, "17-18Oct 26", 30Nov-1Dec26, 2026-11-29, "15Nov26 MOBS (Joanna)"); None if none.
+    1.2.0 (Fable review DATA-10, X-12): folders named by hand are read too: a four-digit year ("29Nov2026",
+    "29 Nov 2026"), yyyymmdd ("20261129") and words after an underscore ("29Nov26_run2")."""
+    s = str(name or "")
+    m = re.match(r"^\s*(\d{4})-(\d{2})-(\d{2})(?!\d)", s) or re.match(r"^\s*(\d{4})(\d{2})(\d{2})(?!\d)", s)
+    if m:
+        try:
+            d = date(int(m[1]), int(m[2]), int(m[3]))
+        except ValueError:
+            return None
+        return d if 1990 <= d.year <= 2099 else None
+    m = re.match(r"^\s*(\d{1,2})(?:\s*-\s*\d{1,2})?\s*([A-Za-z]{3})(?:\s*-\s*\d{1,2}\s*[A-Za-z]{3})?\s*" + _YEAR_RX, s)
+    if not m:
+        return None
+    try:
+        year = int(m[3]) if len(m[3]) == 4 else 2000 + int(m[3])
+        return date(year, [x.lower() for x in MON].index(m[2].lower()) + 1, int(m[1]))
+    except ValueError:
+        return None
+
+
+def _dirs(folder: str) -> list:
+    try:
+        return sorted(n for n in os.listdir(folder)
+                      if not n.startswith((".", "_")) and os.path.isdir(os.path.join(folder, n)))
+    except OSError:
+        return []
+
+
+def night_lights(names, night, library_dir: str | None = None) -> str:
+    """The lights folder of a target's night in SHOBS-DATA's library, or "". names: the target's name and any
+    aliases (matched as norm_name does, so "HD 219134 b" finds the folder "HD 219134"); night: a date (or ISO
+    text) = the local date the night starts on. Your own night folder is preferred to a MicroObservatory one of the
+    same night ("4Dec26" before "4Dec26 MOBS"). Inside the night folder the first folder named like Lights
+    (LIGHT_DIR_RX) is the answer; a night folder with FITS files loose in it is its own lights folder. Read only;
+    never raises."""
+    try:
+        if isinstance(night, str):
+            night = date.fromisoformat(night.strip()[:10])
+        if not isinstance(night, date):
+            return ""
+        if isinstance(names, str):
+            names = [names]
+        keys = {norm_name(n) for n in (names or ()) if norm_name(n)}
+        lib = library() if library_dir is None else library_dir
+        if not keys or not lib:
+            return ""
+        for work in WORK_DIRS:
+            wdir = os.path.join(lib, work)
+            for t in _dirs(wdir):
+                if norm_name(t) not in keys:
+                    continue
+                tdir = os.path.join(wdir, t)
+                nights = [n for n in _dirs(tdir) if night_from_folder(n) == night]
+                nights.sort(key=lambda n: (bool(MOBS_RX.search(n)), len(n), n))
+                for n in nights:
+                    ndir = os.path.join(tdir, n)
+                    subs = [d for d in _dirs(ndir) if LIGHT_DIR_RX.match(d)]
+                    subs.sort(key=lambda d: (d.lower() != "lights", len(d), d))
+                    for d in subs:
+                        return os.path.join(ndir, d)
+                    if _fits_in(ndir):
+                        return ndir
+    except Exception:           # a damaged path, a drive that went away: no pre-fill, nothing else
+        return ""
+    return ""
+

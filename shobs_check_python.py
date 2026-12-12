@@ -9,6 +9,8 @@ Written without f-strings so that an old Python 2 or 3.5 still reports its versi
 import sys
 
 PACKAGES = ("numpy", "scipy", "matplotlib", "astropy")
+# Only the packages SHOBS-FLUX cannot work without. An optional one (installed with the others, e.g. SHOBS-P's tzfpy) is
+# not checked here: a missing copy must never make setup try another Python.
 
 
 def main():
@@ -17,7 +19,7 @@ def main():
         print("Python %s is too old (SHOBS-FLUX needs 3.11 or newer)" % version)
         return 3
     try:
-        import ssl  # noqa: F401  (pip and the catalog lookups need it)
+        import ssl  # noqa: F401  (pip and the online lookups need it)
     except Exception as exc:  # e.g. an Anaconda Python that only works inside its own prompt
         print("Python %s: its SSL module does not load (%s)" % (version, exc))
         return 4
@@ -28,7 +30,7 @@ def main():
     except Exception as exc:
         print("Python %s: Tkinter, the window toolkit, does not work (%s)" % (version, exc))
         return 5
-    if "--tk86" in sys.argv:
+    if "--tk86" in sys.argv:  # SHOBS-P 2.2.19 (#33)
         try:
             tk_version = float(tkinter.TkVersion)
         except Exception:
@@ -43,9 +45,9 @@ def main():
                 __import__(name)
             except Exception as exc:
                 missing.append("%s (%s)" % (name, exc))
-        if not missing:
-            # matplotlib builds its font cache on first use (5-30 s on Windows): do it here, during setup; and check
-            # the Tk backend the Check image picture is drawn with
+        if not missing and "matplotlib" in PACKAGES:
+            # SHOBS-P Fable review X-6 (as SHOBS-SCHED and FLUX): matplotlib builds its font cache on first use (5-30 s on
+            # Windows): do it here, during setup; and check the Tk backend every plot is drawn with
             for name in ("matplotlib.font_manager", "matplotlib.backends.backend_tkagg"):
                 try:
                     __import__(name)
