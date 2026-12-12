@@ -332,7 +332,8 @@ def value_words(key: str, channel: str | None = None) -> str:
         return words
     ch = str(channel)
     if ch.endswith("C") and ch[:-1].lstrip("-").replace(".", "", 1).isdigit():
-        return f"{words} ({ch[:-1]} °C)"
+        import display                 # 1.3.0 (FLUX-15): shown in the Temperatures choice (the key stays '-10C')
+        return f"{words} ({display.temp(float(ch[:-1]))})"
     return f"{words} ({onsky.BAND_WORDS.get(ch, ch)})"
 
 

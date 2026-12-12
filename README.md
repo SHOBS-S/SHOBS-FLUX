@@ -79,6 +79,21 @@ own system's numbers instead of guesses.
   before / after split, and the methods and caveats. A **shared copy** leaves out the site (latitude, longitude,
   elevation) and the file locations on your computer.
 
+## New in 1.3.0 (in progress)
+
+Highlights:
+- **Dates and temperatures as settings**, as in SHOBS-SCHED: on the Credits and sources page, **Dates** (Wed 04 Nov,
+  Wed Nov 04 or Wed 2026-11-04) and **Temperatures** (°C or °F). Every date and temperature FLUX shows follows them;
+  what FLUX saves stays ISO dates and °C, so the other SHOBS apps read it unchanged.
+- Check image's Star box says what it measures: **Star's light (all of it)** and its **95 %-light radius**.
+- Clearer bench-run words: a mono camera's linear limit without colour words; a real but tiny exposure-timing offset
+  is no longer called "as long as it is told".
+- The gain's count is the flat pairs used in its fit; a camera that writes only SENSOR-TEMP gets its temperature
+  recorded.
+- The self-test ends with `RESULT: ALL PASSED` (or `RESULT: N FAILED: …`), checks the shared files, and finds a
+  moved Windows Downloads folder; the Mac gets **Create shortcut.command** (an app for the Dock); the installers and
+  start files are the ones all SHOBS apps share.
+
 ## New in 1.2.0
 
 Highlights:

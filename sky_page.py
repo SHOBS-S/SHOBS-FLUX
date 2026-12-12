@@ -23,6 +23,7 @@ from tkinter import filedialog, simpledialog, ttk
 
 import numpy as np
 
+import display      # 1.3.0 (FLUX-15): Dates and Temperatures choices
 import frames
 import history
 import onsky
@@ -611,6 +612,11 @@ class SkyPage:
     def summary(self):
         return self.run_res.summary if self.run_res is not None else None
 
+    def redisplay(self):
+        """1.3.0 (FLUX-15): the Dates or Temperatures choice changed: the nights, findings and plots again."""
+        if self.run_res is not None:
+            self.show_all()
+
     def refresh(self):
         self.scan_logs()
 
@@ -1183,7 +1189,7 @@ class SkyPage:
                 iid = tr.insert("", "end", values=night_row(r, s), tags=("bad",) if not r.usable else ())
                 self.rows[iid] = r
             for d in sorted(s.replaced, key=lambda d: (d.night, d.written), reverse=True):
-                tr.insert("", "end", values=(d.night, d.target, d.band, len(d.jd), _from(d), "", "", "", "", "", "",
+                tr.insert("", "end", values=(display.day(d.night), d.target, d.band, len(d.jd), _from(d), "", "", "", "", "", "",
                                              "", OLD_RUN), tags=("old",))
         for path, why in res.bad:
             newer = str(why).startswith(onsky.NEWER_WORDS)
@@ -1221,7 +1227,7 @@ class SkyPage:
 
         def put(kind, line):
             nonlocal n
-            t.insert("end", line + "\n", (kind, "gap") if n else (kind,))
+            t.insert("end", display.text(line) + "\n", (kind, "gap") if n else (kind,))
             n += 1
         if res is not None:
             if self.selected is not None:
@@ -1259,7 +1265,7 @@ class SkyPage:
             if group not in parents:
                 parents[group] = tr.insert("", "end", text=group, open=True)
             o = "—" if ov is None else f"{_fmt(ov, nd)} ({'typed by you' if osrc == 'user' else osrc})"
-            tr.insert(parents[group], "end", text=what, values=(o, f"{_fmt(nv, nd)} {unit}".strip()))
+            tr.insert(parents[group], "end", text=what, values=(display.text(o), display.text(f"{_fmt(nv, nd)} {unit}".strip())))
         pid = old.get("profile_id") if old else None
         self.foot.configure(text=(f"Now = in the system profile {pid}" if pid else
                                   "Now = in the system profile (there is none for this setup yet)") +
@@ -1366,10 +1372,10 @@ def night_row(r, s) -> tuple:
     why = (bs.zp_out.get(f"{ds.night} {ds.target}") or bs.zp_out.get(ds.night)) if bs else None
     if not status and why and r.photometric:
         status = f"⚠ set aside: {why}"
-    return (ds.night + (" imaging" if r.imaging else ""), ds.target, ds.band, r.n_frames or len(ds.jd), _from(ds),
+    return (display.day(ds.night) + (" imaging" if r.imaging else ""), ds.target, ds.band, r.n_frames or len(ds.jd), _from(ds),
             _fmt(r.zp1, 3), k,
             phot_words(r), see, _fmt(r.sky_mag, 2), _fmt(r.cy, 2), _fmt(r.overhead_s, 1),
-            status or "used")
+            display.text(status) or "used")
 
 
 def phot_words(r) -> str:
@@ -1661,7 +1667,7 @@ class SaveDialog(tk.Toplevel):
             o = "—" if ov is None else f"{_fmt(ov, nd)} ({'typed by you' if osrc == 'user' else osrc})"
             if osrc == "user":
                 self.has_user = True
-            tr.insert("", "end", text=label, values=(o, f"{_fmt(nv, nd)} {unit}".strip()))
+            tr.insert("", "end", text=label, values=(display.text(o), display.text(f"{_fmt(nv, nd)} {unit}".strip())))
         tr.pack(fill=tk.X)
         ttk.Label(body, text="The site is never stored in a profile: each app keeps its own.", style="Hint.TLabel",
                   wraplength=px(app, 560), justify=tk.LEFT).pack(anchor="w", pady=(px(app, 6), 0))

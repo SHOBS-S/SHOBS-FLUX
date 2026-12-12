@@ -21,6 +21,7 @@ import tempfile
 import textwrap
 from datetime import datetime, timezone
 
+import display      # 1.3.0 (FLUX-15)
 import history
 import onsky
 import shobs_profile as sp
@@ -540,14 +541,17 @@ class Page:
             text = scrub(text)
         return self.fig.text(x_in / PAGE_W, y_in / PAGE_H, text, **kw)
 
+    # 1.3.0 (FLUX-15): every heading, paragraph, bullet and table cell shows its dates and temperatures in the
+    # Dates and Temperatures choices (display.text), before wrapping; the DTG footer stays the suite's fixed stamp
     def heading(self, text, size=12):
+        text = display.text(text)
         self.y -= size / 72 * 1.5
         self._t(MARGIN, self.y, text, fontsize=size, color=INK, fontweight="bold", va="baseline")
         self.y -= 0.12
 
     def para(self, text, size=9, color=INK, width_chars=None, indent=0.0, gap=0.06):
         width_chars = width_chars or int((PAGE_W - 2 * MARGIN - indent) * 72 / (size * 0.52))
-        for line in textwrap.wrap(text, width_chars) or [""]:
+        for line in textwrap.wrap(display.text(text), width_chars) or [""]:
             self.y -= size / 72 * 1.35
             self._t(MARGIN + indent, self.y, line, fontsize=size, color=color, va="baseline")
         self.y -= gap
@@ -555,7 +559,7 @@ class Page:
     def bullets(self, items, size=9):
         for it in items:
             width = int((PAGE_W - 2 * MARGIN - 0.2) * 72 / (size * 0.52))
-            lines = textwrap.wrap(it, width) or [""]
+            lines = textwrap.wrap(display.text(it), width) or [""]
             for i, line in enumerate(lines):
                 self.y -= size / 72 * 1.35
                 if i == 0:
@@ -572,7 +576,7 @@ class Page:
         lh = size / 72 * 1.3
 
         def wrap_row(cells):
-            return [textwrap.wrap(str(c), max(4, int((w - 0.1) * 72 / (size * 0.55)))) or [""]
+            return [textwrap.wrap(display.text(str(c)), max(4, int((w - 0.1) * 72 / (size * 0.55)))) or [""]
                     for c, w in zip(cells, widths)]
         if any(str(h).strip() for h in header):
             hdr = wrap_row(header)

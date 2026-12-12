@@ -22,6 +22,12 @@ SPEC_GREY = "#7a8a94"
 EVENT = "#6a1b9a"
 
 
+def _display_day(d) -> str:
+    """1.3.0 (FLUX-15): a date in the Dates choice."""
+    import display
+    return display.day(d)
+
+
 def _day(text):
     try:
         return datetime.strptime(str(text)[:10], "%Y-%m-%d")
@@ -141,7 +147,7 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
         ax.axhline(spec, color=SPEC_GREY, linewidth=1.2, linestyle=":", zorder=2, label=f"maker's spec {spec:g}")
     if event and _day(event):
         ev = _day(event)
-        ax.axvline(ev, color=EVENT, linewidth=1.2, zorder=2, label=f"event {ev:%d %b %Y}")
+        ax.axvline(ev, color=EVENT, linewidth=1.2, zorder=2, label=f"event {_display_day(ev)}")
         ba = before_after(pts, event)
         if ba:
             lo, hi = min(days + [ev]), max(days + [ev])

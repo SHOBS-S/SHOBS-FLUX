@@ -172,7 +172,7 @@ class TestSkyPage(TempData):
         rows = [page.tree.item(i) for i in page.tree.get_children()]
         self.assertEqual(len(rows), 5)
         vals = [r["values"] for r in rows]
-        self.assertEqual([v[0] for v in vals[:3]], ["2026-10-20", "2026-10-19", "2026-10-18"])
+        self.assertEqual([v[0] for v in vals[:3]], ["20 Oct 2026", "19 Oct 2026", "18 Oct 2026"])   # 1.3.0: Dates choice
         self.assertEqual(vals[1][7], "✔")
         self.assertEqual(vals[0][7], "—")                                    # the hazy night
         self.assertEqual(vals[0][12], "not photometric: clouds or haze")     # 1.1.0: a plain note, no ⚠
@@ -322,7 +322,8 @@ class TestSkyPage(TempData):
         # 0.5.1: the new run's night is selected: the folder's findings come first, then that night's
         self.assertIs(page.selected, nights["2026-10-22"])
         text = page.text.get("1.0", "end")
-        self.assertLess(text.index("The folder of lights"), text.index(nights["2026-10-22"].ds.label))
+        import display
+        self.assertLess(text.index("The folder of lights"), text.index(display.text(nights["2026-10-22"].ds.label)))
         self.assertLess(text.index("⚠ 3 lights"), text.index("60 lights read."))     # warnings first
         self.assertEqual(self.app.prefs["sky_source"], "folder")
 

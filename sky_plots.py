@@ -280,4 +280,5 @@ def _date_axis(ax, days):
     pad = 1.5 if hi - lo < 2 else max(1.0, 0.06 * (hi - lo))
     ax.set_xlim(lo - pad, hi + pad)
     ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=2, maxticks=5))
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d" if hi - lo < 300 else "%b %Y"))
+    import display          # 1.3.0 (FLUX-15): the Dates choice
+    ax.xaxis.set_major_formatter(mdates.DateFormatter(display.axis_format(hi - lo)))

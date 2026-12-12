@@ -154,6 +154,12 @@ def draw(fig, spec: dict | None, points: dict, title: str | None = None) -> None
 
 def draw_panel(ax, spec, pts, key, ylab, xlab, logy, legend=True) -> None:
     curve = spec_points(spec, key)
+    if key == "dark":       # 1.3.0 (FLUX-15): the temperature axis in the Temperatures choice (data stay °C)
+        import display
+        if display.temp_unit() == "F":
+            curve = [(display.temp_value(x), y) for x, y in curve]
+            pts = [dict(p, x=display.temp_value(p["x"])) for p in pts]
+            xlab = xlab.replace("°C", "°F")
     if not curve and not pts:
         ax.set_axis_off()
         ax.text(0.5, 0.5, f"{ylab}\nno spec curve, nothing measured yet", transform=ax.transAxes, ha="center",

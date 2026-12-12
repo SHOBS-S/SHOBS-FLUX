@@ -7,6 +7,7 @@ Press **Credits and sources** at the bottom of the sidebar. The page lists:
 - the version and copyright (*SHOBS-FLUX 1.2.0   © 2026 Shiloh Hill Observatory*);
 - **Check for new versions at start (asks GitHub once a day; never downloads anything)**, the switch for the
   new-version check (chapter 2);
+- **Dates** and **Temperatures**, how SHOBS-FLUX shows them (below);
 - the license line;
 - **How to cite SHOBS-FLUX**;
 - every **catalog**, **method**, piece of **design and code** and **library** SHOBS-FLUX uses, each with what it is used for, its
@@ -15,6 +16,37 @@ Press **Credits and sources** at the bottom of the sidebar. The page lists:
 **Save credits as text…** writes the whole page to a text file, for a paper's acknowledgements.
 
 ![The Credits and sources page: How to cite, and the catalogs and methods](img/11-credits-page.png)
+
+### Dates and temperatures
+
+Two choices, the same as on SHOBS-SCHED's Setup page:
+
+| Choice | Options | Default |
+|---|---|---|
+| **Dates** | **Wed 04 Nov** (day, month), **Wed Nov 04** (month, day), **Wed 2026-11-04** (ISO) | day, month |
+| **Temperatures** | **°C**, **°F** | °C |
+
+Every date SHOBS-FLUX shows follows the choice: the History list and its plot, the Sky page's nights and plots, the
+Profiles page, the findings, the dates in the system report, and the new-version window. Month names are English,
+whatever your computer's language. The date boxes on the History page read any of the three forms (and 30Oct26 or
+10/30/2026), whichever you choose.
+
+Every temperature follows the Temperatures choice: the sensor temperature in Check image's findings, the dark run's
+findings, values and Exposures table, a temperature value and the notes beside the dark current on the Profiles
+page, the History list, and the spec curve's temperature axis. A temperature *difference* (*the dark current doubles every 5.0 °C*, *the sensor
+temperature changed by 3 °C*) is converted as a difference: 5.0 °C is 9.0 °F, not 41 °F.
+
+The page says *✔ Shown from now on as …* and every page shows what it holds again at once. Three things do not
+change:
+
+- **What SHOBS-FLUX saves.** Profiles, on-sky logs, the run history, CSV files and the copy for AstroImageJ, EXOTIC
+  and HOPS keep ISO dates (2026-11-04) and °C, so SHOBS-P, SHOBS-SCHED and SHOBS-DATA read them unchanged.
+- **The spec editor** (**Spec curves…** on the Profiles page) takes the dark-current curve's temperatures in °C, as
+  the camera makers' charts give them.
+- **The DTG stamp** on exported plots and the system report (*Created 121845Z Dec 26*): it is the fixed stamp all the
+  SHOBS programs use.
+
+There is no length choice: SHOBS-FLUX's lengths are focal lengths in millimetres and pixel sizes in micrometres.
 
 ### What SHOBS-FLUX stands on
 

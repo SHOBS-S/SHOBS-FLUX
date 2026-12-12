@@ -87,7 +87,8 @@ def _signal(ax, res, tr):
     ax.set_xlim(left=0)
     ax.set_xlabel("Exposure (s)", fontsize=9)
     ax.set_ylabel("Level above bias (e⁻)", fontsize=9)
-    where = "" if math.isnan(tr.temp_c) else f" at {tr.temp_c:g} °C"
+    import display
+    where = "" if math.isnan(tr.temp_c) else f" at {display.temp(tr.temp_c)}"
     ax.set_title(f"Dark signal{where}: slope = dark current", fontsize=10, color=bp.INK, loc="left")
     ax.legend(fontsize=8, frameon=False, loc="upper left")
 

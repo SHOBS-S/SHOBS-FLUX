@@ -159,7 +159,18 @@ class TestDateAxis(unittest.TestCase):
         sky_plots._date_axis(ax, [d])
         fig.canvas.draw()
         labels = [t.get_text() for t in ax.get_xticklabels() if t.get_text()]
-        self.assertIn("Oct 30", labels)
+        self.assertIn("30 Oct", labels)            # 1.3.0 (FLUX-15): the Dates choice, default day-month as SCHED's
+        import display
+        try:
+            display.set_choice({"date_format": "mdy"})
+            fig2, ax2 = plt.subplots()
+            ax2.scatter([d], [20.1])
+            sky_plots._date_axis(ax2, [d])
+            fig2.canvas.draw()
+            self.assertIn("Oct 30", [t.get_text() for t in ax2.get_xticklabels()])
+            plt.close(fig2)
+        finally:
+            display.set_choice({})
         self.assertEqual(len(labels), len(set(labels)))
         lo, hi = ax.get_xlim()
         self.assertAlmostEqual(hi - lo, 3.0)
