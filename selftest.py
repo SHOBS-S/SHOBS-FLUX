@@ -79,6 +79,9 @@ def s1_environment():
     say(f"  Tk {tkinter.TkVersion}")
     import shobs_profile as sp
     check("data folder points at the test folder", sp.data_dir().startswith(TMP))
+    import shared_check   # kit 1.0.4: the shared files re-hashed against shared_manifest.json (as SHOBS-P's, SCHED's)
+    problems = shared_check.check()
+    check("shared files match shared_manifest.json", problems == [], "; ".join(problems))
 
 
 def s2_profiles():
@@ -475,19 +478,45 @@ def main() -> int:
     section("5  The window", s5_window)
     section("6  Your SHOBS data folder (read only)", s6_data_folder)
     say("")
-    say("ALL PASSED" if not FAILS else f"FAILED: {len(FAILS)}: " + "; ".join(FAILS))
-    text = OUT.getvalue()
+    # Fable X-5 / kit 1.0.4: one result line in all four SHOBS apps (as SHOBS-P's): "RESULT: ALL PASSED" or
+    # "RESULT: N FAILED: …"; exit codes 0 passed, 10 checks failed, 11 crashed (the launchers read both)
+    say("RESULT: " + ("ALL PASSED" if not FAILS else f"{len(FAILS)} FAILED: " + "; ".join(FAILS)))
+    _write_logs(OUT.getvalue())
+    shutil.rmtree(TMP, ignore_errors=True)
+    return 0 if not FAILS else 10
+
+
+def _downloads() -> str:
+    """The Downloads folder the app uses (Windows' known folder, even when moved to another drive), else home."""
+    try:
+        import tool_export
+        return tool_export.downloads_dir()
+    except Exception:
+        d = os.path.join(os.path.expanduser("~"), "Downloads")
+        return d if os.path.isdir(d) else os.path.expanduser("~")
+
+
+def _write_logs(text: str) -> None:
     for path in (os.path.join(HERE, "selftest_log.txt"),
-                 os.path.join(os.path.expanduser("~"), "Downloads", "SHOBS-FLUX_selftest_log.txt")):
+                 os.path.join(_downloads(), "SHOBS-FLUX_selftest_log.txt")):
         try:
             if os.path.isdir(os.path.dirname(path)):
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(text)
         except OSError:
             pass
-    shutil.rmtree(TMP, ignore_errors=True)
-    return 0 if not FAILS else 1
+
+
+def run() -> int:
+    try:
+        return main()
+    except Exception:
+        text = OUT.getvalue() + "\nCRASHED:\n" + traceback.format_exc()
+        print("CRASHED:\n" + traceback.format_exc())
+        _write_logs(text)
+        shutil.rmtree(TMP, ignore_errors=True)
+        return 11
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

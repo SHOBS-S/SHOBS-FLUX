@@ -30,14 +30,10 @@ def _result(night, verdict="marginal", summary="Cloud 19:23–19:48."):
 
 class TestQualityWords(TempData):
     def test_link_version(self):
-        import hashlib
-        self.assertEqual(link.SHOBS_DATA_LINK_VERSION, "1.0.0")   # raise with a new copy from SHOBS-DATA
-        here_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        here = open(os.path.join(here_dir, "shobs_data_link.py"), "rb").read()
-        self.assertEqual(hashlib.sha256(here).hexdigest(), "4f8b6a7a28ac3575e994918a0f0254512b57e81f9572c8d80da0fb3f5add0c2a")   # M6 review S11: the bytes, not just the version
-        master = os.path.join(os.path.dirname(here_dir), "shobs-data", "shobs_data_link.py")
-        if os.path.exists(master):
-            self.assertEqual(here, open(master, "rb").read())
+        # the version FLUX's code was written against (kit 1.0.4). The bytes are checked by shared_check against
+        # shared_manifest.json (tests/test_shared_files.py); the old hash pin and the SHOBS-DATA sibling compare
+        # are retired with the kit's first sync.
+        self.assertEqual(link.SHOBS_DATA_LINK_VERSION, "1.2.0")
 
     def test_plain_note_never_an_icon(self):
         for verdict, word in (("ok", "worth reducing"), ("marginal", "marginal"), ("bad", "not worth reducing")):

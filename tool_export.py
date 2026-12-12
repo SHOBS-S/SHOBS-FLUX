@@ -279,6 +279,34 @@ def default_name(doc: dict) -> str:
     return f"SHOBS-FLUX_{pid}_for_AIJ_EXOTIC_HOPS.txt"
 
 
+def _windows_downloads() -> str | None:
+    """The real Downloads known folder on Windows (it can be moved, e.g. to another drive), or None (as SHOBS-SCHED's)."""
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
+                        ("Data4", ctypes.c_ubyte * 8)]
+        u = uuid.UUID("{374DE290-123F-4565-9164-39C4925E467B}")      # FOLDERID_Downloads
+        g = GUID(u.fields[0], u.fields[1], u.fields[2], (ctypes.c_ubyte * 8).from_buffer_copy(u.bytes[8:]))
+        out = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(out)) != 0:
+            return None
+        path = out.value
+        ctypes.windll.ole32.CoTaskMemFree(out)
+        return path or None
+    except Exception:
+        return None
+
+
 def downloads_dir() -> str:
+    """The user's Downloads folder (Windows: the Downloads known folder, even when moved to another drive), else
+    ~/Downloads, else the home folder (kit 1.0.4 sync: as SHOBS-P's and SHOBS-SCHED's)."""
+    if os.name == "nt":
+        p = _windows_downloads()
+        if p and os.path.isdir(p):
+            return p
     d = os.path.join(os.path.expanduser("~"), "Downloads")
     return d if os.path.isdir(d) else os.path.expanduser("~")
