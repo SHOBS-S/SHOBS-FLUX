@@ -66,8 +66,9 @@ electrons per pixel and in electrons per pixel per second. Then:
 - **How much of the linear range the sky uses.** Under a quarter is ✔. A quarter to a half is a plain note
   (shorter exposures leave the stars more room). Over half is ✖: there is little room left for the stars.
 - **Sky- or read-noise-limited.** When the sky's own noise swamps the read noise (*✔ Sky-limited: sky noise² is
-  …× the read noise²*), a longer exposure would not lower the noise per hour. When it does not (*⚠
-  Read-noise-limited*), faint stars gain from longer exposures or binning. The faintest color decides.
+  …× the read noise²*), a longer exposure would not lower the noise per hour. When it does not, a plain note
+  says *Read-noise-limited*: faint stars would gain from longer exposures or binning, but for a bright transit host
+  or variable star on short exposures it is normal and nothing needs doing. The faintest color decides.
 - **The noise check.** When the bias level is known, SHOBS-FLUX compares the sky's measured noise with what the gain
   and read noise in use predict. *✔ Sky noise matches the gain and read noise in use* is a good sign the gain is
   right; *⚠ Sky noise does not match …* means the gain (e⁻/ADU) in use is probably wrong.

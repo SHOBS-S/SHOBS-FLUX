@@ -71,7 +71,11 @@ class TestCheck(TempData):
         self.assertIn("over the linear limit", notes)
         self.assertFalse(any("brightest stars" in t or "field star" in t for t in kinds(res, "bad") + kinds(res, "warn")), res.lines)
         self.assertNotEqual(res.status, "bad")
-        self.assertEqual(res.summary["worst"], "⚠ read-noise-limited")      # a ⚠ outranks the notes
+        # 1.3.0 (FLUX-8): read-noise-limited is a plain note (normal for bright stars on short exposures), so no
+        # ⚠ is left and the run is not 'warn'; it is still named as the reason
+        self.assertEqual(res.summary["worst"], "read-noise-limited")
+        self.assertNotIn(res.status, ("warn", "bad"))
+        self.assertTrue(any(t.startswith("Read-noise-limited:") for t in kinds(res, "info")), res.lines)
         mid = by_pos.get((50, 30))
         self.assertIsNotNone(mid)
         self.assertEqual(mid.status, "warn", f"peak {mid.raw_peak:.0f}")

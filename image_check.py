@@ -10,8 +10,8 @@ For one FITS/XISF frame it works out, with the camera values in use (instrument.
   * a noise check (measured sky noise against what the gain and read noise predict) when the bias level is known.
 Each finding is a line with ✔ / ⚠ / ✖ (always the icon AND the color: red–green color blindness), or a plain note
 with no icon. ✖ is kept for problems with the frame itself (the sky over half the linear range, nothing to measure),
-⚠ for serious things that need action (a guessed gain, a read-noise-limited sky); routine things, such as a few
-saturated field stars, are plain notes. The run's status follows the icons: 'bad' only with a ✖ line, 'warn' only
+⚠ for serious things that need action (a guessed gain, sky noise that does not match the gain); routine things,
+such as a few saturated field stars or a read-noise-limited sky (1.3.0, FLUX-8), are plain notes. The run's status follows the icons: 'bad' only with a ✖ line, 'warn' only
 with a ⚠ line.
 
 A processed image (stacked, calibrated or stretched by other software) is recognised (frames.is_processed): its stars
@@ -588,8 +588,11 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
             res.add("ok", f"✔ Mostly sky-limited (sky noise² {ratio:.1f}× the read noise²).")
         else:
             res.read_noise_limited = True
-            res.add("warn", f"⚠ Read-noise-limited: the sky gives only {min_sky_e:.0f} e⁻/px against a read noise "
-                            f"of {rn:.2g} e⁻ ({ratio:.1f}×). For faint stars, longer exposures (or binning) help.",
+            # 1.3.0 (Fable FLUX-8, house rule 6): a plain note, not a ⚠. It is the normal, right exposure for a
+            # bright transit host or variable (short exposures, dark sky, an OSC's blue); nothing needs doing.
+            res.add("info", f"Read-noise-limited: the sky gives only {min_sky_e:.0f} e⁻/px against a read noise "
+                            f"of {rn:.2g} e⁻ ({ratio:.1f}×). Normal for short exposures on bright stars; for faint "
+                            "stars, longer exposures (or binning) would help.",
                     why="read-noise-limited")
     # the noise check needs a known bias (else the bias came from the noise itself)
     if res.bias[1] not in ("derived", "none", "estimate"):

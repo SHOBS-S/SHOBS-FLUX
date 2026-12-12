@@ -34,7 +34,7 @@ everyone:
 | Icon | Color | Meaning | Example |
 |---|---|---|---|
 | **✔** | blue | Done, or good news | *✔ Camera profile zwo-asi2600mc-air__g100__o50__bin1 saved.* |
-| **⚠** | dark amber on pale yellow | Needs your attention: a result to doubt, a step to take | *⚠ Read-noise-limited: the sky gives only …* |
+| **⚠** | dark amber on pale yellow | Needs your attention: a result to doubt, a step to take | *⚠ Sky noise does not match the gain and read noise in use …* |
 | **✖** | red | Something did not work, or a frame has a real problem | *✖ No stars found to measure (clouds, a calibration frame, or very out of focus?).* |
 | (none) | black | A plain note | *3 field stars saturated …* |
 

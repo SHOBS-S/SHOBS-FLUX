@@ -192,7 +192,7 @@ STATUS_ICON = {"bad": "✖", "warn": "⚠", "ok": "✔"}
 
 def status_text(row: dict) -> str:
     """The History list's Status column for one run: the worst finding in a few words ("✖ sky over half the linear
-    range", "⚠ read-noise-limited", "3 field stars saturated": notes carry no icon), or for older runs without it
+    range", "⚠ gain is a guess", "read-noise-limited": notes carry no icon), or for older runs without it
     the status word with its icon."""
     status = row.get("status") or ""
     try:
@@ -201,6 +201,8 @@ def status_text(row: dict) -> str:
         summary = {}
     worst = summary.get("worst") if isinstance(summary, dict) else None
     if isinstance(worst, str) and worst.strip():
+        if worst.strip() == "⚠ read-noise-limited":     # 1.3.0 (FLUX-8): logged by an older FLUX, a plain note now
+            return "read-noise-limited"
         return worst.strip()
     if (row.get("kind") == "check" and isinstance(summary, dict) and "worst" not in summary and "sky" in summary
             and "kind" not in summary):
@@ -737,7 +739,7 @@ def _check_verdict(s: dict, camera_id: str | None) -> tuple[str, str]:
         rn, _rec = sp.camera_value(cam, "read_noise_e") if cam else (None, None)
         rn = sp._finite(rn)
     if rn and es and min(es) / (rn * rn) < 3:
-        found.append(("warn", "read-noise-limited"))
+        found.append(("info", "read-noise-limited"))      # 1.3.0 (FLUX-8): a plain note, not a ⚠
     n_sat, n_lin = s.get("n_saturated_stars") or 0, s.get("n_over_linear") or 0
     if n_sat:
         found.append(("warn", f"{n_sat} field star{'s' if n_sat != 1 else ''} saturated"))

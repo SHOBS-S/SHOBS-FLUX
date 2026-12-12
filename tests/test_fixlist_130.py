@@ -4,6 +4,7 @@ FLUX-7  Check image's Star box: the star's whole light and its 95 %-light radius
 FLUX-9  a mono camera's "at least" linear limit has no colour wording
 FLUX-10 an exposure-timing offset well above its error is never called "as long as it is told"
 FLUX-12 the camera-wide gain's n is the pairs used in the fit, not the pairs shot
+FLUX-8  a read-noise-limited sky is a plain note, not a ⚠ (house rule 6); older History rows too
 FLUX-13 one set of sensor-temperature keys (frames.TEMP_KEYS) for the scan, the run, Check image, darks, folder runs
 """
 from __future__ import annotations
@@ -99,6 +100,22 @@ class TestStarBoxLabels(unittest.TestCase):                    # FLUX-7
             man = fh.read()
         self.assertIn("**Star's light (all of it)**", man)
         self.assertIn("**95 %-light radius**", man)
+
+
+class TestReadNoiseNote(unittest.TestCase):                    # FLUX-8
+    def test_older_runs_show_it_without_the_icon(self):
+        import json
+        import history
+        row = {"kind": "check", "status": "warn", "summary": json.dumps({"worst": "⚠ read-noise-limited"})}
+        self.assertEqual(history.status_text(row), "read-noise-limited")
+        row = {"kind": "check", "status": "warn", "summary": json.dumps({"worst": "⚠ gain is a guess"})}
+        self.assertEqual(history.status_text(row), "⚠ gain is a guess")
+
+    def test_no_warn_icon_in_the_source(self):
+        with open(os.path.join(APP, "image_check.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertNotIn('"⚠ Read-noise-limited', src)
+        self.assertIn('res.add("info", f"Read-noise-limited:', src)
 
 
 if __name__ == "__main__":
