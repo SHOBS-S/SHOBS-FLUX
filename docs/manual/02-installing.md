@@ -57,14 +57,16 @@ If you ever move the SHOBS-FLUX folder, run **Create shortcuts.bat** again so th
 
 1. In the SHOBS-FLUX folder, double-click **Run self-test.bat** (on Linux or a Mac, see below).
 2. Wait for it to finish. A SHOBS-FLUX window may open and close by itself; that is part of the test.
-3. The last result line should read `ALL PASSED`.
+3. The last line of the test should read `RESULT: ALL PASSED`, and below it the window says `Self-test passed.`
+   If checks failed, the line reads `RESULT: N FAILED:` followed by their names, and the window says how many and
+   which log to send. If the test itself stopped with an error, the window shows `CRASHED:` and the error.
 
 The test makes its own synthetic frames (flat ladders, darks, nights of stars) in a temporary folder and measures
 them, so it needs none of your data and changes none of it. Its sections are:
 
 | Section | What it checks |
 |---|---|
-| 1 Environment | Your Python and its packages. |
+| 1 Environment | Your Python and its packages, and that the shared files SHOBS-FLUX carries (the update check, the profile code, the SHOBS-DATA link and the start files) are exactly as released. |
 | 2 Shared profile code | `shobs_profile.py` (the profile code SHOBS-FLUX shares with SHOBS-P and SHOBS-SCHED) and its example profiles. |
 | 3 Reading frames and Check image | FITS and XISF reading, and the Check image measurements on synthetic frames. |
 | 3b The bench run | Gain, read noise, full well and linear limit from synthetic flat-pair ladders. |
@@ -111,8 +113,16 @@ program.
 **Start SHOBS-FLUX.**
 
 - **Mac:** double-click **Start SHOBS-FLUX.command**. The first time, macOS may refuse to open a file from a
-  downloaded zip. Then Control-click (or right-click) it, choose **Open**, and **Open** again. The environment goes in
-  `~/Library/Application Support/SHOBS-FLUX/python-env`. Keep the Terminal window open while SHOBS-FLUX runs.
+  downloaded zip. Then Control-click (or right-click) it, choose **Open**, and **Open** again (on macOS 15 and newer:
+  System Settings > Privacy & Security > **Open Anyway**). The environment goes in
+  `~/Library/Application Support/SHOBS-FLUX/python-env`. Keep the Terminal window open while SHOBS-FLUX runs. If
+  SHOBS-FLUX does not start, the window says `SHOBS-FLUX did not start, or stopped with an error. Copy the message
+  above.` and names the package install log (`pip_log.txt` in that same folder) and the program's own log
+  (`~/.shobs/flux.log`).
+- **Mac, an app for the Dock:** double-click **Create shortcut.command** (the Mac twin of **Create shortcuts.bat**).
+  It makes a **SHOBS-FLUX** app with the SHOBS-FLUX logo in Applications and puts SHOBS-FLUX on your Desktop; drag it
+  to the Dock to keep it there. The app starts SHOBS-FLUX from this folder, so run **Create shortcut.command** again
+  if you move or rename the folder, or after unzipping a new version somewhere else.
 - **Linux:** in a terminal, in the SHOBS-FLUX folder, type `./run_linux.sh`. The environment goes in
   `~/.local/share/SHOBS-FLUX/python-env`. `./run_linux.sh --desktop` adds SHOBS-FLUX to your applications menu, with
   its icon (no sudo needed).
@@ -122,7 +132,7 @@ Windows; later starts reuse the environment. If it ends with `SHOBS-FLUX could n
 lines above say why each one failed.
 
 **The self-test.** On a Mac, double-click **Run self-test.command**. On Linux, type `./run_linux.sh --selftest` (or
-`./run_selftest.sh`). The log goes to the same two places as on Windows.
+`./run_selftest.sh`). The last line reads `RESULT: …` as on Windows, and the log goes to the same two places.
 
 ## Where SHOBS-FLUX keeps your things
 
