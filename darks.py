@@ -237,7 +237,7 @@ def scan_darks(folder: str, bias_folder: str | None = None, step=None, max_per_e
         shape = (int(ny), int(nx)) if nx and ny else None
         when = str(h.get("DATE-OBS") or h.get("DATE") or "")
         infos.append(DarkFrame(p, kind, float(t or 0.0), h, shape, fr.bayer_of(h), when or os.path.basename(p),
-                               fr.hfloat(h, "CCD-TEMP", "CCD_TEMP", "SENSOR-TEMP"), fr.hfloat(h, "SET-TEMP")))
+                               fr.hfloat(h, *fr.TEMP_KEYS), fr.hfloat(h, "SET-TEMP")))
     if other:
         sc.notes.append(("info", "Left out, not darks or bias frames: " +
                          ", ".join(f"{n} {k if k != 'unknown' else 'unlabelled'}" for k, n in sorted(other.items()))

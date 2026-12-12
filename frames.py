@@ -363,6 +363,9 @@ def read_frame(path: str) -> Frame:
 
 # ---- processed images -----------------------------------------------------------------------------------------------
 
+# FLUX-13 (1.3.0): every header key a capture program writes the sensor temperature under, for all readers
+TEMP_KEYS = ("CCD-TEMP", "CCD_TEMP", "SENSOR-TEMP", "TEMPERAT")
+
 STACK_KEYS = ("NCOMBINE", "STACKCNT", "NSTACK", "NSUBS", "NUMSTACK", "STACKED", "NFRAMES", "SNAPSHOT")
 _PROCESSING_WORDS = ("integration", "imageintegration", "processinghistory", "histogramtransformation", "stack",
                      "drizzle", "deconvolution", "stretch")

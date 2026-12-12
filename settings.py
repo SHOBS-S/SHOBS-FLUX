@@ -1,6 +1,6 @@
 """SHOBS-FLUX settings, log and names.
 
-Everything lives in the SHOBS data folder (~/.shobs, shared with SHOBS-P and SHOBS-SCHED through shobs_profile.py):
+Everything lives in the SHOBS data folder (~/.shobs, shared with the other SHOBS apps through shobs_profile.py):
   flux_settings.json    the last folders used and the answers to header questions
   flux.log              what FLUX did, and any error with its traceback
 Tests point the whole folder elsewhere with the SHOBS_DATA_HOME environment variable."""

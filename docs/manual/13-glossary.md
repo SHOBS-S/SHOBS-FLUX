@@ -103,6 +103,9 @@ bigger aperture and a higher site.
 
 **Seeing.** How much the atmosphere blurs a star: its in-focus FWHM in arcseconds.
 
+**SHOBS-DATA.** The SHOBS program that files each night's frames in a library and checks their quality. SHOBS-FLUX
+can read its library folder and a night's quality verdict, a convenience only (chapter 1).
+
 **Shot noise.** The noise of counting light itself: the square root of the number of electrons.
 
 **Sky brightness.** The night sky's own light, in magnitudes per square arcsecond (bigger = darker).

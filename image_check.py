@@ -4,9 +4,9 @@ For one FITS/XISF frame it works out, with the camera values in use (instrument.
   * the sky in each color: ADU, electrons per pixel, electrons per pixel per second, and how much of the linear
     range it uses; whether the exposure is sky-limited or read-noise-limited;
   * saturated pixels, and stars whose brightest raw pixel is over the linear limit or saturated;
-  * for the brightest stars: the light in a 95 %-light aperture (electrons), SNR, FWHM (or the size of a defocused
-    "donut"), the brightest raw pixel against the linear limit and full well, and the exposure at which the star
-    would reach the linear limit;
+  * for the brightest stars: the star's whole light (electrons) and its 95 %-light radius, SNR, FWHM (or the
+    size of a defocused "donut"), the brightest raw pixel against the linear limit and full well, and the
+    exposure at which the star would reach the linear limit;
   * a noise check (measured sky noise against what the gain and read noise predict) when the bias level is known.
 Each finding is a line with ✔ / ⚠ / ✖ (always the icon AND the color: red–green color blindness), or a plain note
 with no icon. ✖ is kept for problems with the frame itself (the sky over half the linear range, nothing to measure),
@@ -426,7 +426,7 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
         raise fr.FrameError("the frame holds no numbers (every pixel is blank or NaN)")
     mx = float(np.max(data[finite])) if not finite.all() else float(data.max())
     file_max = 65535.0 - (frame.adu_step - 1) if mx <= 65535 else mx
-    temp = fr.hfloat(hdr, "CCD-TEMP", "CCD_TEMP", "SENSOR-TEMP", "TEMPERAT")
+    temp = fr.hfloat(hdr, *fr.TEMP_KEYS)
     processed, why_processed = fr.is_processed(frame)
     hsat = None if processed else header_saturation(hdr, mx)
     cam = instrument.camera_in_use(frame.setup, file_max_adu=file_max, temp_c=temp, header_saturation=hsat)
@@ -811,7 +811,7 @@ def star_detail(res: CheckResult, st: StarResult) -> list[tuple[str, str]]:
     out = [("Position", f"x {st.x * (2 if k == 4 else 1):.0f}, y {st.y * (2 if k == 4 else 1):.0f}")]
     if res.processed:
         out.append(("Brightest pixel", f"{st.raw_peak:.4g} (processed image: no limits)"))
-        out.append(("Aperture radius", f"{st.r95:.1f} px" + (f" = {st.r95 * sc:.1f}″" if sc else "") + " (95 %)"))
+        out.append(("95 %-light radius", f"{st.r95:.1f} px" + (f" = {st.r95 * sc:.1f}″" if sc else "")))
         if st.donut:
             out.append(("Shape", "defocused (donut)"))
         elif math.isfinite(st.fwhm_px):
@@ -825,8 +825,8 @@ def star_detail(res: CheckResult, st: StarResult) -> list[tuple[str, str]]:
         out.append(("Of linear range", f"{(st.raw_peak - bias) / (lin - bias):.0%}"))
     if fw:
         out.append(("Of full well", f"{(st.raw_peak - bias) * gain / fw:.0%}"))
-    out.append(("Light in aperture", f"{fmt_e(st.flux_e)} e⁻"))
-    out.append(("Aperture radius", f"{st.r95:.1f} px" + (f" = {st.r95 * sc:.1f}″" if sc else "") + " (95 %)"))
+    out.append(("Star's light (all of it)", f"{fmt_e(st.flux_e)} e⁻"))   # FLUX-7 (1.3.0): the growth curve's total
+    out.append(("95 %-light radius", f"{st.r95:.1f} px" + (f" = {st.r95 * sc:.1f}″" if sc else "")))
     if st.donut:
         out.append(("Shape", "defocused (donut)"))
     elif math.isfinite(st.fwhm_px):

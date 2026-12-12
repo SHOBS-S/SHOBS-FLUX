@@ -303,7 +303,7 @@ class TestPolish02(TempData):
         self.assertLess(abs(res.summary["fwhm_px"] - 4.0) / 4.0, 0.15)
         self.assertFalse(any("e⁻" in t for _k, t in res.lines))
         lines = dict(ic.star_detail(res, res.stars[0]))
-        self.assertNotIn("Light in aperture", lines)
+        self.assertNotIn("Star's light (all of it)", lines)
         # float pixels with no exposure time and no keywords at all
         fits.PrimaryHDU(stacked.astype(np.float32)).writeto(p, overwrite=True)
         self.assertTrue(frames.is_processed(frames.read_frame(p))[0])

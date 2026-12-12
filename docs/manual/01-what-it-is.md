@@ -103,12 +103,14 @@ The tags matter. A *spec* read noise is the maker's best camera; a *measured* on
 transit is *Detectable* it is because the numbers behind it are *measured*; with *estimate* numbers it says
 *Detectable?*, with a question mark.
 
-## SHOBS-FLUX, SHOBS-P and SHOBS-SCHED
+## SHOBS-FLUX and the other SHOBS programs
 
-SHOBS-FLUX's sister programs are [SHOBS-P](https://github.com/SHOBS-S/SHOBS-P), which reduces your frames, and
-[SHOBS-SCHED](https://github.com/SHOBS-S/SHOBS-SCHED), which plans your nights.
+SHOBS-FLUX's sister programs are [SHOBS-P](https://github.com/SHOBS-S/SHOBS-P), which reduces your frames,
+[SHOBS-SCHED](https://github.com/SHOBS-S/SHOBS-SCHED), which plans your nights, and
+[SHOBS-DATA](https://github.com/SHOBS-S/SHOBS-DATA), which files each night's frames in a library and checks their
+quality.
 
-- **SHOBS-FLUX works on its own.** You do not need either of the others. A folder of flats gives you a camera
+- **SHOBS-FLUX works on its own.** You do not need any of the others. A folder of flats gives you a camera
   profile, and a folder of lights gives you a system profile.
 - **SHOBS-P feeds it.** SHOBS-P 2.2.19.1 and later writes an **on-sky log** after every reduction: each star's
   light, the sky, the airmass, the seeing. The Sky page reads these logs, so every night you reduce counts towards
@@ -117,6 +119,10 @@ SHOBS-FLUX's sister programs are [SHOBS-P](https://github.com/SHOBS-S/SHOBS-P), 
   linear limit and works out the S/N from the system profile's zero point, sky, read noise and scintillation.
 - **SHOBS-P will read it.** SHOBS-P 2.4.0 is planned to take its linear limit from the camera profile (until then,
   type the same limit in SHOBS-P's settings).
+- **SHOBS-DATA helps, if you have it.** SHOBS-FLUX reads two things from it and nothing more: folder pickers with
+  nowhere better to start open in SHOBS-DATA's library, and the Sky page shows SHOBS-DATA's quality-check verdict
+  for a night of lights as a plain note (chapter 7). SHOBS-FLUX still judges the night itself; without SHOBS-DATA
+  nothing changes.
 - **The data folder is shared**, but each program owns its own files. SHOBS-FLUX is the only one that writes the
   profiles.
 

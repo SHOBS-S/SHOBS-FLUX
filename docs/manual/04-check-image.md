@@ -39,8 +39,8 @@ Click a star (or near it) and the **Star** box under the picture fills in:
 | **Brightest pixel** | Its brightest raw pixel in ADU (bias included, as SHOBS-P counts raw peaks), with ✔ *linear*, ⚠ *over linear* or ✖ *saturated*, and which color it was in. |
 | **Of linear range** | How far that pixel is from the bias to the linear limit. 80 % is getting close. |
 | **Of full well** | The same as a share of the full well. |
-| **Light in aperture** | The star's light in electrons, in an aperture that holds 95 % of it. |
-| **Aperture radius** | That aperture's radius, in pixels and arcseconds. |
+| **Star's light (all of it)** | All of the star's light in electrons, less the sky (an aperture photometry program set to the 95 %-light radius below would get 5 % less). |
+| **95 %-light radius** | The radius that holds 95 % of the star's light, in pixels and arcseconds. The SNR uses the noise inside it. |
 | **FWHM** or **Shape** | The star's size, or *defocused (donut)* for a defocused star. |
 | **SNR (this frame)** | The star's signal-to-noise in this one frame. |
 | **Sky under it** | The sky in electrons per pixel around it. |
@@ -121,7 +121,8 @@ camera's did. For photometry questions, open a single raw light.
 - One-shot-color frames are measured on **superpixels**: each the sum of one 2×2 Bayer cell, four real pixels.
   Brightest pixels are read on the real pixels, per color.
 - The sky is a clipped median (so the stars do not count) of the middle of the frame, half its width and half its height, for each color.
-- Each star's light is the sum in an aperture holding 95 % of a star of its measured size, less the sky around it.
+- Each star's light is all of its light (the total of its growth curve), less the sky around it; its 95 %-light
+  radius is where that curve reaches 95 %, and the SNR counts the sky and read noise inside that radius.
 - Nothing is changed on disk. Each check is kept in the run history (the History page lists it).
 
 ---

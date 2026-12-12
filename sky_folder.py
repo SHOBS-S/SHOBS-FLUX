@@ -1080,7 +1080,7 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
                              "sky": _rnd(max(ring, 0.0), 3) if ring is not None else None}
         out_frames.append({"file": f.name, "jd_mid": round(float(jd), 6), "airmass": fr.hfloat(f.header, "AIRMASS"),
                            "exptime_s": float(exptime), "focuspos": fr.hfloat(f.header, "FOCUSPOS", "FOCPOS"),
-                           "pierside": pier, "ccd_temp_c": fr.hfloat(f.header, "CCD-TEMP"), "segment": seg,
+                           "pierside": pier, "ccd_temp_c": fr.hfloat(f.header, *fr.TEMP_KEYS), "segment": seg,
                            "fwhm_px": _rnd(np.median(fw), 3) if fw else None, "sky": _rnd(sky, 3), "flag": "",
                            "aperture_px": r_k,
                            "precalibrated": bool(cal), "stars": stars_k,

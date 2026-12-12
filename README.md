@@ -88,8 +88,8 @@ Highlights:
 - **SHOBS-DATA link.** FLUX reads two things from SHOBS-DATA, a convenience only (FLUX works the same without it):
   the library folder, where pickers with nowhere better to start now open, and a night's quality-check result
   (`night_quality.json`), whose verdict the Sky page shows under the folder of lights. FLUX's own photometric
-  stretches still judge the night; no frame is left out because of SHOBS-DATA. `shobs_data_link.py` is a byte copy
-  of SHOBS-DATA's file (link format 1.0.0).
+  stretches still judge the night; no frame is left out because of SHOBS-DATA. `shobs_data_link.py` is one of the
+  shared files every SHOBS app carries byte for byte (link format 1).
 - **Citation.** The Credits page's line now ends *…, Zenodo, doi:10.5281/zenodo.24115980 (all versions)*, the same
   form as SHOBS-P's and SHOBS-DATA's.
 
@@ -281,7 +281,9 @@ and in the Start menu. **Run self-test.bat** checks the copy (it changes no data
 | `onsky/` | SHOBS-P's on-sky log: one file per reduction |
 | `flux_runs.sqlite` | FLUX's run history |
 
-The profile format (version 1) is defined in `shobs_profile.py`, one file copied unchanged into all three apps.
+The profile format (version 1) is defined in `shobs_profile.py`, one file copied unchanged into every SHOBS app
+(SHOBS-P, SHOBS-SCHED, SHOBS-FLUX, SHOBS-DATA). The shared files are maintained centrally, never edited here:
+`shared_manifest.json` lists them with their hashes, and the tests and the self-test check every copy against it.
 
 ## How to cite
 

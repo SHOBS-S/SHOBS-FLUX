@@ -196,7 +196,7 @@ def scan_folder(folder: str, step=None, bias_folder: str | None = None) -> Scan:
     if len(bayers) > 1:
         sc.notes.append(("warn", "⚠ The frames disagree about the Bayer pattern; treated as mono."))
     sc.setup = sp.setup_key(used[0].header)
-    temps = [fr.hfloat(f.header, "CCD-TEMP", "CCD_TEMP", "SENSOR-TEMP") for f in used]
+    temps = [fr.hfloat(f.header, *fr.TEMP_KEYS) for f in used]
     temps = [t for t in temps if t is not None]
     if temps and max(temps) - min(temps) > 5.0:
         sc.notes.append(("warn", f"⚠ The sensor temperature changed by {max(temps) - min(temps):.1f} °C during the "
@@ -491,7 +491,7 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
         res.channels[c] = ChannelResult(c)
     for k, t in sc.notes:
         res.add(k, t)
-    temps = [fr.hfloat(f.header, "CCD-TEMP", "CCD_TEMP") for f in sc.frames]
+    temps = [fr.hfloat(f.header, *fr.TEMP_KEYS) for f in sc.frames]
     temps = [t for t in temps if t is not None]
     res.temp_c = float(np.median(temps)) if temps else None
     res.date = (str(sc.frames[0].header.get("DATE-OBS") or "")[:10]) or sp.now_iso()[:10]
@@ -1384,6 +1384,11 @@ def _findings(res: BenchResult, sc: Scan) -> None:
                               + (f", largest {mx:.2f} % below it" if mx is not None else "") + f"), {res.ratio_how}. "
                               "The colours share each frame's light, so their ratio does not care how bright or steady "
                               "the light was; one ADC reads them all, so it is one curve for every colour.")
+        elif res.linear_is_bound and len(chans) == 1:     # FLUX-9 (1.3.0): mono, no colour wording
+            res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU: it stayed within "
+                          f"±{LIN_TOL_PCT:g} % of a straight line right up to its last unsaturated pair. A few pairs "
+                          f"between {res.linear_limit_adu:,.0f} and {res.saturation_adu:,.0f} ADU would find where it "
+                          "bends.")
         elif res.linear_is_bound:
             res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU: every color stayed within "
                           f"±{LIN_TOL_PCT:g} % of a straight line right up to its last unsaturated pair ({per}). One "
@@ -1411,9 +1416,13 @@ def _findings(res: BenchResult, sc: Scan) -> None:
             res.add("info", f"Exposure-timing offset {1000 * res.t_offset:+.1f} ± {1000 * sig:.1f} ms: not saved, "
                             "because the light was not steady (it comes from the time ladder).")
         else:
-            word = ("the camera exposes as long as it is told" if abs(res.t_offset) < max(3 * sig, 0.002) else
-                    ("each exposure is really longer than asked" if res.t_offset > 0 else
-                     "each exposure is really shorter than asked"))
+            longer = "longer" if res.t_offset > 0 else "shorter"
+            if abs(res.t_offset) < 3 * sig:
+                word = "the camera exposes as long as it is told"
+            elif abs(res.t_offset) < 0.002:      # FLUX-10 (1.3.0): real (over 3 sigma) but tiny; never "as told"
+                word = f"each exposure is really a little {longer} than asked, too little to matter above about 1 s"
+            else:
+                word = f"each exposure is really {longer} than asked"
             res.add("ok" if abs(res.t_offset) < max(3 * sig, 0.01) else "info",
                     (("✔ " if abs(res.t_offset) < max(3 * sig, 0.01) else "") +
                      f"Exposure-timing offset {1000 * res.t_offset:+.1f} ± {1000 * sig:.1f} ms: {word}."))
@@ -1492,7 +1501,7 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
     d = res.date
     vals = {}
     for key, v, unit, sig, n, nd, note in (
-            ("gain_e_per_adu", res.gain, "e-/ADU", res.gain_sigma, res.n_flat_pairs, 4,
+            ("gain_e_per_adu", res.gain, "e-/ADU", res.gain_sigma, _gain_pairs_used(res), 4,
              "photon transfer curve, flat pairs" + (f"; per file ADU (× {res.adu_step} native)" if res.adu_step > 1
                                                      else "")),
             ("read_noise_e", res.read_noise_e, "e-", None, res.n_bias_pairs, 3, "bias pairs"),
@@ -1534,6 +1543,13 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
         lin["time_ladder_curve_adu"] = ladder
         lin["light_steady"] = res.light_steady
     return vals, per, lin
+
+
+def _gain_pairs_used(res) -> int:
+    """FLUX-12 (1.3.0): how many flat pairs the camera-wide gain rests on: the pairs inside the fit (every colour
+    uses the same pairs, so the most any colour used), not every pair shot."""
+    ns = [ch.n_gain for ch in res.channels.values() if math.isfinite(ch.gain) and ch.n_gain]
+    return max(ns) if ns else res.n_flat_pairs
 
 
 def _limit_note(ch: ChannelResult) -> str:

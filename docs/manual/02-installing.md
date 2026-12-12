@@ -67,7 +67,7 @@ them, so it needs none of your data and changes none of it. Its sections are:
 | Section | What it checks |
 |---|---|
 | 1 Environment | Your Python and its packages, and that the shared files SHOBS-FLUX carries (the update check, the profile code, the SHOBS-DATA link and the start files) are exactly as released. |
-| 2 Shared profile code | `shobs_profile.py` (the profile code SHOBS-FLUX shares with SHOBS-P and SHOBS-SCHED) and its example profiles. |
+| 2 Shared profile code | `shobs_profile.py` (the profile code every SHOBS program shares) and its example profiles. |
 | 3 Reading frames and Check image | FITS and XISF reading, and the Check image measurements on synthetic frames. |
 | 3b The bench run | Gain, read noise, full well and linear limit from synthetic flat-pair ladders. |
 | 3c The dark run and the spec curves | Dark current from synthetic darks; the maker's spec curves. |
@@ -137,8 +137,8 @@ lines above say why each one failed.
 ## Where SHOBS-FLUX keeps your things
 
 Everything SHOBS-FLUX measures is kept in the **SHOBS data folder**, `.shobs` in your user folder
-(`C:\Users\<you>\.shobs` on Windows, `~/.shobs` elsewhere). SHOBS-P and SHOBS-SCHED read from the same folder. An
-update never touches it.
+(`C:\Users\<you>\.shobs` on Windows, `~/.shobs` elsewhere). SHOBS-P, SHOBS-SCHED and SHOBS-DATA use the same
+folder. An update never touches it.
 
 | Folder or file | What it holds |
 |---|---|
@@ -147,6 +147,7 @@ update never touches it.
 | `specs\` | The makers' camera curves (gain, read noise and full well against the gain setting; dark current against temperature), your own copies of them. |
 | `history\` | Every earlier revision of every profile (Roll back… uses these). |
 | `onsky\` | The on-sky logs: one file per SHOBS-P reduction, and those of folder runs on the Sky page. |
+| `data_quality\` | SHOBS-DATA's quality-check results for folders of lights outside its library. SHOBS-DATA writes them; SHOBS-FLUX only reads them (chapter 7). Not there if you do not use SHOBS-DATA. |
 | `cache\` | Saved catalog answers from VizieR (kept 30 days), so a field asked for once works offline. |
 | `flux_runs.sqlite` | The run history: every bench run, dark run and Check image, and each Sky night you save, for the History page. |
 | `flux_settings.json` | SHOBS-FLUX's own settings: the last folders used, your answers to header questions, the new-version check. |
