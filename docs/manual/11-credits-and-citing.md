@@ -59,8 +59,8 @@ Sloan transformations (Riello et al. 2021; Gaia DR3 documentation); scintillatio
 photon zero points for the system report (Bessell, Castelli & Plez 1998; Oke & Gunn 1983; Fukugita et al. 1996);
 airmass (Kasten & Young 1989); the Moon's phase (Astropy).
 
-**Design and code:** SHOBS-SCHED's window frame, colors, busy bar and launchers; the camera makers' published charts
-for the spec curves.
+**Design and code:** SHOBS-SCHED's window frame, colors, busy bar and launchers; SHOBS-DATA's library and
+quality check (read only); the camera makers' published charts for the spec curves.
 
 **Libraries:** Python and Tk (with SQLite for the run history), NumPy, SciPy, Astropy and Matplotlib.
 
@@ -81,8 +81,8 @@ SHOBS-FLUX, its ASCL entry is added to the line. The repository's `CITATION.cff`
 Please also cite the catalogs and methods your numbers rest on: for a zero point, APASS DR9 and Gaia DR3; for gain
 and read noise, Janesick's *Photon Transfer*.
 
-If you also use them, cite **SHOBS-P** by its concept DOI, `10.5281/zenodo.23417063` (every version), and
-**SHOBS-SCHED** by its DOI, `10.5281/zenodo.23674791`.
+If you also use them, cite **SHOBS-P** by its concept DOI, `10.5281/zenodo.23417063`, **SHOBS-SCHED** by
+`10.5281/zenodo.23674791` and **SHOBS-DATA** by `10.5281/zenodo.24841136` (each stands for every version).
 
 ## The license
 

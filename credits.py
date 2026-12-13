@@ -73,7 +73,12 @@ CREDITS = [
     ("Design and code", [
         ("SHOBS-SCHED", "The window frame, colors, busy bar and launchers (House Style shared by the SHOBS apps).",
          "Armbrust, J. W., and Shiloh Hill Observatory, SHOBS-SCHED: Shiloh Hill Observatory Photometry Scheduler, "
-         "Zenodo, doi:10.5281/zenodo.23674791.", "https://github.com/SHOBS-S/SHOBS-SCHED"),
+         "Zenodo, doi:10.5281/zenodo.23674791 (all versions).", "https://github.com/SHOBS-S/SHOBS-SCHED"),
+        # 1.3.0 (Fable X-19): FLUX reads SHOBS-DATA (1.2.0, M6), so it credits it, in the same form as the others
+        ("SHOBS-DATA", "The library folder pickers open in, and a night's quality-check verdict shown on the Sky page "
+         "(read only; FLUX works the same without it).",
+         "Armbrust, J. W., and Shiloh Hill Observatory, SHOBS-DATA: Shiloh Hill Observatory Data Ingest and Library, "
+         "Zenodo, doi:10.5281/zenodo.24841136 (all versions).", "https://github.com/SHOBS-S/SHOBS-DATA"),
         ("Camera specs", "Manufacturer's values (gain, read noise, full well against the gain setting; dark "
          "current against the sensor temperature) read by hand from published charts; shown as spec, never as "
          "measured, and drawn under the measured points.", "ZWO ASI2600MC (IMX571) gain, read noise, full well and "

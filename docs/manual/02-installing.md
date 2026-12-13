@@ -6,11 +6,12 @@ works the same way.
 
 ## What you need
 
-- **Windows 10 or 11, Linux, or a Mac.** SHOBS-FLUX comes with start files for all three. It has been used on
-  Windows; the Linux and Mac start files are the same ones SHOBS-P uses, but SHOBS-FLUX itself has not yet been
-  tried on Linux or a Mac by a user (see "Linux and the Mac" below).
+- **Windows 10 or 11, a Mac (macOS 12 Monterey or newer), or Linux.** SHOBS-FLUX comes with start files for all
+  three. It has been used on Windows; its Linux and Mac start files are the ones every SHOBS program uses, but
+  SHOBS-FLUX itself has not yet been tried on Linux or a Mac by a user (see "Linux and the Mac" below).
 - **Python 3.11 or newer, with Tkinter** (the window toolkit). Python from python.org includes it. On Windows,
-  Anaconda or Miniconda also works.
+  Anaconda or Miniconda also works. On Linux, Python 3.13 is the best choice; on Windows and the Mac, Python 3.14
+  (python.org makes no new 3.13 installers: 3.13.17 was the last).
 - **Room for your frames.** SHOBS-FLUX reads your flats, darks and lights where they are; it never copies them.
 - **An internet connection** for the install, and later for the Sky page's catalog magnitudes. Everything else works
   without one.
@@ -20,8 +21,12 @@ the catalog questions) and **Matplotlib** (every plot). The setup installs them 
 
 ## Install Python (Windows)
 
-1. Go to [python.org/downloads](https://www.python.org/downloads/) and download the latest Python for Windows.
-2. Run the installer. On the first screen, tick **Add python.exe to PATH**.
+1. Go to [python.org/downloads/windows](https://www.python.org/downloads/windows/) and download Python 3.14 for
+   Windows (3.13.17, the last 3.13 with an installer, works too; a Python 3.13 you already have is used first). The
+   very newest Python can be too new: some packages may not have ready-made copies for it yet. SHOBS-FLUX then tries
+   your next Python by itself, and says so.
+2. Run the installer. On the first screen, tick **Add python.exe to PATH**. This matters: the SHOBS-FLUX start files
+   find Python this way.
 3. Click **Install Now** and wait for it to finish.
 
 > **Tip:** If you already have Python 3.11 or newer (for SHOBS-P or SHOBS-SCHED, say), you can skip this.
@@ -99,16 +104,19 @@ SHOBS-FLUX comes with start files for Linux and the Mac. They do the same job as
 Python that can run SHOBS-FLUX, give SHOBS-FLUX its own Python environment, install the packages, and start the
 program.
 
-> **Note:** These start files are shared with SHOBS-P, where they have been used on Linux and on a Mac. SHOBS-FLUX
-> itself has not yet been tried on either by a user. If something does not work, please report it (chapter 12).
+> **Note:** These start files are the ones every SHOBS program uses; with SHOBS-P they have been used on Linux and on
+> a Mac. SHOBS-FLUX itself has not yet been tried on either by a user. If something does not work, please report it
+> (chapter 12).
 
 **Install Python.**
 
-- **Mac:** install Python from [python.org/downloads/macos](https://www.python.org/downloads/macos/) (it includes
-  Tk). When it has installed, run **Install Certificates.command** in its folder under Applications (the catalog
-  questions need it).
-- **Linux:** Python 3.11 or newer with Tkinter. If it is missing, the start file names the package for your system
-  (on Debian or Ubuntu, `sudo apt install python3-tk`).
+- **Mac:** install **Python 3.14** from [python.org/downloads/macos](https://www.python.org/downloads/macos/) (it
+  includes Tk). Pick 3.14 even if a newer Python is offered: a brand-new Python often has no ready-made copies of
+  the packages yet. When it has installed, run **Install Certificates.command** in its folder under Applications:
+  the Sky page's catalog questions need it, and python.org's Mac Python does not do it by itself.
+- **Linux:** Python 3.13, 3.12 or 3.11 with Tkinter. Most distributions already have Python; add Tkinter (and, on
+  Debian-based systems, the venv package) with your package manager: `sudo apt install python3-tk python3-venv`
+  (Debian, Ubuntu, Mint), `sudo dnf install python3-tkinter` (Fedora), `sudo pacman -S tk` (Arch).
 
 **Start SHOBS-FLUX.**
 

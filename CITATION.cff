@@ -7,7 +7,7 @@ date-released: 2026-12-05
 doi: 10.5281/zenodo.24115980
 authors:
   - family-names: Armbrust
-    given-names: John William
+    given-names: John W.
   - name: Shiloh Hill Observatory
 license: GPL-3.0-or-later
 repository-code: "https://github.com/SHOBS-S/SHOBS-FLUX"
