@@ -1341,16 +1341,6 @@ def camera_of(res: SkyRun) -> str:
     return Counter(ids).most_common(1)[0][0] if ids else ""
 
 
-def night_status(r) -> str:
-    """ok / warn / bad for one night (the run history's status)."""
-    if not r.usable:
-        return "bad"
-    if any(k == "bad" for k, _t in r.lines):
-        return "bad"
-    if any(k == "warn" for k, _t in r.lines):
-        return "warn"
-    return "ok"                                       # 1.1.0: a cloudy night is a plain note (clouds are what they are)
-
 
 def night_row(r, s) -> tuple:
     ds = r.ds
@@ -1475,10 +1465,6 @@ def run_lines(res: SkyRun) -> list:
     return out
 
 
-def onsky_nights(results) -> list:
-    """The distinct nights of some night runs (several runs of one night, e.g. mosaic panels, are one night)."""
-    return sorted({r.ds.night for r in results}, reverse=True)
-
 
 def status_text(s) -> str:
     """The status line after a run: 'On-sky run: 3 nights (2 photometric); zero point TG 20.18 ± 0.02, k 0.194,
@@ -1501,34 +1487,6 @@ def status_text(s) -> str:
     return head + ("; " + "; ".join(parts) if parts else "") + "."
 
 
-def sky_summary(s) -> dict:
-    """The sky run's summary for the run history: each band's combined values."""
-    def n(v, nd=4):
-        return round(v, nd) if v is not None and math.isfinite(v) else None
-    bands = {}
-    for band, b in s.bands.items():
-        bands[band] = {"zp1": n(b.zp1), "zp1_sigma": n(b.zp1_sigma), "zp_nights": b.zp_nights, "zp_out": b.zp_out,
-                       "k": n(b.k), "k_sigma": n(b.k_sigma), "k_nights": b.k_nights,
-                       "fwhm_in_focus": n(b.fwhm_in_focus, 3),
-                       "fwhm_defocus": {k: n(v[0], 3) for k, v in b.fwhm_defocus.items()},
-                       "fwhm_imaging": n(b.fwhm_imaging, 3),
-                       "sky": n(b.sky, 3), "cy": n(b.cy, 3)}
-    worst = next((f"⚠ {night} set aside: {why}" for b in s.bands.values() for night, why in b.zp_out.items()
-                  if why.startswith("disagrees")), "")
-    if not worst and not any(math.isfinite(b.zp1) for b in s.bands.values()):
-        worst = "⚠ no photometric night yet"
-    newest = sorted(s.nights, key=lambda r: (r.ds.night, r.ds.written), reverse=True)
-    logs = []
-    for r in newest:                                 # the logs it read, newest first (the History page names them)
-        b = os.path.basename(r.ds.path or "")
-        if b and b not in logs:
-            logs.append(b)
-    return {"nights": len(onsky_nights(s.nights)), "runs": len(s.nights),
-            "logs": logs, "night_list": sorted(onsky_nights(s.nights)),
-            "photometric": len(onsky_nights([r for r in s.nights if r.photometric])),
-            "imaging_nights": len(onsky_nights([r for r in s.nights if r.imaging])),
-            "replaced": len(s.replaced), "bands": bands, "overhead_s": n(s.overhead_s, 3), "worst": worst}
-
 
 def saved_source(res: SkyRun) -> str:
     """What a saved run read, for the run history's source: a folder run's folder of lights; a logs run's NEWEST
@@ -1541,31 +1499,15 @@ def saved_source(res: SkyRun) -> str:
     return best.ds.path if best is not None else sp.onsky_dir(make=False)
 
 
-def sky_status(s) -> str:
-    return "warn" if sky_summary(s)["worst"] else "ok"
 
 
-def sky_values(s, pid: str) -> list:
-    """The combined values as run-history rows (key bands.<key>, channel = the band, dated today)."""
-    bands, cad = onsky.measured_records(s)
-    today = sp.now_iso()[:10]
-    rows = []
-
-    def add(key, rec, channel):
-        if rec.get("value") is not None:
-            rows.append({"key": key, "value": rec["value"], "sigma": rec.get("sigma"), "unit": rec.get("unit"),
-                         "source": "measured", "channel": channel, "profile_id": pid, "date": today})
-    for band, recs in bands.items():
-        for key, rec in recs.items():
-            if key == "fwhm_defocus":
-                for _dk, dr in rec.items():
-                    add("bands.fwhm_defocus", dr, band)
-            else:
-                add(f"bands.{key}", rec, band)
-    for key, rec in cad.items():
-        add(f"cadence.{key}", rec, None)
-    return rows
-
+# 1.3.0 (Fable FLUX-11): the run-history summary of a sky run lives in onsky.py (no Tk), so history.py
+# never imports this page; the old names stay here for the page and the tests
+onsky_nights = onsky.onsky_nights
+sky_summary = onsky.sky_summary
+sky_status = onsky.sky_status
+sky_values = onsky.sky_values
+night_status = onsky.night_status
 
 
 QUALITY_PLAIN = {"ok": "worth reducing", "marginal": "marginal", "bad": "not worth reducing"}

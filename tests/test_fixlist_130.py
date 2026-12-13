@@ -7,6 +7,7 @@ FLUX-6  full well: a pair that only grazes the ADC top no longer reads 1-2 % low
 FLUX-7  Check image's Star box: the star's whole light and its 95 %-light radius (labels match what is measured)
 FLUX-9  a mono camera's "at least" linear limit has no colour wording
 FLUX-10 an exposure-timing offset well above its error is never called "as long as it is told"
+FLUX-11 history.py (no window) no longer imports the Sky page: the sky run's summary lives in onsky.py
 FLUX-12 the camera-wide gain's n is the pairs used in the fit, not the pairs shot
 FLUX-8  a read-noise-limited sky is a plain note, not a ⚠ (house rule 6); older History rows too
 FLUX-13 one set of sensor-temperature keys (frames.TEMP_KEYS) for the scan, the run, Check image, darks, folder runs
@@ -203,6 +204,30 @@ class TestFullWellGrazing(TempData):                             # FLUX-6
         r = self._fw("w", 10.0, full_well=12000.0)
         self.assertEqual(r.channels["L"].full_well_how, "well")
         self.assertLess(abs(r.full_well_e / 12000.0 - 1), 0.03, r.full_well_e)
+
+
+class TestHistoryNeedsNoTk(unittest.TestCase):                   # FLUX-11
+    def test_relearn_without_tk(self):
+        import subprocess
+        import sys
+        code = ("import sys, unittest\n"
+                "sys.modules['tkinter'] = None\n"
+                f"sys.path.insert(0, {APP!r})\n"
+                "import tests.test_fixlist_110 as t\n"
+                "s = unittest.TestLoader().loadTestsFromName('TestRelearnProfiles.test_new_revision_once', t)\n"
+                "r = unittest.TextTestRunner(stream=open('/dev/null', 'w') if sys.platform != 'win32' else None)"
+                ".run(s)\n"
+                "assert 'sky_page' not in sys.modules, 'sky_page was imported'\n"
+                "sys.exit(0 if r.wasSuccessful() else 1)\n")
+        r = subprocess.run([sys.executable, "-c", code], cwd=APP, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_names_moved_to_onsky(self):
+        import onsky
+        for name in ("onsky_nights", "sky_summary", "sky_status", "sky_values", "night_status"):
+            self.assertTrue(callable(getattr(onsky, name)), name)
+        with open(os.path.join(APP, "history.py"), encoding="utf-8") as fh:
+            self.assertNotIn("import sky_page", fh.read())
 
 
 if __name__ == "__main__":

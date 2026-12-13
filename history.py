@@ -775,14 +775,9 @@ def _tel_numbers(cam: str, focal, profile: dict | None) -> tuple:
 
 
 def _night_status(r) -> str:
-    """ok / warn / bad for one night, as the Sky page records it."""
-    try:
-        import sky_page
-        return sky_page.night_status(r)
-    except Exception:
-        if not r.usable or any(k == "bad" for k, _t in r.lines):
-            return "bad"
-        return "warn" if any(k == "warn" for k, _t in r.lines) else "ok"
+    """ok / warn / bad for one night, as the Sky page records it (1.3.0, FLUX-11: from onsky.py, no Tk)."""
+    import onsky
+    return onsky.night_status(r)
 
 
 def _ds_focal(ds):
@@ -1063,11 +1058,11 @@ def relearn_profiles(step=None) -> list[dict]:
             new = sp.load(path)
             if mine:
                 try:
-                    import sky_page
-                    record_run("sky", sp.onsky_dir(make=False), sky_page.sky_summary(summ), camera_id=cam,
+                    import onsky as _onsky              # 1.3.0 (FLUX-11): no Tk page module here
+                    record_run("sky", sp.onsky_dir(make=False), _onsky.sky_summary(summ), camera_id=cam,
                                system_id=pid, n_frames=sum(r.n_frames for r in summ.nights),
-                               status=sky_page.sky_status(summ), app=written_by,
-                               values=sky_page.sky_values(summ, pid), run_key=run_key)
+                               status=_onsky.sky_status(summ), app=written_by,
+                               values=_onsky.sky_values(summ, pid), run_key=run_key)
                 except Exception as exc:             # the profile is saved; only its history line is missing
                     try:
                         import settings
