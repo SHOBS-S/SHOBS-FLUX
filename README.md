@@ -8,7 +8,8 @@ It writes the shared instrument profiles that [SHOBS-P](https://github.com/SHOBS
 [SHOBS-SCHED](https://github.com/SHOBS-S/SHOBS-SCHED) read, so their noise models and exposure choices use your
 own system's numbers instead of guesses.
 
-> **Version 1.2.0** (December 2026): reads SHOBS-DATA's library and quality check. 1.1.0 judged on-sky nights in clear stretches. 1.0.0 was the first release
+> **Version 1.3.0** (December 2026): dates and temperatures as settings, 12- and 14-bit cameras' gain, the shared
+> files of all SHOBS apps. 1.2.0 read SHOBS-DATA's library and quality check. 1.1.0 judged on-sky nights in clear stretches. 1.0.0 was the first release
 > (9 November 2026). Built in milestones 0.1 to 0.6.1; every milestone's notes are kept below. The user's manual
 > comes with the release.
 
