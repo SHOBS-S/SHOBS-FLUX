@@ -135,8 +135,11 @@ and it needs a steady light: when the reference exposures disagree, or a pair's 
 it"), not the end of the linear range.
 
 **Which is used.** With a steady light both are worked out, and the **lower** of the two is used, with a plain line
-giving the other. With an unsteady light the colour ratio alone is used (it is not fooled), and the exposure-timing
-offset from that run is not saved.
+giving the other. Two exceptions: when one answer is a bend and the other only an *at least* below it, the bend is
+used; and when **both** are *at least* levels (neither saw a bend), the **higher** one is used, because the color
+stayed straight at least that far. A dim color whose own pairs stopped short of the top so keeps the sensor's level
+rather than its own lower one. With an unsteady light the colour ratio alone is used (it is not fooled), and the
+exposure-timing offset from that run is not saved.
 
 **"At least".** When the sensor stays straight right up to the brightest pair that is not saturated, the limit is
 given as *at least* that level:

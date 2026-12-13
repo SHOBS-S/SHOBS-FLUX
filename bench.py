@@ -685,6 +685,15 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
     elif bounds:
         res.linear_limit_adu = float(max(bounds))
         res.linear_is_bound = True
+        # 1.3.0 (Fable FLUX-3): no colour bent, and one ADC reads them all: a colour whose own "at least" is lower
+        # (its ladder stopped before it got that bright) gets the camera's level, so SHOBS-P and SHOBS-SCHED, which
+        # read a colour's own limit first, do not cut exposures or set stars aside below where the sensor is linear
+        for ch in good:
+            if (math.isfinite(ch.linear_limit_adu) and ch.linear_is_bound
+                    and ch.linear_limit_adu < res.linear_limit_adu - 0.5):      # rounding is no difference
+                ch.linear_limit_how = (f"the camera's level (one ADC reads every colour; this colour's own pairs "
+                                       f"reached {ch.linear_limit_adu:,.0f} ADU)")
+                ch.linear_limit_adu = res.linear_limit_adu
     off = [(ch.t_offset, ch.t_offset_sigma) for ch in good if math.isfinite(ch.t_offset)]
     if off:
         wo = np.array([1.0 / max(s, 1e-6) ** 2 for _, s in off])
@@ -1273,9 +1282,11 @@ def _choose_limit(res: BenchResult) -> None:
             pick = ratio
         else:
             # the lower answer, except that an "at least" level at or below a measured bend does not contradict it:
-            # the measured one is then the information (Fable 1.0.0); at equal levels the measured one wins too
+            # the measured one is then the information (Fable 1.0.0); at equal levels the measured one wins too.
+            # 1.3.0 (Fable FLUX-3): when BOTH are "at least" levels, the higher one is the information (the colour
+            # stayed linear at least that far), so it is taken, not the lower.
             lo, hi = sorted((ratio, ladder), key=lambda x: (x[0], not x[1]))
-            pick = hi if (lo[1] and not hi[1]) else lo
+            pick = hi if lo[1] else lo
         ch.linear_limit_adu, ch.linear_is_bound, ch.linear_limit_how = pick
         if pick is ratio:
             below = [abs(d) for lv, d in curve_lv if lv <= pick[0]]
@@ -1400,8 +1411,11 @@ def _findings(res: BenchResult, sc: Scan) -> None:
             res.add("ok", f"✔ Linear limit {res.linear_limit_adu:,.0f} ADU (±{LIN_TOL_PCT:g} %; {per}). "
                           f"{worst}: {res.channels[worst].linear_limit_how}.")
         if res.lin_method != "colour ratio" and math.isfinite(res.ratio_limit_adu):
+            # 1.3.0 (Fable FLUX-3): "the time ladder found the lower limit" only when it really did
+            lower = res.linear_limit_adu < res.ratio_limit_adu - 0.5
             res.add("info", f"Colour-ratio check (light-free): " + ("at least " if res.ratio_is_bound else "") +
-                            f"{res.ratio_limit_adu:,.0f} ADU; the time ladder found the lower limit, which is used.")
+                            f"{res.ratio_limit_adu:,.0f} ADU" +
+                            ("; the time ladder found the lower limit, which is used." if lower else "."))
     else:
         res.add("warn", "⚠ The linear limit could not be found: too few unsaturated pairs at different exposures.",
                 short="linear limit not found")
@@ -1553,6 +1567,8 @@ def _gain_pairs_used(res) -> int:
 
 
 def _limit_note(ch: ChannelResult) -> str:
+    if ch.linear_limit_how.startswith("the camera's level"):        # 1.3.0 (FLUX-3)
+        return "at least: " + ch.linear_limit_how
     pre = "colour ratio (light-free), one curve for the sensor: " if ch.linear_limit_how.startswith("colour ratio") \
         else ""
     return pre + (f"at least: straight (±{LIN_TOL_PCT:g} %) to the brightest unsaturated level" if ch.linear_is_bound

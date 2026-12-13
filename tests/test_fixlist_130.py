@@ -1,5 +1,7 @@
 """SHOBS-FLUX 1.3.0 (Fable review of 1.2.0): the small findings fixed with the kit sync.
 
+FLUX-3  when both linear-limit answers are 'at least', the higher one is taken (a dim colour's ladder that
+        stopped early no longer becomes that colour's limit)
 FLUX-7  Check image's Star box: the star's whole light and its 95 %-light radius (labels match what is measured)
 FLUX-9  a mono camera's "at least" linear limit has no colour wording
 FLUX-10 an exposure-timing offset well above its error is never called "as long as it is told"
@@ -116,6 +118,23 @@ class TestReadNoiseNote(unittest.TestCase):                    # FLUX-8
             src = fh.read()
         self.assertNotIn('"⚠ Read-noise-limited', src)
         self.assertIn('res.add("info", f"Read-noise-limited:', src)
+
+
+class TestHigherBoundWins(TempData):                            # FLUX-3
+    def test_dim_colour_gets_the_higher_at_least(self):
+        folder = self.path("lad")
+        synth_bench.make_ladder(folder, shape=SHAPE, nonlin=0.0, full_well=16000.0,
+                                rates={"R": 9000.0, "G": 13000.0, "B": 4000.0},
+                                exposures=(0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5))
+        r = bench.run_bench(folder, REGION)
+        b = r.channels["B"]
+        self.assertTrue(b.ladder_is_bound)
+        self.assertLess(b.ladder_limit_adu, 0.5 * r.linear_limit_adu)      # B's own ladder stopped low...
+        self.assertTrue(b.linear_is_bound)
+        self.assertAlmostEqual(b.linear_limit_adu, r.linear_limit_adu, delta=1.0)   # ...but it gets the higher bound
+        _vals, per, _lin = bench.measured_records(r)
+        self.assertGreater(per["B"]["linear_limit_adu"]["value"], 0.9 * r.linear_limit_adu)
+        self.assertFalse(any("time ladder found the lower limit" in t for _k, t in r.lines), r.lines)
 
 
 if __name__ == "__main__":
