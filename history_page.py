@@ -455,7 +455,8 @@ class HistoryPage:
         for var, words in ((self.from_var, "From"), (self.to_var, "To"), (self.event_var, "Event")):
             d = parse_date(var.get())
             if d is None:
-                self.say(f"⚠ {words}: “{var.get().strip()}” is not a date (type it as 2026-10-30 or 30 Oct 2026).")
+                self.say(f"⚠ {words}: “{var.get().strip()}” is not a date (type it as "
+                         f"{display.ISO_EXAMPLE} or 30 Oct 2026).")
                 return None
             out.append(d)
         return tuple(out)
@@ -842,7 +843,8 @@ class ReportDialog(tk.Toplevel):
             return
         event = parse_date(self.event_var.get())
         if event is None:
-            self.say(f"✖ Event date: “{self.event_var.get().strip()}” is not a date (2026-10-30 or 30 Oct 2026).")
+            self.say(f"✖ Event date: “{self.event_var.get().strip()}” is not a date ("
+                     f"{display.ISO_EXAMPLE} or 30 Oct 2026).")
             return
         share = self.share_var.get()
         try:

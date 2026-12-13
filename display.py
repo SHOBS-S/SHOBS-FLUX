@@ -232,6 +232,17 @@ def us_words(s) -> str:
     return _US.sub(sub, s)
 
 
+def live(s) -> str:
+    """A message or status line FLUX writes now: dates and temperatures in the chosen forms. Not the word map for
+    older notes (a profile id keeps its name, Fable F130-35). An example the user is to TYPE
+    is written with ISO_EXAMPLE, which is not converted."""
+    return dates_in(temps_in(s))
+
+
+# a typing example in ISO form, with non-breaking hyphens so dates_in leaves it as written (Fable F130-34)
+ISO_EXAMPLE = "2026\u201110\u201130"
+
+
 def text(s) -> str:
     """FLUX's own words (findings, notes, labels) with their dates and temperatures in the chosen forms."""
     return dates_in(temps_in(us_words(s)))

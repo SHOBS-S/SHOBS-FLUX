@@ -281,6 +281,7 @@ class CameraPage:
         self.show_all()
 
     def _say(self, text: str):
+        text = display.live(text) if text else text   # 1.3.0 (Fable F130-36): the Dates / Temperatures choice
         self.msg_var.set(text or "")
         try:
             self.msg.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")

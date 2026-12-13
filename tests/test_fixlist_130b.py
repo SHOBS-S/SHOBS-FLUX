@@ -539,5 +539,33 @@ class TestMessagesFollowTheChoice(TempData):                             # resho
             display.date_style = old
 
 
+class TestR8(unittest.TestCase):                                         # Fable R8: F130-34 .. F130-36
+    def setUp(self):
+        import display
+        self.d = display
+        self.old = display.date_style
+        display.date_style = lambda v=None: "dmy"
+
+    def tearDown(self):
+        self.d.date_style = self.old
+
+    def test_live_keeps_names_and_examples(self):
+        d = self.d
+        self.assertEqual(d.live("✔ Saved to system profile grey-newt-1000mm__x."),
+                         "✔ Saved to system profile grey-newt-1000mm__x.")                   # F130-35
+        self.assertEqual(d.live(f"type it as {d.ISO_EXAMPLE} or 30 Oct 2026"),
+                         f"type it as {d.ISO_EXAMPLE} or 30 Oct 2026")                       # F130-34
+        self.assertEqual(d.live("3 lights, one-shot color, plate-solved (TAN), 2026-10-20, Synthetic Field"),
+                         "3 lights, one-shot color, plate-solved (TAN), 20 Oct 2026, Synthetic Field")   # F130-36
+
+    def test_pages_say_through_display(self):
+        from tests.base import APP
+        for name in ("camera_page.py", "sky_page.py", "spec_editor.py"):
+            with open(os.path.join(APP, name), encoding="utf-8") as fh:
+                src = fh.read()
+            body = src[src.index("    def _say("):][:400]
+            self.assertIn("display.live(text)", body, name)
+
+
 if __name__ == "__main__":
     unittest.main()

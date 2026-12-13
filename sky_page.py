@@ -738,7 +738,7 @@ class SkyPage:
                 if folder == self.folder_var.get():
                     self._scan_failed = folder
                 return
-            self.scan_var.set(scan_line(info) + (f"\n{q}" if q else ""))
+            self.scan_var.set(display.live(scan_line(info)) + (f"\n{q}" if q else ""))   # 1.3.0 (Fable F130-36)
             if folder != self.folder_var.get():
                 return                                   # another folder was picked meanwhile
             self._folder_info = info
@@ -748,6 +748,7 @@ class SkyPage:
         self.app.jobs.run(work, done, "Looking at the folder of lights")
 
     def _say(self, text: str):
+        text = display.live(text) if text else text   # 1.3.0 (Fable F130-36): the Dates / Temperatures choice
         self.msg_var.set(text or "")
         try:
             self.msg.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")

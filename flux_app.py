@@ -68,7 +68,7 @@ def follow_wrap(label, container, pad: int = 0, least: int = 200) -> None:
 
 
 def set_msg(var: tk.StringVar, label, text: str) -> None:
-    text = display.text(text) if text else text       # 1.3.0: every message in the Dates / Temperatures choice
+    text = display.live(text) if text else text       # 1.3.0: every message in the Dates / Temperatures choice
     var.set(text or "")
     try:
         label.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")
@@ -1243,7 +1243,7 @@ class App(tk.Tk):
         super().destroy()
 
     def set_status(self, text: str):
-        text = display.text(text) if text else text   # 1.3.0: the status strip in the Dates / Temperatures choice
+        text = display.live(text) if text else text   # 1.3.0: the status strip in the Dates / Temperatures choice
         self.status_var.set(text or "")
         kind = style.kind_of(text or "")
         self.status_label.configure(style={"bad": "StatusBad.TLabel", "warn": "StatusWarn.TLabel"}.get(
