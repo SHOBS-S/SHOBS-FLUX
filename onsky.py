@@ -314,6 +314,9 @@ def camera_numbers(cam_profile: dict | None, color: str, header_gain, adu_step=N
     ch = color if color in ("R", "G", "B") else None
     if cam_profile:
         g, rec = sp.camera_value(cam_profile, "gain_e_per_adu", ch)
+        if g is not None and _f(adu_step):
+            import instrument                      # 1.3.0 (Fable F130-1): an older starting profile's raw EGAIN
+            g, _how = instrument.profile_gain_per_file(g, rec, cam_profile, int(_f(adu_step)))
         if g is not None and g > 0:
             out["gain"], out["gain_source"] = float(g), rec.get("source", "measured") if rec else "measured"
         rn, _ = sp.camera_value(cam_profile, "read_noise_e", ch)

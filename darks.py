@@ -1125,7 +1125,8 @@ def apply_to_profile(res: DarkResult, doc: dict | None, written_by: str, run_key
         s = res.setup
         cam = instrument.CameraInUse(cam_id=s.get("camera_id") or sp.camera_id(instrume_fallback, s.get("gain_setting"),
                                                                                 s.get("offset"), s.get("binning")),
-                                     setup=dict(s, instrume=s.get("instrume") or instrume_fallback))
+                                     setup=dict(s, instrume=s.get("instrume") or instrume_fallback),
+                                     adu_step=int(getattr(res, "adu_step", 1) or 1))
         doc = instrument.starting_camera_profile(cam, head or {"NAXIS1": res.shape[1], "NAXIS2": res.shape[0]},
                                                  written_by)
         doc["camera"]["bayer_pattern"] = res.bayer if res.bayer in fr.BAYER_PATTERNS else None

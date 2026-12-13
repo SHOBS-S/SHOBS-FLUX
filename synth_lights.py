@@ -49,11 +49,13 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
                 n_stars: int = 70, mag_range=(10.0, 15.0), n_faint: int = 40, bright_mag: float | None = None,
                 crowded_pair: bool = False, read_noise: float = 1.5, bias: float = 500.0, dither_px: float = 6.0,
                 cadence_s: float = 150.0, airmass_header: bool = True, target: str = "Synthetic Field",
-                pointing_error_arcsec: float = 20.0, extra_files: bool = True, stale_wcs: bool = False) -> dict:
+                pointing_error_arcsec: float = 20.0, extra_files: bool = True, stale_wcs: bool = False,
+                adu_step: int = 1) -> dict:
     """Write n_frames light frames (and, with extra_files, a flat and a dark that must be skipped) into folder.
     size = (width, height) in camera pixels. stale_wcs: every header carries the FIRST frame's plate solution while
     the field dithers (as capture software that does not re-solve each frame). Returns the truth (see the module
-    text)."""
+    text). adu_step: a 12- (16) or 14-bit (4) camera scaled to 16 bits: the file steps by adu_step and EGAIN is per the
+    camera's own ADU (gain x adu_step); truth["gain"] stays per file ADU."""
     os.makedirs(folder, exist_ok=True)
     rng = np.random.default_rng(seed)
     focal_mm = focal_mm or (2900.0 if osc else 4250.0)
@@ -145,11 +147,12 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
             psf = np.outer(gy, gx) / (2 * math.pi * sigma * sigma)
             e[y0:y1, x0:x1] += tot * psf * weight[y0:y1, x0:x1]
         adu = bias + rng.poisson(e) / gain + rng.normal(0.0, read_noise / gain, (h, w))
-        data = np.clip(np.round(adu), 0, 65535)
+        step = max(1, int(adu_step))
+        data = np.clip(np.round(adu / step) * step, 0, 65535 - (step - 1))
         t = t0 + timedelta(seconds=f * cadence_s)
         hdr = {"IMAGETYP": "Light", "EXPTIME": float(exptime), "DATE-OBS": t.strftime("%Y-%m-%dT%H:%M:%S.%f"),
                "XBINNING": 1, "YBINNING": 1, "XPIXSZ": pixel_um, "YPIXSZ": pixel_um, "FOCALLEN": focal_mm,
-               "EGAIN": gain, "OBJECT": target, "CCD-TEMP": -10.0, "FOCUSPOS": 6400,
+               "EGAIN": gain * max(1, int(adu_step)), "OBJECT": target, "CCD-TEMP": -10.0, "FOCUSPOS": 6400,
                "RA": ra + pointing_error_arcsec / 3600.0 / math.cos(math.radians(dec)),
                "DEC": dec - pointing_error_arcsec / 3600.0, "SITELAT": 35.36, "SITELONG": -81.96}
         if osc:

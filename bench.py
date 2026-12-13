@@ -1667,6 +1667,16 @@ def apply_to_profile(res: BenchResult, doc: dict | None, written_by: str, run_ke
         pc[c] = slot
     doc["linearity"] = lin
     cam = doc.get("camera") if isinstance(doc.get("camera"), dict) else {}
+    g_old = (doc.get("values") or {}).get("gain_e_per_adu")
+    if isinstance(g_old, dict) and g_old.get("source") in ("header", "spec") and g_old.get("value") is not None:
+        # 1.3.0 (Fable F130-1): a gain this run did not replace, taken from EGAIN or a chart by an older starting
+        # profile, is made per file ADU before the profile's step changes under it
+        import instrument
+        v, how = instrument.profile_gain_per_file(g_old["value"], g_old, doc, res.adu_step)
+        if how:
+            doc["values"]["gain_e_per_adu"] = dict(g_old, value=v,
+                                                   note=(str(g_old.get("note") or "") + "; " if g_old.get("note")
+                                                         else "") + how)
     cam["adu_step"] = res.adu_step
     if res.adu_step > 1:
         cam["adc_bits"] = fr.native_bits(res.adu_step)

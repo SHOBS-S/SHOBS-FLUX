@@ -791,9 +791,10 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
     lights = lights[first_i:]
     im0 = Image(f0.data, f0.bayer if osc else None, channel if osc else "L")
     step0 = int(getattr(f0, "adu_step", 1) or 1)
-    if nums["gain_source"] == "header" and step0 > 1 and gain:
-        # 1.3.0 (Fable FLUX-1): EGAIN is per the camera's own ADU; this 12- or 14-bit camera's file steps by step0
-        nums = onsky.camera_numbers(None, color, key0.get("e_per_adu"), step0)
+    if step0 > 1:
+        # 1.3.0 (Fable FLUX-1, F130-1): EGAIN, and a starting profile's EGAIN or spec gain, are per the camera's own
+        # ADU; this 12- or 14-bit camera's file steps by step0. The profile's read noise and linear limit are kept.
+        nums = onsky.camera_numbers(cam, color, key0.get("e_per_adu"), step0)
         gain = nums["gain"]
     precal = _calibrated(f0.header, f0.history, f0.float_samples)
     if precal:
