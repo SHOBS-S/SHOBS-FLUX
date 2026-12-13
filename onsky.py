@@ -307,7 +307,7 @@ def log_files(folder: str | None = None) -> list[str]:
     return sorted(os.path.join(d, n) for n in os.listdir(d) if n.endswith(".json") and not n.startswith("."))
 
 
-def camera_numbers(cam_profile: dict | None, color: str, header_gain) -> dict:
+def camera_numbers(cam_profile: dict | None, color: str, header_gain, adu_step=None) -> dict:
     """gain, read noise and linear limit for one color: the camera profile's own for that color when the bench
     measured it, else its camera-wide value, else the header's EGAIN (gain only)."""
     out = {"gain": None, "gain_source": "none", "read_noise_e": None, "linear_limit_adu": None}
@@ -321,7 +321,11 @@ def camera_numbers(cam_profile: dict | None, color: str, header_gain) -> dict:
         lin, _ = sp.camera_value(cam_profile, "linear_limit_adu", ch)
         out["linear_limit_adu"] = _f(lin)
     if out["gain"] is None and _f(header_gain):
-        out["gain"], out["gain_source"] = float(header_gain), "header"
+        # 1.3.0 (Fable FLUX-1): EGAIN is per the camera's own ADU; a FLUX folder run writes the file's ADU step
+        # (16 for a 12-bit camera) into its log, so per file ADU it is EGAIN / step. A log without it: as before.
+        step = _f(adu_step)
+        step = step if step and step > 1 else 1.0
+        out["gain"], out["gain_source"] = float(header_gain) / step, "header"
     return out
 
 
@@ -365,7 +369,7 @@ def load_dataset(path_or_doc, cam_lookup=None, path: str = "") -> Dataset:
         cam = cam_lookup(cam_id)
     except Exception:
         cam = None
-    nums = camera_numbers(cam, color, setup.get("e_per_adu_header"))
+    nums = camera_numbers(cam, color, setup.get("e_per_adu_header"), setup.get("adu_step"))
     soft_bin = int(_f(meas.get("software_binning")) or 1)
     rpp = _f(meas.get("raw_px_per_px"))
     rpp = int(rpp) if rpp else (soft_bin if mono else 2 * soft_bin)

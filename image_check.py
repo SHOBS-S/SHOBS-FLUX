@@ -429,7 +429,8 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
     temp = fr.hfloat(hdr, *fr.TEMP_KEYS)
     processed, why_processed = fr.is_processed(frame)
     hsat = None if processed else header_saturation(hdr, mx)
-    cam = instrument.camera_in_use(frame.setup, file_max_adu=file_max, temp_c=temp, header_saturation=hsat)
+    cam = instrument.camera_in_use(frame.setup, file_max_adu=file_max, temp_c=temp, header_saturation=hsat,
+                                   adu_step=frame.adu_step)      # 1.3.0 (FLUX-1)
     res = CheckResult(path=path, frame=frame, cam=cam, processed=why_processed if processed else "")
     if cam.source("saturation_adu") == "header" and cam.source("linear_limit_adu") == "estimate":
         cam.records["linear_limit_adu"] = sp.record(

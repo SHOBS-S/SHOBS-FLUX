@@ -53,8 +53,14 @@ def _set(cam: CameraInUse, key: str, rec: dict) -> None:
     cam.records[key] = rec
 
 
+def fr_bits(step: int) -> int:
+    """The camera's own bit depth for a file that steps by `step` (16 → 12-bit, 4 → 14-bit)."""
+    import frames
+    return frames.native_bits(step)
+
+
 def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
-                  header_saturation: tuple | None = None) -> CameraInUse:
+                  header_saturation: tuple | None = None, adu_step: int = 1) -> CameraInUse:
     """The camera values for a frame with this setup key (shobs_profile.setup_key). file_max_adu = the largest value
     the file can hold (65535 for 16-bit files, less for a scaled 12/14-bit camera); temp_c = the sensor temperature
     of the frame (CCD-TEMP) for the dark-current estimate; header_saturation = (ADU, keyword) when the frame's header
@@ -77,14 +83,21 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
         return rec if v is not None else None
 
     # gain
+    # 1.3.0 (Fable FLUX-1): EGAIN and a maker's chart give e⁻ per the camera's OWN ADU; a 12- or 14-bit camera's
+    # file steps by 16 or 4 (frames.adu_step), so per FILE ADU it is that divided by the step (as the bench run
+    # says, bench._findings). A measured profile gain is per file ADU already and is used as it is.
+    step = int(adu_step) if isinstance(adu_step, (int, float)) and adu_step and adu_step > 1 else 1
+    per_file = (f"; per file ADU (÷ {step}: {fr_bits(step)}-bit camera, file in steps of {step})" if step > 1 else "")
     rec = from_profile("gain_e_per_adu")
     if rec is None and setup.get("e_per_adu"):
-        rec = sp.record(round(float(setup["e_per_adu"]), 4), "e-/ADU", "header", date=today,
-                        conditions=f"EGAIN keyword, gain {g_set:g}" if g_set is not None else "EGAIN keyword")
+        rec = sp.record(round(float(setup["e_per_adu"]) / step, 5 if step > 1 else 4), "e-/ADU", "header", date=today,
+                        conditions=f"EGAIN keyword, gain {g_set:g}" if g_set is not None else "EGAIN keyword",
+                        note=("EGAIN " + f"{float(setup['e_per_adu']):g}" + per_file) if step > 1 else None)
     if rec is None:
         v = sp.spec_at(spec, "gain_e_per_adu", g_set)
         if v is not None:
-            rec = sp.record(v, "e-/ADU", "spec", note=f"{spec.get('model')} at gain {g_set:g}")
+            rec = sp.record(round(v / step, 6) if step > 1 else v, "e-/ADU", "spec",
+                            note=f"{spec.get('model')} at gain {g_set:g}" + per_file)
     if rec is None:
         rec = sp.record(DEFAULT_GAIN, "e-/ADU", "estimate",
                         note="no EGAIN in the header and no spec for this camera: 1 e-/ADU assumed")

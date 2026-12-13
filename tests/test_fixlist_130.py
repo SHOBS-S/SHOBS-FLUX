@@ -1,5 +1,6 @@
 """SHOBS-FLUX 1.3.0 (Fable review of 1.2.0): the small findings fixed with the kit sync.
 
+FLUX-1  header EGAIN (and a maker's spec gain) is per the camera's own ADU: ÷ the file's ADU step (16 for 12-bit)
 FLUX-3  when both linear-limit answers are 'at least', the higher one is taken (a dim colour's ladder that
         stopped early no longer becomes that colour's limit)
 FLUX-7  Check image's Star box: the star's whole light and its 95 %-light radius (labels match what is measured)
@@ -135,6 +136,50 @@ class TestHigherBoundWins(TempData):                            # FLUX-3
         _vals, per, _lin = bench.measured_records(r)
         self.assertGreater(per["B"]["linear_limit_adu"]["value"], 0.9 * r.linear_limit_adu)
         self.assertFalse(any("time ladder found the lower limit" in t for _k, t in r.lines), r.lines)
+
+
+class TestEgainPerFileAdu(TempData):                            # FLUX-1
+    """EGAIN is per the camera's own ADU; a 12-bit camera's file steps by 16, so per file ADU it is EGAIN / 16."""
+
+    def test_check_image_12_and_14_bit(self):
+        import image_check as ic
+        import synth
+        for step in (1, 4, 16):
+            d, h = synth.make_star_frame(shape=(400, 500), sky_e=60.0, gain=0.25, read_noise=3.0, bias=500.0,
+                                         adu_step=step, stars=synth.star_list((400, 500), 12, brightest=2e5))
+            self.assertAlmostEqual(h["EGAIN"], 0.25 * step)
+            r = ic.check_image(synth.write_fits(self.path(f"s{step}.fit"), d, h))
+            self.assertAlmostEqual(r.cam.value("gain_e_per_adu"), 0.25, places=4)
+            self.assertEqual(r.cam.source("gain_e_per_adu"), "header")
+            for c in r.channels.values():
+                self.assertLess(abs(c["sky_e"] - 60.0), 8.0, (step, c["sky_e"]))
+            self.assertGreater(r.bias[0], 450.0)                              # was 0 for a 12-bit camera
+            if step > 1:
+                rec = r.cam.records["gain_e_per_adu"]
+                self.assertIn(f"÷ {step}", rec.get("note") or "")
+
+    def test_spec_gain_divided_too(self):
+        import instrument
+        setup = {"camera_id": "nobody", "instrume": "ZWO ASI2600MC Duo", "gain_setting": 100}
+        g1 = instrument.camera_in_use(setup).value("gain_e_per_adu")
+        g16 = instrument.camera_in_use(setup, adu_step=16).value("gain_e_per_adu")
+        self.assertEqual(instrument.camera_in_use(setup).source("gain_e_per_adu"), "spec")   # the built-in chart
+        self.assertAlmostEqual(g16, g1 / 16, places=5)
+
+    def test_dark_run_gain(self):
+        import darks
+        per, src, g = darks._gain_for({"camera_id": "nobody", "e_per_adu": 4.0}, ("R", "G", "B"), 16)
+        self.assertEqual(src, "header")
+        self.assertAlmostEqual(g, 0.25)
+        self.assertTrue(all(abs(v - 0.25) < 1e-9 for v in per.values()))
+
+    def test_on_sky_reader(self):
+        import onsky
+        self.assertAlmostEqual(onsky.camera_numbers(None, "G", 4.0, 16)["gain"], 0.25)
+        self.assertAlmostEqual(onsky.camera_numbers(None, "G", 4.0)["gain"], 4.0)        # an older log: as before
+        self.assertAlmostEqual(onsky.camera_numbers(None, "G", 4.0, None)["gain"], 4.0)
+        with open(os.path.join(APP, "sky_folder.py"), encoding="utf-8") as fh:
+            self.assertIn('"adu_step": step0', fh.read())                                # the folder run writes it
 
 
 if __name__ == "__main__":

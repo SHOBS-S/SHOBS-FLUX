@@ -788,6 +788,11 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
         raise SkyFolderError("The first light frames cannot be read.")
     lights = lights[first_i:]
     im0 = Image(f0.data, f0.bayer if osc else None, channel if osc else "L")
+    step0 = int(getattr(f0, "adu_step", 1) or 1)
+    if nums["gain_source"] == "header" and step0 > 1 and gain:
+        # 1.3.0 (Fable FLUX-1): EGAIN is per the camera's own ADU; this 12- or 14-bit camera's file steps by step0
+        nums = onsky.camera_numbers(None, color, key0.get("e_per_adu"), step0)
+        gain = nums["gain"]
     precal = _calibrated(f0.header, f0.history, f0.float_samples)
     if precal:
         L.append(("warn", "⚠ These frames were calibrated by other software (the header says so): their flux scale "
@@ -1148,7 +1153,8 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
     setup = {"instrume": key0.get("instrume"), "gain_setting": key0.get("gain_setting"), "offset": key0.get("offset"),
              "camera_binning": binning, "camera_id": cam_id, "focal_header_mm": focal,
              "telescop_header": key0.get("telescop_header"), "pixel_um": key0.get("pixel_um"),
-             "e_per_adu_header": key0.get("e_per_adu"), "bayer_pattern": bayer if osc else None}
+             "e_per_adu_header": key0.get("e_per_adu"), "bayer_pattern": bayer if osc else None,
+             "adu_step": step0}       # 1.3.0 (FLUX-1): so a reader divides EGAIN (per the camera's ADU) by it
     measurement = {"debayer_mode": None, "software_binning": 1, "raw_px_per_px": im0.f,
                    "raw_px_summed": im0.n_sum,            # raw pixels in one measured pixel (read noise, #1)
                    "aperture_radius_px": r_ap, "sky_inner_px": round(rin, 2), "sky_outer_px": round(rout, 2),

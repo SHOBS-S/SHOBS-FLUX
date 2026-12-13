@@ -487,12 +487,12 @@ class DarkResult:
 
 # ---- the run -------------------------------------------------------------------------------------------------------
 
-def _gain_for(setup: dict, chans) -> tuple[dict, str, float]:
+def _gain_for(setup: dict, chans, adu_step: int = 1) -> tuple[dict, str, float]:
     """The gain to turn ADU into electrons: the camera profile's measured gain (per color when it has one), else the
     header's EGAIN, the spec, or 1 (labelled)."""
     import instrument
     try:
-        cam = instrument.camera_in_use(setup)
+        cam = instrument.camera_in_use(setup, adu_step=adu_step)     # 1.3.0 (FLUX-1): EGAIN per file ADU
     except Exception:                                # a gain is needed, a broken profile must not stop the run
         cam = None
     g = cam.value("gain_e_per_adu") if cam else None
@@ -526,8 +526,6 @@ def run_darks(folder: str, region_name: str = bench.DEFAULT_REGION, step=None, s
     chans = ("R", "G", "B") if sc.bayer in fr.BAYER_PATTERNS else ("L",)
     for k, t in sc.notes:
         res.add(k, t)
-    gains, gsrc, g_cam = _gain_for(sc.setup, chans)
-    res.gain, res.gain_source = g_cam, gsrc
     first = next(iter(next(iter(sc.darks.values())).values()))[0]
     res.date = str(first.header.get("DATE-OBS") or "")[:10] or sp.now_iso()[:10]
     total = 1 + len(sc.biases) + sum(len(x) for v in sc.darks.values() for x in v.values())
@@ -549,6 +547,8 @@ def run_darks(folder: str, region_name: str = bench.DEFAULT_REGION, step=None, s
         raise DarkError(f"the first dark, {first.name}, could not be read ({bad_reads[-1][1]})")
     res.adu_step = fr.adu_step(sample)
     q = res.adu_step ** 2 / 12.0
+    gains, gsrc, g_cam = _gain_for(sc.setup, chans, res.adu_step)   # 1.3.0 (FLUX-1): after the step is known
+    res.gain, res.gain_source = g_cam, gsrc
 
     # bias frames: level, temporal noise (pairs), and a stack for the hot-pixel check
     bias_stack = None

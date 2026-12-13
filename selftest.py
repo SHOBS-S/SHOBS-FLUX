@@ -137,6 +137,12 @@ def s3_check():
     data, hdr = synth.make_star_frame(shape=shape, sky_e=4000, adu_step=16, gain=1.0, stars=[])
     f = fr.read_frame(synth.write_fits(os.path.join(TMP, "12bit.fit"), data, hdr))
     check("12-bit camera scaled to 16 bits recognised", f.adu_step == 16)
+    # 1.3.0 (Fable FLUX-1): EGAIN is per the camera's own ADU; per file ADU it is EGAIN / 16 for a 12-bit camera
+    d12, h12 = synth.make_star_frame(shape=shape, sky_e=60.0, gain=0.25, read_noise=3.0, bias=500.0, adu_step=16,
+                                     stars=synth.star_list(shape, 12, brightest=2e5))
+    r12 = ic.check_image(synth.write_fits(os.path.join(TMP, "12bit_egain.fit"), d12, h12))
+    s12 = min(c["sky_e"] for c in r12.channels.values())
+    check(f"12-bit camera, EGAIN per its own ADU: sky {s12:.0f} e⁻/px (true 60)", abs(s12 - 60.0) < 12.0)
     p = synth.write_fits(os.path.join(TMP, "cut.fit"), data, hdr, cut_short=True)
     try:
         fr.read_frame(p)
