@@ -238,7 +238,7 @@ class TestEgainCrossCheck(TempData):                                     # F130-
 
 class TestScanNight(TempData):                                           # F130-10
     def test_scan_takes_the_page_site_when_frames_have_none(self):
-        truth = synth_lights.make_folder(self.path("lights"), n_frames=3, extra_files=False)
+        synth_lights.make_folder(self.path("lights"), n_frames=3, extra_files=False)
         import glob as g
         from astropy.io import fits
         for p in g.glob(os.path.join(self.path("lights"), "*.fit*")):
