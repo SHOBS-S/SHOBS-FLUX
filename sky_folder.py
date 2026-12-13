@@ -269,7 +269,9 @@ def scan(folder: str) -> dict:
     projs = Counter(p for p in (projection_of(h) for h in heads) if p)
     projection = "/".join(p for p, _n in projs.most_common())
     jds = [j for j in (jd_mid_of(h) for h in heads[:1] + heads[-1:]) if j]
-    night = onsky.night_of(min(jds)) if jds else ""
+    lon_h = next((x for x in (_angle_key(h, "SITELONG", "LONG-OBS", "OBSLONG") for h in heads[:1]) if x is not None),
+                 None)
+    night = onsky.night_of(min(jds), lon_h) if jds else ""      # 1.3.0 (FLUX-2): the site's local night
     target = Counter(_str(h, "OBJECT") or "" for h in heads).most_common(1)[0][0] or os.path.basename(
         os.path.normpath(folder))
     exps = sorted({round(e, 3) for e in (fr.exptime_of(h) for h in heads) if e is not None})
@@ -1123,6 +1125,10 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
             L.append(("warn", "⚠ The frames have no AIRMASS and no site position (SITELAT/SITELONG): type the site's "
                               "latitude and longitude on the Sky page so the airmass, and so the extinction, can be "
                               "worked out."))
+    # 1.3.0 (Fable FLUX-2): the night by the site's longitude (the frames' SITELONG, else the Sky page's site);
+    # read here, before each frame's _site is dropped below
+    night_lon = next((fm["_site"][1] for fm in out_frames if fm.get("_site") and fm["_site"][1] is not None),
+                     onsky._f((site or {}).get("lon")))
     for fm in out_frames:
         fm.pop("_site", None)
 
@@ -1148,7 +1154,7 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
                   ", ".join(f"{n} {k}" for k, n in sorted(others.items())) + "."))
 
     import settings
-    night = onsky.night_of(min(fm["jd_mid"] for fm in out_frames))
+    night = onsky.night_of(min(fm["jd_mid"] for fm in out_frames), night_lon)
     run_id = f"flux-{datetime.now().strftime('%Y%m%dT%H%M%S')}-{secrets.token_hex(2)}"
     setup = {"instrume": key0.get("instrume"), "gain_setting": key0.get("gain_setting"), "offset": key0.get("offset"),
              "camera_binning": binning, "camera_id": cam_id, "focal_header_mm": focal,

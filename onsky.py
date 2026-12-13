@@ -529,10 +529,21 @@ def load_dataset(path_or_doc, cam_lookup=None, path: str = "") -> Dataset:
     return ds
 
 
-def night_of(jd: float) -> str:
-    """The night's date as SHOBS-P names it: the UTC date of JD − 12 h (the evening's date)."""
+def night_of(jd: float, lon_deg=None) -> str:
+    """The night's date: the local date the night starts on.
+
+    1.3.0 (Fable FLUX-2): with the site's longitude (degrees, east +) it is the local solar date 12 h earlier, the
+    UTC date of JD + longitude/360 − 0.5 d, so every hour of one local night gets one date wherever the site is.
+    Without a longitude: the UTC date of JD − 12 h, as before (and as SHOBS-P names its logs), which is the same date
+    for sites west of about UTC+8 but a day early, and can split one night in two, east of it (Australia, East
+    Asia). A log's own night (SHOBS-P writes it) is never renamed: this names FLUX's folder runs, and a log with
+    none."""
     from datetime import datetime, timedelta, timezone
-    t = datetime(2000, 1, 1, 12, tzinfo=timezone.utc) + timedelta(days=jd - 2451545.0 - 0.5)
+    lon = _f(lon_deg)
+    shift = (lon / 360.0) if lon is not None and -180.0 <= lon <= 360.0 else 0.0
+    if shift > 0.5:                                   # 0-360 east longitudes: 200° E is 160° W
+        shift -= 1.0
+    t = datetime(2000, 1, 1, 12, tzinfo=timezone.utc) + timedelta(days=jd - 2451545.0 - 0.5 + shift)
     return t.strftime("%Y-%m-%d")
 
 

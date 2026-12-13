@@ -1,6 +1,7 @@
 """SHOBS-FLUX 1.3.0 (Fable review of 1.2.0): the small findings fixed with the kit sync.
 
 FLUX-1  header EGAIN (and a maker's spec gain) is per the camera's own ADU: ÷ the file's ADU step (16 for 12-bit)
+FLUX-2  a FLUX folder run names its night by the site's longitude (one local night, one date, anywhere)
 FLUX-3  when both linear-limit answers are 'at least', the higher one is taken (a dim colour's ladder that
         stopped early no longer becomes that colour's limit)
 FLUX-6  full well: a pair that only grazes the ADC top no longer reads 1-2 % low and 'the pixels fill first'
@@ -228,6 +229,33 @@ class TestHistoryNeedsNoTk(unittest.TestCase):                   # FLUX-11
             self.assertTrue(callable(getattr(onsky, name)), name)
         with open(os.path.join(APP, "history.py"), encoding="utf-8") as fh:
             self.assertNotIn("import sky_page", fh.read())
+
+
+class TestNightBySiteLongitude(unittest.TestCase):              # FLUX-2
+    @staticmethod
+    def jd(y, mo, d, h, mi):
+        from datetime import datetime, timezone
+        return datetime(y, mo, d, h, mi, tzinfo=timezone.utc).timestamp() / 86400.0 + 2440587.5
+
+    def test_one_local_night_one_date_east_of_utc8(self):
+        import onsky
+        a = onsky.night_of(self.jd(2026, 12, 10, 9, 30), 151.2)     # Sydney 20:30 local
+        b = onsky.night_of(self.jd(2026, 12, 10, 14, 30), 151.2)    # Sydney 01:30 local, the same night
+        self.assertEqual((a, b), ("2026-12-10", "2026-12-10"))
+        self.assertEqual(onsky.night_of(self.jd(2026, 12, 10, 9, 30)), "2026-12-09")   # no longitude: the old rule
+
+    def test_americas_unchanged(self):
+        import onsky
+        for h, mi in ((0, 0), (5, 0), (10, 30)):                    # NC 19:00, 00:00, 05:30 EST
+            t = self.jd(2026, 12, 11, h, mi)
+            self.assertEqual(onsky.night_of(t, -81.9), "2026-12-10")
+            self.assertEqual(onsky.night_of(t), "2026-12-10")
+
+    def test_east_longitude_written_0_to_360(self):
+        import onsky
+        t = self.jd(2026, 12, 11, 5, 0)
+        self.assertEqual(onsky.night_of(t, 200.0), onsky.night_of(t, -160.0))
+        self.assertEqual(onsky.night_of(t, "nonsense"), onsky.night_of(t))
 
 
 if __name__ == "__main__":
