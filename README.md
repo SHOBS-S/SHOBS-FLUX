@@ -89,7 +89,7 @@ Highlights:
 - **12- and 14-bit cameras with no bench run**: the header's EGAIN (and a maker's chart) is per the camera's own
   ADU, so FLUX now divides it by the file's step (16 or 4). Electrons, the sky, SNR and the worked-out bias were
   16× (or 4×) out before. A starting profile saved by an older FLUX is saved again per file ADU the first time
-  Check image opens a frame from that camera (so SHOBS-P and SHOBS-SCHED read it right too), a new one records the step, and Check image
+  Check image confirms the division against the sky noise (so SHOBS-P and SHOBS-SCHED read it right too), a new one records the step, and Check image
   says the division in a line (and, once the bias is measured, checks it against the sky noise). The maker's gain beside a measured one (Spec curves, History, the report) is on the same scale.
 - **The night's date** of a FLUX folder run follows the site's longitude: one local night is one date anywhere
   (it was a day early, and could split in two, east of about UTC+8; in the western Americas a session that starts

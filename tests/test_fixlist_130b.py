@@ -191,7 +191,8 @@ class TestUSSpelling(unittest.TestCase):                                 # F130-
         self.assertEqual(display.text("Colour"), "Color")
         self.assertEqual(display.text("photometric nights only; catalogued field stars from APASS DR9"),
                          "photometric nights only; cataloged field stars from APASS DR9")     # F130-17
-        self.assertEqual(display.text("Grey sky, its neighbours"), "Gray sky, its neighbors")
+        self.assertEqual(display.text("grey sky, its neighbours"), "gray sky, its neighbors")
+        self.assertEqual(display.text("by J. Grey"), "by J. Grey")                            # F130-29: a name
         self.assertEqual(display.text("field_centre"), "field_centre")                       # not inside a name
 
     def test_fstrings_are_scanned(self):                                                       # F130-18
@@ -430,6 +431,47 @@ class TestR3(TempData):                                                   # Fabl
         p, _h = self.frame(60.0)
         r = ic.check_image(p)
         self.assertTrue(any("too coarse to check" in t for _k, t in r.lines), [t for _k, t in r.lines])
+
+
+class TestR4(TempData):                                                   # Fable R4: F130-27 .. F130-29
+    frame = TestR2.frame
+
+    def test_no_save_unless_the_noise_confirms(self):                    # F130-27
+        p, h = self.frame(60.0, name="coarse.fit")                       # noise under 3 steps: not checked
+        cid = sp.setup_key(h)["camera_id"]
+        r = ic.check_image(p)
+        self.assertTrue(any("too coarse to check it against." in t for _k, t in r.lines))
+        self.assertEqual(sp.find_camera_profile(cid)["camera"]["adu_step"], 1)
+        self.assertAlmostEqual(r.cam.value("gain_e_per_adu"), 0.25, places=5)          # still divided as read
+
+    def test_no_save_without_a_measured_bias(self):                      # F130-27
+        p, h = self.frame(400.0, name="nobias.fit")
+        cid = sp.setup_key(h)["camera_id"]
+        prof = sp.find_camera_profile(cid)
+        prof["values"]["bias_level_adu"] = sp.record(None, "ADU", "none")
+        sp.save_profile(prof, "test")
+        ic.check_image(p)
+        self.assertEqual(sp.find_camera_profile(cid)["camera"]["adu_step"], 1)
+
+    def test_derived_full_well_follows_the_gain(self):                   # F130-28
+        p, h = self.frame(60.0, name="fw.fit")
+        r = ic.check_image(p)
+        fw = r.cam.value("full_well_e")
+        self.assertLess(fw, (65535 - 500) * 0.25 * 1.05)                  # per file ADU × file range, not × 16
+
+    def test_after_roll_back_it_says_so(self):                           # F130-29
+        import rollback
+        p, h = self.frame(400.0, name="rb.fit")
+        cid = sp.setup_key(h)["camera_id"]
+        ic.check_image(p)
+        rollback.roll_back(sp.profile_path("cameras", cid), sp.history_of("cameras", cid)[0], "test")
+        r = ic.check_image(p)
+        self.assertTrue(any("as you put it back" in n for n in r.cam.notes), r.cam.notes)
+
+    def test_gain_line_has_no_stray_bracket(self):                       # F130-29
+        p, _h = self.frame(60.0, name="br.fit")
+        line = next(t for _k, t in ic.check_image(p).lines if t.startswith("Gain:"))
+        self.assertEqual(line.count("("), line.count(")"), line)
 
 
 if __name__ == "__main__":

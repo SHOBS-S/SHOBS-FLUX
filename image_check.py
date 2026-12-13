@@ -601,6 +601,7 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
     g_rec = cam.records.get("gain_e_per_adu") or {}
     f_step = int(frame.adu_step or 1)
     egain_fits_raw = None
+    agreed = False
     # on a stepped file the pixel noise is coarse while it is under ~3 steps (Fable F130-16): no noise test there
     quiet = f_step > 1 and any(c["noise_adu"] < 3 * f_step for c in res.channels.values())
     if f_step > 1 and g_rec.get("source") in ("header", "spec") and gain > 0:
@@ -633,18 +634,24 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
                                 "EGAIN per 16-bit file ADU. A bench run (Camera page) measures the gain.",
                         why="EGAIN may already be per file ADU")
             elif ok and within(r_div):
+                agreed = True
                 res.add("info", line[:-1] + "; the sky noise agrees.")
             else:
                 res.add("info", line)
         elif res.bias[1] not in ("derived", "none", "estimate"):
             # 1.3.0 (Fable F130-25): say why the cross-check is not there
             res.add("info", line[:-1] + f"; the sky noise is under 3 steps of {f_step} ADU here, too coarse to "
-                                        "check it against).")
+                                        "check it against.")
         else:
             res.add("info", line)
         # 1.3.0 (Fable F130-15, F130-22): an older starting profile's undivided EGAIN is saved again per file ADU,
         # after the check above and never when the sky noise says the undivided gain is the right one
-        if not egain_fits_raw and not processed and "older SHOBS-FLUX" in str(g_rec.get("note") or ""):
+        # 1.3.0 (Fable F130-27): only when the sky noise has confirmed the division; else it is divided as it is read
+        old_prof = "older SHOBS-FLUX" in str(g_rec.get("note") or "")
+        if old_prof and instrument.kept_as_chosen(frame.setup.get("camera_id") or ""):
+            cam.notes.append(f"Your camera profile holds the gain per the camera's own ADU, as you put it back (Roll "
+                             f"back): FLUX divides it by {f_step} as it reads it, and leaves the profile as it is.")
+        elif old_prof and agreed and not processed:
             try:
                 import settings
                 fixed = instrument.repair_old_profile(frame.setup.get("camera_id") or "", f_step,

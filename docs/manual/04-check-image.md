@@ -102,8 +102,8 @@ it. A line in the Findings says so, for example *Gain: EGAIN 4 ÷ 16 = 0.25 e⁻
 measured the bias level, the line also checks the division against the sky noise (*the sky noise agrees*); if the
 noise fits the undivided gain better, a ⚠ says your capture program may write EGAIN per file ADU already, and a
 bench run settles it. A starting profile saved by an older SHOBS-FLUX holds the undivided EGAIN: it is divided
-wherever it is read, and the first time Check image opens a frame from that camera (and the sky noise does not say
-otherwise) it saves the profile again per file ADU, so SHOBS-P and SHOBS-SCHED read it right too, and says so under
+wherever it is read, and the first time Check image confirms the division against the sky noise (a measured bias
+level is needed) it saves the profile again per file ADU, so SHOBS-P and SHOBS-SCHED read it right too, and says so under
 the Findings. Roll back on the Profiles page puts the old one back, and it is then left as you chose. The coarse
 steps also make the pixel noise rough while it is under about three steps; the Gain line then says the sky noise is
 too coarse to check against.

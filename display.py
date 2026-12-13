@@ -209,7 +209,10 @@ _US_MAP = {"colour": "color", "colours": "colors", "coloured": "colored", "catal
            "neighbour": "neighbor", "neighbours": "neighbors", "centre": "center", "centred": "centered",
            "labelled": "labeled", "unlabelled": "unlabeled", "recognised": "recognized", "grey": "gray",
            "greyed": "grayed", "aluminium": "aluminum", "metres": "meters", "favoured": "favored"}
-_US = re.compile(r"\b(" + "|".join(sorted(_US_MAP, key=len, reverse=True)) + r")\b", re.I)
+# lower case only (FLUX wrote these in running text; a capitalized "Grey" can be a name, Fable F130-29), but the
+# color words also capitalized, as a note can start with one
+_US = re.compile(r"\b(" + "|".join(sorted(list(_US_MAP) + [w.capitalize() for w in _US_MAP if w.startswith("col")],
+                                         key=len, reverse=True)) + r")\b")
 
 
 def us_words(s) -> str:
