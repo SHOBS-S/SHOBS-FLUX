@@ -474,5 +474,33 @@ class TestR4(TempData):                                                   # Fabl
         self.assertEqual(line.count("("), line.count(")"), line)
 
 
+class TestR5(TempData):                                                   # Fable R5: F130-30, F130-31
+    frame = TestR2.frame
+
+    def test_not_saved_is_said(self):                                     # F130-30
+        p, h = self.frame(60.0, name="ns.fit")
+        r = ic.check_image(p)
+        self.assertTrue(any("read it as it is" in n for n in r.cam.notes), r.cam.notes)
+        self.assertEqual(sp.find_camera_profile(sp.setup_key(h)["camera_id"])["camera"]["adu_step"], 1)
+
+    def test_other_roll_back_does_not_block(self):                       # F130-31
+        import rollback
+        p, h = self.frame(400.0, name="ob.fit")
+        cid = sp.setup_key(h)["camera_id"]
+        path = sp.profile_path("cameras", cid)
+        doc = sp.load(path)
+        doc["mode"]["set_temp_c"] = -15.0
+        sp.save_profile(doc, "test")                                      # revision 2, then roll back to 1
+        rollback.roll_back(path, sp.history_of("cameras", cid)[0], "test")
+        self.assertIsInstance(sp.load(path).get("rolled_back"), dict)
+        ic.check_image(p)
+        self.assertEqual(sp.find_camera_profile(cid)["camera"]["adu_step"], 16)
+
+    def test_capital_at_a_sentence_start(self):                           # F130-31
+        import display
+        self.assertEqual(display.us_words("Centre of the field. Catalogued stars"), "Center of the field. Cataloged stars")
+        self.assertEqual(display.us_words("by J. Grey"), "by J. Grey")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -209,10 +209,11 @@ _US_MAP = {"colour": "color", "colours": "colors", "coloured": "colored", "catal
            "neighbour": "neighbor", "neighbours": "neighbors", "centre": "center", "centred": "centered",
            "labelled": "labeled", "unlabelled": "unlabeled", "recognised": "recognized", "grey": "gray",
            "greyed": "grayed", "aluminium": "aluminum", "metres": "meters", "favoured": "favored"}
-# lower case only (FLUX wrote these in running text; a capitalized "Grey" can be a name, Fable F130-29), but the
-# color words also capitalized, as a note can start with one
-_US = re.compile(r"\b(" + "|".join(sorted(list(_US_MAP) + [w.capitalize() for w in _US_MAP if w.startswith("col")],
-                                         key=len, reverse=True)) + r")\b")
+# lower case, or capitalized at the start of a note or sentence (FLUX wrote these in running text; a capitalized
+# "Grey" elsewhere can be a name, Fable F130-29 / F130-31)
+_US = re.compile(r"\b(" + "|".join(sorted(list(_US_MAP) + [w.capitalize() for w in _US_MAP], key=len, reverse=True))
+                 + r")\b")
+_SENTENCE = re.compile(r"(?:^|(?<!\b[A-Z])\.\s+|[;:!?]\s+|\(\s*|\n\s*)$")     # not after an initial ("J. ")
 
 
 def us_words(s) -> str:
@@ -223,6 +224,8 @@ def us_words(s) -> str:
         w = m.group(0)
         if _in_a_name(s, m.start(), m.end()):
             return w                    # a folder or file name keeps its spelling (Fable F130-23)
+        if w[0].isupper() and not _SENTENCE.search(s[:m.start()]):
+            return w                    # a capitalized word inside a sentence: a name
         us = _US_MAP[w.lower()]
         return us.upper() if w.isupper() and len(w) > 1 else (us[0].upper() + us[1:] if w[0].isupper() else us)
     return _US.sub(sub, s)

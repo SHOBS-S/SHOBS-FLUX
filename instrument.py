@@ -123,9 +123,10 @@ def _repaired_before(cam_id: str) -> bool:
 
 
 def kept_as_chosen(cam_id: str, prof: dict | None = None) -> bool:
-    """You rolled this profile back (or back past a repair): repair_old_profile leaves it alone."""
+    """You rolled this profile back past a repair_old_profile save: it is left alone from then on."""
     prof = prof if prof is not None else sp.find_camera_profile(cam_id)
-    return bool(prof) and (isinstance(prof.get("rolled_back"), dict) or _repaired_before(cam_id))
+    return bool(prof) and _repaired_before(cam_id)    # a roll back past the repair (Fable F130-31: any other roll
+                                                      # back is no answer to this)
 
 
 def repair_old_profile(cam_id: str, file_step, written_by: str):
