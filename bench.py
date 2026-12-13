@@ -1032,9 +1032,28 @@ def _full_well(ch: ChannelResult, pts: list, sat_level: float) -> None:
     full = [p for p in pts if p.saturated]
     if not full:
         return
-    plateau = max(p.mean_raw for p in full)
+    near_top = sat_level - 0.01 * (sat_level - ch.bias_adu)
+    # 1.3.0 (Fable FLUX-6): a pair counts as saturated once 0.1 % of its pixels clip, but only a pair that is MOSTLY
+    # clipped (over half its pixels, or its mean within 1 % of the top) shows the plateau; a pair that only grazes
+    # the top has a mean 1-2 % under it and would read low, and as "the pixels fill first"
+    deep = [p for p in full if p.sat_frac > 0.5 or p.mean_raw >= near_top]
+    top = max(full, key=lambda p: p.mean_raw)
+    below = [p for p in pts if not p.saturated and p.signal > 0 and p.exptime < top.exptime]
+    prev = max(below, key=lambda p: p.exptime) if below else None
+    still_rising = bool(prev and top.sat_frac > 0 and
+                        top.mean_raw - ch.bias_adu >= 0.97 * prev.signal * top.exptime / prev.exptime)
+    if deep:
+        plateau = max(p.mean_raw for p in deep)
+    elif still_rising:
+        # only grazing pairs, their mean still on the straight line (not a plateau): the pixels that clipped
+        # stopped at the saturation level, which is where the camera stops recording
+        plateau = float(sat_level)
+    else:
+        plateau = max(p.mean_raw for p in full)   # a real plateau under the top (the pixels fill unevenly)
+    if plateau >= near_top:
+        plateau = float(sat_level)                # the ADC tops out first: (saturation − bias) × gain, as documented
     ch.full_well_e = (plateau - ch.bias_adu) * ch.gain
-    ch.full_well_how = "ADC top" if plateau >= sat_level - 0.01 * (sat_level - ch.bias_adu) else "well"
+    ch.full_well_how = "ADC top" if plateau >= near_top else "well"
     ch.plateau_adu = plateau
 
 

@@ -3,6 +3,7 @@
 FLUX-1  header EGAIN (and a maker's spec gain) is per the camera's own ADU: ÷ the file's ADU step (16 for 12-bit)
 FLUX-3  when both linear-limit answers are 'at least', the higher one is taken (a dim colour's ladder that
         stopped early no longer becomes that colour's limit)
+FLUX-6  full well: a pair that only grazes the ADC top no longer reads 1-2 % low and 'the pixels fill first'
 FLUX-7  Check image's Star box: the star's whole light and its 95 %-light radius (labels match what is measured)
 FLUX-9  a mono camera's "at least" linear limit has no colour wording
 FLUX-10 an exposure-timing offset well above its error is never called "as long as it is told"
@@ -180,6 +181,28 @@ class TestEgainPerFileAdu(TempData):                            # FLUX-1
         self.assertAlmostEqual(onsky.camera_numbers(None, "G", 4.0, None)["gain"], 4.0)
         with open(os.path.join(APP, "sky_folder.py"), encoding="utf-8") as fh:
             self.assertIn('"adu_step": step0', fh.read())                                # the folder run writes it
+
+
+class TestFullWellGrazing(TempData):                             # FLUX-6
+    def _fw(self, name, top, **kw):
+        folder = self.path(name)
+        synth_bench.make_ladder(folder, shape=SHAPE, bayer=None, **kw,
+                                exposures=(0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 1.0, 1.1, 1.15, top))
+        return bench.run_bench(folder, REGION)
+
+    def test_grazing_pair_reads_the_adc_top(self):
+        truth = (65535 - 500) * 0.25
+        for top in (1.205, 1.225, 1.24, 1.4):        # 0.4 %, 17 %, 54 %, 100 % of the top pair's pixels clipped
+            r = self._fw(f"g{top}", top, full_well=40000.0, nonlin=0.0, rates={"L": 13300.0})
+            ch = r.channels["L"]
+            self.assertEqual(ch.full_well_how, "ADC top", top)
+            self.assertLess(abs(r.full_well_e / truth - 1), 0.01, (top, r.full_well_e))
+            self.assertTrue(any("ADC tops out first" in t for _k, t in r.lines), r.lines)
+
+    def test_well_limited_camera_unchanged(self):
+        r = self._fw("w", 10.0, full_well=12000.0)
+        self.assertEqual(r.channels["L"].full_well_how, "well")
+        self.assertLess(abs(r.full_well_e / 12000.0 - 1), 0.03, r.full_well_e)
 
 
 if __name__ == "__main__":

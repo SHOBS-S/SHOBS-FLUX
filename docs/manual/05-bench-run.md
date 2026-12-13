@@ -91,8 +91,10 @@ The **Findings** tab, line by line (✔ good, ⚠ needs attention, a plain note 
 - **Read noise and bias level.** *✔ Read noise 1.12 e⁻ (R …, G …, B …); bias level 502.0 ADU from 50 bias pairs.*
   Without bias pairs the read noise is *not measured*, and the bias level is worked out from the flats.
 - **Full well and saturation.** *✔ Full well 16,669 e⁻ (the ADC tops out first, so this is the most the camera can
-  record; the sensor's well may be deeper); saturation 65,535 ADU.* If no pair reached saturation, add a few longer
-  exposures.
+  record; the sensor's well may be deeper); saturation 65,535 ADU.* When the ADC tops out first, the full well is
+  (saturation − bias) × gain, even if the brightest pair only just touched the top. When the pixels fill first
+  (*the pixels fill before the ADC tops out*), it is where the saturated pairs level off. If no pair reached
+  saturation, add a few longer exposures.
 - **Linear limit.** See below.
 - **Exposure-timing offset.** How much longer (or shorter) the camera really exposes than it is told, in
   milliseconds. A few ms matters only for very short exposures.
