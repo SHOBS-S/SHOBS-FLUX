@@ -172,6 +172,7 @@ class Dataset:
     e_star: np.ndarray | None = None    # frames × stars: electrons per unit AT each star (format-2 SHOBS-P logs)
     raw_sum_px: float = 1.0             # raw pixels summed into one measured pixel (read noise per measured pixel)
     scale: str = SCALE_CAMERA           # what the electron scale rests on (SCALE_* above)
+    has_profile: bool = False           # a camera profile was found for the log's setup (1.3.0, Fable F130-24)
     scale_note: str = ""                # in words, when the scale needs a caveat
     log_version: int = 1                # the log's format_version
     star_sky: np.ndarray | None = None  # frames × stars: the sky in the ring around each star (FLUX folder runs)
@@ -527,6 +528,7 @@ def load_dataset(path_or_doc, cam_lookup=None, path: str = "") -> Dataset:
     # imaging focus (guided astrophotography) is said only by a FLUX folder run; SHOBS-P's logs are photometry
     if ds.source == "SHOBS-FLUX" and str(doc.get("frames_are") or "").lower() == "imaging":
         ds.frames_are = "imaging"
+    ds.has_profile = bool(cam)
     if not ds.night and nf:
         ds.night = night_of(float(np.nanmin(ds.jd)))
     return ds
@@ -720,7 +722,11 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
         res.why_not = f"only {nf} usable frame{'s' if nf != 1 else ''} (at least {MIN_FRAMES} needed)"
         L.append(("bad", f"✖ Not used: {res.why_not}."))
         return res
-    if ds.gain_source == "header" and ds.gain:
+    if ds.gain_source == "header" and ds.gain and ds.has_profile:
+        # 1.3.0 (Fable F130-24): a starting profile (from Check image) holds the header's gain
+        L.append(("info", f"Gain {ds.gain:.4f} e⁻/ADU from the camera profile, which took it from the frames' header "
+                          f"(EGAIN): a bench run makes the zero point exact."))
+    elif ds.gain_source == "header" and ds.gain:
         L.append(("info", f"Gain {ds.gain:.4f} e⁻/ADU from the frames' header (EGAIN): there is no camera profile "
                           f"for {ds.camera_id}; a bench run makes the zero point exact."))
         if ds.source == "SHOBS-FLUX" and _f(ds.setup.get("adu_step")) is None:

@@ -796,15 +796,6 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
     if step0 > 1:
         # 1.3.0 (Fable FLUX-1, F130-1): EGAIN, and a starting profile's EGAIN or spec gain, are per the camera's own
         # ADU; this 12- or 14-bit camera's file steps by step0. The profile's read noise and linear limit are kept.
-        if cam and cam_lookup is sp.find_camera_profile:
-            import instrument
-            import settings
-            fixed = instrument.repair_old_profile(cam_id, step0, settings.WRITTEN_BY)      # Fable F130-15
-            if fixed:
-                cam = cam_lookup(cam_id) or cam
-                L.append(("info", f"Your camera profile was saved by an older SHOBS-FLUX with the gain per the "
-                                  f"camera's own ADU ({fixed[1]:g}); it now holds {fixed[2]:g} e⁻ per file ADU. "
-                                  "Roll back (Profiles page) puts the old one back."))
         nums = onsky.camera_numbers(cam, color, key0.get("e_per_adu"), step0)
         gain = nums["gain"]
     precal = _calibrated(f0.header, f0.history, f0.float_samples)

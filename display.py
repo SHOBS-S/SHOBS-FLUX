@@ -205,7 +205,7 @@ def _in_a_name(s: str, a: int, b: int) -> bool:
 
 
 # 1.3.0 (Fable F130-4, F130-17): words an older FLUX wrote into saved notes and history rows, shown in US spelling
-_US_MAP = {"colour": "color", "catalogued": "cataloged", "catalogue": "catalog", "catalogues": "catalogs",
+_US_MAP = {"colour": "color", "colours": "colors", "coloured": "colored", "catalogued": "cataloged", "catalogue": "catalog", "catalogues": "catalogs",
            "neighbour": "neighbor", "neighbours": "neighbors", "centre": "center", "centred": "centered",
            "labelled": "labeled", "unlabelled": "unlabeled", "recognised": "recognized", "grey": "gray",
            "greyed": "grayed", "aluminium": "aluminum", "metres": "meters", "favoured": "favored"}
@@ -218,6 +218,8 @@ def us_words(s) -> str:
 
     def sub(m):
         w = m.group(0)
+        if _in_a_name(s, m.start(), m.end()):
+            return w                    # a folder or file name keeps its spelling (Fable F130-23)
         us = _US_MAP[w.lower()]
         return us.upper() if w.isupper() and len(w) > 1 else (us[0].upper() + us[1:] if w[0].isupper() else us)
     return _US.sub(sub, s)

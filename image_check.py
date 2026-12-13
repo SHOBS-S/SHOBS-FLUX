@@ -429,22 +429,9 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
     temp = fr.hfloat(hdr, *fr.TEMP_KEYS)
     processed, why_processed = fr.is_processed(frame)
     hsat = None if processed else header_saturation(hdr, mx)
-    fixed = None
-    if not processed and frame.adu_step > 1:
-        # 1.3.0 (Fable F130-15): an older starting profile's undivided EGAIN is saved again per file ADU
-        try:
-            import settings
-            fixed = instrument.repair_old_profile(frame.setup.get("camera_id") or "", frame.adu_step,
-                                                  settings.WRITTEN_BY)
-        except Exception:
-            fixed = None
     cam = instrument.camera_in_use(frame.setup, file_max_adu=file_max, temp_c=temp, header_saturation=hsat,
                                    adu_step=frame.adu_step)      # 1.3.0 (FLUX-1)
     res = CheckResult(path=path, frame=frame, cam=cam, processed=why_processed if processed else "")
-    if fixed:
-        cam.notes.append(f"Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own ADU "
-                         f"({fixed[1]:g}); it now holds {fixed[2]:g} e⁻ per file ADU, so SHOBS-P and SHOBS-SCHED read "
-                         "it right too. Roll back (Profiles page) puts the old one back.")
     if cam.source("saturation_adu") == "header" and cam.source("linear_limit_adu") == "estimate":
         cam.records["linear_limit_adu"] = sp.record(
             round(instrument.LINEAR_FRACTION * cam.value("saturation_adu")), "ADU", "estimate",
@@ -649,8 +636,26 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
                 res.add("info", line[:-1] + "; the sky noise agrees.")
             else:
                 res.add("info", line)
+        elif res.bias[1] not in ("derived", "none", "estimate"):
+            # 1.3.0 (Fable F130-25): say why the cross-check is not there
+            res.add("info", line[:-1] + f"; the sky noise is under 3 steps of {f_step} ADU here, too coarse to "
+                                        "check it against).")
         else:
             res.add("info", line)
+        # 1.3.0 (Fable F130-15, F130-22): an older starting profile's undivided EGAIN is saved again per file ADU,
+        # after the check above and never when the sky noise says the undivided gain is the right one
+        if not egain_fits_raw and not processed and "older SHOBS-FLUX" in str(g_rec.get("note") or ""):
+            try:
+                import settings
+                fixed = instrument.repair_old_profile(frame.setup.get("camera_id") or "", f_step,
+                                                      settings.WRITTEN_BY)
+            except Exception:
+                fixed = None
+            if fixed:
+                cam.notes.append(f"Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's "
+                                 f"own ADU ({fixed[1]:g}); it now holds {fixed[2]:g} e⁻ per file ADU, so SHOBS-P and "
+                                 "SHOBS-SCHED read it right too. Roll back (Profiles page) puts the old one back, and "
+                                 "it is then left as you chose.")
     # the noise check needs a known bias (else the bias came from the noise itself)
     if res.bias[1] not in ("derived", "none", "estimate") and not egain_fits_raw and not quiet:
         bad = [(ch, c["noise_adu"] / c["pred_noise_adu"]) for ch, c in res.channels.items()

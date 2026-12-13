@@ -74,7 +74,9 @@ def profile_gain_per_file(value, rec, profile, file_step):
         return value, None
     ps = profile_step(profile)
     m = re.search(r"per file ADU \(÷ (\d+)", str(rec.get("note") or ""))
-    if ps == 1 and m and _step_of(m.group(1)):        # the note says it was divided already
+    if ps == 1 and m:                                  # the note says it was divided already
+        if not _step_of(m.group(1)):
+            return value, None                         # a note edited by hand: leave the value as it is
         ps = _step_of(m.group(1))
     if ps == fs:
         return value, None
@@ -107,6 +109,19 @@ def profile_step(profile) -> int:
     return _step_of(cam.get("adu_step") or 1) or 1
 
 
+def _repaired_before(cam_id: str) -> bool:
+    """Has an earlier revision of this profile already been saved per file ADU by repair_old_profile (then rolled
+    back by hand, perhaps several saves ago)? Then it is left as you chose."""
+    for p in sp.history_of("cameras", cam_id):
+        try:
+            with open(p, encoding="utf-8") as fh:
+                if "(saved by an older SHOBS-FLUX); ÷" in fh.read():
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def repair_old_profile(cam_id: str, file_step, written_by: str):
     """1.3.0 (Fable F130-15): a starting profile saved by FLUX 1.2.0 or earlier for a 12- or 14-bit camera holds the
     undivided EGAIN (or chart gain) with adu_step 1, and SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is.
@@ -119,6 +134,8 @@ def repair_old_profile(cam_id: str, file_step, written_by: str):
     prof = sp.find_camera_profile(cam_id)
     if not prof or profile_step(prof) != 1:
         return None
+    if isinstance(prof.get("rolled_back"), dict) or _repaired_before(cam_id):
+        return None                     # you rolled back (Fable F130-22): leave it as you chose
     doc = copy.deepcopy(prof)
     changed = None
     recs = [(doc.get("values") or {}, "gain_e_per_adu")]

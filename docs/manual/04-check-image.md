@@ -101,11 +101,12 @@ steps of 16 or 4, so SHOBS-FLUX divides them by that step to get the gain per fi
 it. A line in the Findings says so, for example *Gain: EGAIN 4 ÷ 16 = 0.25 e⁻ per file ADU*. Once bias frames have
 measured the bias level, the line also checks the division against the sky noise (*the sky noise agrees*); if the
 noise fits the undivided gain better, a ⚠ says your capture program may write EGAIN per file ADU already, and a
-bench run settles it. A starting profile saved by an older SHOBS-FLUX holds the undivided EGAIN: the first time
-Check image (or a Sky folder run) reads a frame from that camera, it saves the profile again per file ADU, so
-SHOBS-P and SHOBS-SCHED read it right too, and says so under the Findings (Roll back on the Profiles page puts the
-old one back). The coarse steps also make the pixel noise rough when it is under about three steps; then the noise
-checks are left out.
+bench run settles it. A starting profile saved by an older SHOBS-FLUX holds the undivided EGAIN: it is divided
+wherever it is read, and the first time Check image opens a frame from that camera (and the sky noise does not say
+otherwise) it saves the profile again per file ADU, so SHOBS-P and SHOBS-SCHED read it right too, and says so under
+the Findings. Roll back on the Profiles page puts the old one back, and it is then left as you chose. The coarse
+steps also make the pixel noise rough while it is under about three steps; the Gain line then says the sky noise is
+too coarse to check against.
 
 If the frame's sensor temperature differs from the one the dark current was measured at, the dark current is read
 at the frame's own temperature from the dark run's curve (chapter 6).

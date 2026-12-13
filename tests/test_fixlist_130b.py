@@ -375,5 +375,62 @@ class TestR2(TempData):                                                   # Fabl
         self.assertFalse(any("older than 1.3.0" in t for _k, t in night2.lines))
 
 
+class TestR3(TempData):                                                   # Fable R3: F130-22 .. F130-26
+    frame = TestR2.frame
+
+    def test_no_save_when_the_noise_fits_the_raw_gain(self):             # F130-22
+        p, h = self.frame(400.0, egain=0.25)                             # this "driver" writes EGAIN per file ADU
+        cid = sp.setup_key(h)["camera_id"]
+        prof0 = sp.find_camera_profile(cid)
+        prof0["values"]["gain_e_per_adu"] = sp.record(0.25, "e-/ADU", "header")
+        sp.save_profile(prof0, "test")
+        r = ic.check_image(p)
+        self.assertTrue(any("per FILE ADU, not" in t for _k, t in r.lines))
+        prof = sp.find_camera_profile(cid)
+        self.assertEqual(prof["values"]["gain_e_per_adu"]["value"], 0.25)
+        self.assertEqual(prof["camera"]["adu_step"], 1)
+
+    def test_roll_back_is_respected(self):                               # F130-22
+        import rollback
+        p, h = self.frame(400.0)
+        cid = sp.setup_key(h)["camera_id"]
+        ic.check_image(p)
+        self.assertEqual(sp.find_camera_profile(cid)["camera"]["adu_step"], 16)
+        path = sp.profile_path("cameras", cid)
+        hist = sp.history_of("cameras", cid)
+        rollback.roll_back(path, hist[0], "test")
+        r = ic.check_image(p)
+        self.assertEqual(sp.find_camera_profile(cid)["camera"]["adu_step"], 1)          # left as chosen
+        self.assertAlmostEqual(r.cam.value("gain_e_per_adu"), 0.25, places=5)           # still read right
+
+    def test_names_keep_their_spelling(self):                            # F130-23
+        import display
+        self.assertEqual(display.text("read C:\\data\\grey flats\\centre 01.fit"),
+                         "read C:\\data\\grey flats\\centre 01.fit")
+        self.assertEqual(display.text("W:/Exoplanet/Catalogue/x.fit"), "W:/Exoplanet/Catalogue/x.fit")
+        self.assertEqual(display.text("colours, coloured"), "colors, colored")
+
+    def test_profile_header_gain_line(self):                             # F130-24
+        truth = synth_lights.make_folder(self.path("lights"), n_frames=10, adu_step=16)
+        import glob as g
+        from astropy.io import fits
+        h = next(hh for hh in (dict(fits.getheader(q)) for q in sorted(g.glob(os.path.join(self.path("lights"),
+                                                                                        "*.fit*"))))
+                 if str(hh.get("IMAGETYP")) == "Light")
+        doc = old_starting_profile(h, 4.0, read_noise=1.5)
+        look = (lambda cid: doc if cid == doc["profile_id"] else None)
+        res = sky_folder.run_folder(self.path("lights"), catalog=truth["fetch"], cam_lookup=look)
+        old_log = dict(res.doc, setup={k: v for k, v in res.doc["setup"].items() if k != "adu_step"})
+        night = onsky.analyse(onsky.load_dataset(old_log, cam_lookup=look))
+        t = [x for _k, x in night.lines]
+        self.assertFalse(any("older than 1.3.0" in x for x in t), t)
+        self.assertFalse(any("there is no camera profile" in x for x in t), t)
+
+    def test_coarse_noise_is_said(self):                                 # F130-25
+        p, _h = self.frame(60.0)
+        r = ic.check_image(p)
+        self.assertTrue(any("too coarse to check" in t for _k, t in r.lines), [t for _k, t in r.lines])
+
+
 if __name__ == "__main__":
     unittest.main()
