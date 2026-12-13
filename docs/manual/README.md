@@ -49,4 +49,4 @@
     zero point, extinction, scintillation, and the other words this manual uses.
 
 ---
-*Screenshots taken from SHOBS-FLUX 1.2.0 on Windows (all retaken for this edition).*
+*Screenshots taken from SHOBS-FLUX 1.3.0 on Windows (all retaken for this edition).*

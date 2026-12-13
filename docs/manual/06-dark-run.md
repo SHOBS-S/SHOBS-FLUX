@@ -41,7 +41,7 @@ A line says how many were read of how many found.
 
 The results fill the **Findings**, **Values** and **Exposures** tabs (the Camera page's third tab is
 **Exposures** for a dark run: for each exposure its **Frames**, **Level** in ADU with its **±**, **Var e⁻²** from one
-pair, the sensor **°C** and when it was **Shot**). The status strip gives the headline, for example *Dark run: dark current at -10 °C 0.00043 ± 0.000022 e⁻/px/s; 80
+pair, the sensor **°C** and when it was **Shot**). The status strip gives the headline, for example *Dark run: dark current at -10 °C 0.00045 ± 0.000024 e⁻/px/s; 80
 darks, 16 bias frames.*
 
 ## Two ways to the dark current
