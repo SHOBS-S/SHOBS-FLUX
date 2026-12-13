@@ -19,7 +19,9 @@ MAN = ROOT / "docs" / "manual"
 VERSION = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', (ROOT / "settings.py").read_text(encoding="utf-8"),
                     re.M).group(1)
 # the edition from the manual's contents page ("> Fourth edition, November 2026. …"), not typed twice
-_ed = re.search(r"^>\s*([A-Z][a-z]+ edition)\b", (MAN / "README.md").read_text(encoding="utf-8"), re.M)
+# 1.3.0 (Fable X-22.5): "1.3.0 edition" (FLUX's and DATA's form) is read too, not only "Fourth edition"
+_ed = re.search(r"^>\s*((?:[A-Z][a-z]+|\d+\.\d+(?:\.\d+)?) edition)\b", (MAN / "README.md").read_text(encoding="utf-8"),
+                re.M)
 EDITION = _ed.group(1) if _ed else "Edition for version %s" % VERSION
 TITLE = "SHOBS-FLUX User's Manual"
 

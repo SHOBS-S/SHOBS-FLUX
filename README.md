@@ -79,7 +79,7 @@ own system's numbers instead of guesses.
   before / after split, and the methods and caveats. A **shared copy** leaves out the site (latitude, longitude,
   elevation) and the file locations on your computer.
 
-## New in 1.3.0 (in progress)
+## New in 1.3.0
 
 Highlights:
 - **Dates and temperatures as settings**, as in SHOBS-SCHED: on the Credits and sources page, **Dates** (Wed 04 Nov,

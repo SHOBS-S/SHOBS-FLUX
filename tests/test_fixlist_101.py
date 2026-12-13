@@ -73,7 +73,7 @@ class SharedCode(unittest.TestCase):
 
     def test_version(self):
         import settings
-        self.assertEqual(settings.APP_VERSION, "1.2.0")
+        self.assertEqual(settings.APP_VERSION, "1.3.0")
         self.assertEqual(settings.REPO, "SHOBS-S/SHOBS-FLUX")
 
 
