@@ -32,7 +32,7 @@ What it does **not** do:
   or measures a folder of lights itself, but it makes no light curves.
 - **It does not plan nights.** That is SHOBS-SCHED's job.
 - **It does not run your camera.** You shoot the flats, darks and lights with ASIAIR, NINA or whatever you use;
-  SHOBS-FLUX reads the files afterwards. The **Shooting plan** tells you what to shoot.
+  SHOBS-FLUX reads the files afterward. The **Shooting plan** tells you what to shoot.
 - **It does not need the internet**, except for the Sky page's catalog magnitudes (APASS DR9 and Gaia DR3, from
   VizieR) and the once-a-day check for a new version.
 
@@ -113,7 +113,7 @@ quality.
 - **SHOBS-FLUX works on its own.** You do not need any of the others. A folder of flats gives you a camera
   profile, and a folder of lights gives you a system profile.
 - **SHOBS-P feeds it.** SHOBS-P 2.2.19.1 and later writes an **on-sky log** after every reduction: each star's
-  light, the sky, the airmass, the seeing. The Sky page reads these logs, so every night you reduce counts towards
+  light, the sky, the airmass, the seeing. The Sky page reads these logs, so every night you reduce counts toward
   your zero point and extinction without your doing anything more.
 - **SHOBS-SCHED reads it.** SHOBS-SCHED 1.4.0 and later picks each target's exposure from the camera profile's
   linear limit and works out the S/N from the system profile's zero point, sky, read noise and scintillation.

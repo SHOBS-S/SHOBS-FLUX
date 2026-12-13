@@ -107,7 +107,7 @@ def bayer_of(header: dict):
 
 
 def kind_of(header: dict, path: str = "") -> str:
-    """light / flat / bias / dark from IMAGETYP or FRAME (any capitalisation, 'Light Frame', 'Flat Field'…), else
+    """light / flat / bias / dark from IMAGETYP or FRAME (any capitalization, 'Light Frame', 'Flat Field'…), else
     from the file name, else 'unknown'."""
     for key in ("IMAGETYP", "FRAME", "FRAMETYP", "IMAGETYPE"):
         v = header.get(key)

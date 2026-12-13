@@ -497,7 +497,7 @@ def load_dataset(path_or_doc, cam_lookup=None, path: str = "") -> Dataset:
             if color == "L":
                 scale = SCALE_LOG_LUM
                 scale_note = ("a clear (CV) log: SHOBS-P's electrons per unit for the luminance is a photon-noise "
-                              "figure for four flat-divided color pixels, right for the noise but a few per cent too "
+                              "figure for four flat-divided color pixels, right for the noise but a few percent too "
                               "few electrons, so the zero point is ~0.1 mag too faint; a single color band (TG, TR, "
                               "TB) has the exact scale")
         else:
@@ -723,6 +723,12 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
     if ds.gain_source == "header" and ds.gain:
         L.append(("info", f"Gain {ds.gain:.4f} e⁻/ADU from the frames' header (EGAIN): there is no camera profile "
                           f"for {ds.camera_id}; a bench run makes the zero point exact."))
+        if ds.source == "SHOBS-FLUX" and _f(ds.setup.get("adu_step")) is None:
+            # 1.3.0 (Fable F130-15): a folder log written before 1.3.0 does not say the file's ADU step, so a 12- or
+            # 14-bit camera's EGAIN cannot be divided by it here
+            L.append(("info", "This folder run was saved by a SHOBS-FLUX older than 1.3.0 and does not say the "
+                              "camera's bit depth: for a 12- or 14-bit camera its electrons are 16× (or 4×) too "
+                              "high. Run the folder again (Sky page) for the right numbers."))
     if ds.scale == SCALE_LOG:
         L.append(("info", "Electrons per image unit from SHOBS-P's log, at each star (gain, binning and the master "
                           "flat's factor are in it)."))

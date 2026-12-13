@@ -67,21 +67,16 @@ def profile_gain_per_file(value, rec, profile, file_step):
     Returns (value, note): note says what was done, None when the value is unchanged."""
     if value is None or not isinstance(rec, dict) or rec.get("source") not in GAIN_FROM_HEADER:
         return value, None
-    try:
-        fs = int(file_step)
-    except (TypeError, ValueError):
+    fs = _step_of(file_step)
+    # 1.3.0 (Fable F130-14): a file step of 1 can mean "not seen" (a quiet 12-bit bias has too few distinct values
+    # for frames.adu_step), so a gain is only ever divided here, never multiplied back up
+    if fs is None or fs == 1:
         return value, None
-    if fs < 1:
-        return value, None
-    cam = (profile or {}).get("camera") if isinstance((profile or {}).get("camera"), dict) else {}
-    try:
-        ps = int(cam.get("adu_step") or 1)
-    except (TypeError, ValueError):
-        ps = 1
+    ps = profile_step(profile)
     m = re.search(r"per file ADU \(÷ (\d+)", str(rec.get("note") or ""))
-    if ps == 1 and m:                                  # the note says it was divided already
-        ps = int(m.group(1))
-    if ps < 1 or ps == fs:
+    if ps == 1 and m and _step_of(m.group(1)):        # the note says it was divided already
+        ps = _step_of(m.group(1))
+    if ps == fs:
         return value, None
     new = float(value) * ps / fs
     if ps == 1:
@@ -92,14 +87,64 @@ def profile_gain_per_file(value, rec, profile, file_step):
     return round(new, 6), how
 
 
+STEPS = (1, 2, 4, 8, 16, 32, 64)                   # the steps frames.adu_step can find (16-bit down to 10-bit)
+
+
+def _step_of(v):
+    """v as a file ADU step (1, 2, 4 … 64), or None when it is not one (Infinity, 3, text)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    if not (f == f and abs(f) < 1e6) or f != int(f) or int(f) not in STEPS:
+        return None
+    return int(f)
+
+
 def profile_step(profile) -> int:
     """The file ADU step a camera profile's numbers are in (camera.adu_step; 1 when not said)."""
     cam = (profile or {}).get("camera") if isinstance((profile or {}).get("camera"), dict) else {}
+    return _step_of(cam.get("adu_step") or 1) or 1
+
+
+def repair_old_profile(cam_id: str, file_step, written_by: str):
+    """1.3.0 (Fable F130-15): a starting profile saved by FLUX 1.2.0 or earlier for a 12- or 14-bit camera holds the
+    undivided EGAIN (or chart gain) with adu_step 1, and SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is.
+    Once a frame shows the camera's step, the profile is saved again per file ADU (a new revision: Roll back on the
+    Profiles page puts the old one back). Returns (path, old gain, new gain) or None when nothing needed doing."""
+    import copy
+    fs = _step_of(file_step)
+    if not fs or fs == 1:
+        return None
+    prof = sp.find_camera_profile(cam_id)
+    if not prof or profile_step(prof) != 1:
+        return None
+    doc = copy.deepcopy(prof)
+    changed = None
+    recs = [(doc.get("values") or {}, "gain_e_per_adu")]
+    recs += [(slot, "gain_e_per_adu") for slot in (doc.get("per_channel") or {}).values() if isinstance(slot, dict)]
+    for holder, key in recs:
+        rec = holder.get(key)
+        if not (isinstance(rec, dict) and rec.get("value") is not None):
+            continue
+        new, how = profile_gain_per_file(rec["value"], rec, doc, fs)
+        if how:
+            note = str(rec.get("note") or "")
+            holder[key] = dict(rec, value=new, note=(note + "; " if note else "") +
+                               f"was {float(rec['value']):g} per the camera's own ADU (saved by an older SHOBS-FLUX); "
+                               f"÷ {fs} per file ADU ({fr_bits(fs)}-bit camera)")
+            if holder is doc.get("values"):
+                changed = (float(rec["value"]), new)
+    if changed is None:
+        return None
+    cam = doc.get("camera") if isinstance(doc.get("camera"), dict) else {}
+    cam["adu_step"], cam["adc_bits"] = fs, fr_bits(fs)
+    doc["camera"] = cam
     try:
-        s = int(cam.get("adu_step") or 1)
-    except (TypeError, ValueError):
-        return 1
-    return s if s >= 1 else 1
+        path = sp.save_profile(doc, written_by)
+    except (sp.ProfileError, OSError):
+        return None
+    return path, changed[0], changed[1]
 
 
 def spec_gain_per_file(value, profile):

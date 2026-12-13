@@ -22,7 +22,7 @@ import shobs_profile as sp
 import style
 from style import px
 
-CURVES = (("gain_e_per_adu", "Gain (e⁻/ADU) by gain setting", "Gain setting", "e⁻/ADU", True),
+CURVES = (("gain_e_per_adu", "Gain (e⁻ per camera ADU) by gain setting", "Gain setting", "e⁻ per camera ADU", True),
           ("read_noise_e", "Read noise (e⁻) by gain setting", "Gain setting", "e⁻", False),
           ("full_well_e", "Full well (e⁻) by gain setting", "Gain setting", "e⁻", True),
           ("dynamic_range_stops", "Dynamic range (stops) by gain setting", "Gain setting", "stops", False),

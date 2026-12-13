@@ -113,10 +113,6 @@ class TestTwelveBitFolder(TempData):                                     # F130-
         self.check(truth, ds, night)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestSpecGainPerFile(TempData):                                     # F130-3
     def profile(self, step, gain):
         setup = {"camera_id": f"zwo-asi2600mc-duo__g100__o50__bin1", "instrume": "ZWO ASI2600MC Duo",
@@ -153,23 +149,34 @@ class TestSpecGainPerFile(TempData):                                     # F130-
 
 class TestUSSpelling(unittest.TestCase):                                 # F130-4
     WORDS = re.compile(r"\b(catalogu(e|ed|es|ing)|neighbour\w*|centre[sd]?|labell(ed|ing)|unlabelled|aluminium|"
-                       r"recognis\w*|grey(ed|s)?|(milli|micro)?metres?|colour\w*|behaviour\w*|favour\w*|"
-                       r"acknowledgement\w*)\b", re.I)
+                       r"recognis\w*|grey(ed|s)?|\w*metres?|colour\w*|behaviour\w*|favour\w*|"
+                       r"acknowledgement\w*|per cent|programme|artefact\w*|analogue|organis\w*|normalis\w*|"
+                       r"optimis\w*|minimis\w*|maximis\w*|summaris\w*|initialis\w*|capitalis\w*|utilis\w*|"
+                       r"afterwards|towards|travell\w*|cancell(ed|ing)|modell\w*|licence|judgement|"
+                       r"\w+isation)\b", re.I)
     KEEP = ("'colour'", '"colour ratio"')            # the saved linearity.method value, and its respelling
 
     def test_strings_and_docs(self):
         import io, tokenize
         from tests.base import APP
+        import display
         bad = []
-        for name in sorted(os.listdir(APP)):
-            p = os.path.join(APP, name)
-            if name.endswith(".py"):
-                with open(p, encoding="utf-8") as fh:
-                    src = fh.read()
-                for t in tokenize.generate_tokens(io.StringIO(src).readline):
-                    if t.type == tokenize.STRING and self.WORDS.search(t.string) and t.string not in self.KEEP:
-                        bad.append(f"{name}:{t.start[0]} {self.WORDS.search(t.string).group(0)}")
-        docs = [os.path.join(APP, "README.md")] + sorted(glob.glob(os.path.join(APP, "docs", "manual", "*.md")))
+        # Python 3.12 tokenizes an f-string's text as FSTRING_MIDDLE, not STRING (Fable F130-18)
+        kinds = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING)}
+        pys = [os.path.join(APP, n) for n in sorted(os.listdir(APP)) if n.endswith(".py")]
+        pys += sorted(glob.glob(os.path.join(APP, "tools", "*.py")))
+        for p in pys:
+            name = os.path.relpath(p, APP)
+            with open(p, encoding="utf-8") as fh:
+                src = fh.read()
+            for t in tokenize.generate_tokens(io.StringIO(src).readline):
+                if name == "display.py" and t.string.strip("\"'") in display.__dict__["_US_MAP"]:
+                    continue                          # the map that respells an older FLUX's notes
+                if t.type in kinds and self.WORDS.search(t.string) and t.string not in self.KEEP:
+                    bad.append(f"{name}:{t.start[0]} {self.WORDS.search(t.string).group(0)}")
+        docs = [os.path.join(APP, "README.md"), os.path.join(APP, "CITATION.cff")]
+        docs += sorted(glob.glob(os.path.join(APP, "docs", "manual", "*.md")))
+        docs += sorted(glob.glob(os.path.join(APP, "builtin_specs", "*.json")))
         for p in docs:
             with open(p, encoding="utf-8") as fh:
                 for i, line in enumerate(fh, 1):
@@ -182,6 +189,17 @@ class TestUSSpelling(unittest.TestCase):                                 # F130-
         import display
         self.assertEqual(display.text("colour ratio (light-free)"), "color ratio (light-free)")
         self.assertEqual(display.text("Colour"), "Color")
+        self.assertEqual(display.text("photometric nights only; catalogued field stars from APASS DR9"),
+                         "photometric nights only; cataloged field stars from APASS DR9")     # F130-17
+        self.assertEqual(display.text("Grey sky, its neighbours"), "Gray sky, its neighbors")
+        self.assertEqual(display.text("field_centre"), "field_centre")                       # not inside a name
+
+    def test_fstrings_are_scanned(self):                                                       # F130-18
+        import io, tokenize
+        kinds = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING)}
+        src = 'x = 1\nmsg = f"The {x} colour is grey"\n'
+        texts = [t.string for t in tokenize.generate_tokens(io.StringIO(src).readline) if t.type in kinds]
+        self.assertTrue(any(self.WORDS.search(t) for t in texts))
 
 
 class TestDatesInNames(unittest.TestCase):                               # F130-7
@@ -197,6 +215,10 @@ class TestDatesInNames(unittest.TestCase):                               # F130-
                              "10 nights (25 Sep 2026 to 08 Nov 2026)")
             self.assertEqual(display.dates_in("read a.fit; night 2026-11-04 was clear"),
                              "read a.fit; night 04 Nov 2026 was clear")
+            # F130-19: a lone slash is not a path (a comet's name, a unit)
+            self.assertEqual(display.dates_in("2026-11-04 C/2023 A3 (green (TG))"), "04 Nov 2026 C/2023 A3 (green (TG))")
+            self.assertEqual(display.dates_in("0.21 mag/airmass on 2026-11-04"), "0.21 mag/airmass on 04 Nov 2026")
+            self.assertEqual(display.dates_in("data/2026-11-04/x"), "data/2026-11-04/x")
         finally:
             display.date_style = old
 
@@ -282,3 +304,76 @@ class TestWordingNits(TempData):                                         # F130-
         prof = {"dark": {"by_temp": [{"temp_c": -10, "value": 0.002}, {"temp_c": -5, "value": 0.004}]}}
         rec = instrument.dark_at_temp(prof, None, 0.0)
         self.assertIn("measured at -10 °C and -5 °C", rec.get("note") or "")
+
+
+class TestR2(TempData):                                                   # Fable R2: F130-13 .. F130-16
+    def frame(self, sky_e, gain=0.25, read_noise=1.5, step=16, egain=None, name="f.fit", bias_profile=True,
+              shape=(400, 500)):
+        d, h = synth.make_star_frame(shape=shape, sky_e=sky_e, gain=gain, read_noise=read_noise, bias=500.0,
+                                     adu_step=step, stars=synth.star_list(shape, 12, brightest=2e5))
+        if egain is not None:
+            h["EGAIN"] = egain
+        if bias_profile:
+            setup = sp.setup_key(h)
+            cam = instrument.CameraInUse(cam_id=setup["camera_id"], setup=setup, adu_step=step)
+            for key, (_l, unit) in instrument.CAMERA_KEYS.items():
+                cam.records[key] = sp.record(None, unit, "none")
+            cam.records["gain_e_per_adu"] = sp.record(gain * step, "e-/ADU", "header")
+            doc = instrument.starting_camera_profile(cam, h, "test")
+            doc["camera"]["adu_step"], doc["camera"]["adc_bits"] = 1, None        # as 1.2.0 saved it
+            doc["values"]["bias_level_adu"] = sp.record(500.0, "ADU", "measured", date="2026-12-01")
+            doc["values"]["read_noise_e"] = sp.record(read_noise, "e-", "measured", date="2026-12-01")
+            sp.save_profile(doc, "test")
+        return synth.write_fits(self.path(name), d, h), h
+
+    def test_quiet_frame_is_checked(self):                                # F130-13
+        p, _h = self.frame(0.3)
+        r = ic.check_image(p)
+        self.assertTrue(any(t.startswith("Gain: EGAIN") for _k, t in r.lines))
+
+    def test_no_agree_beside_a_mismatch(self):                            # F130-16
+        for sky in (3.0, 36.0, 400.0):
+            p, _h = self.frame(sky, name=f"s{sky}.fit")
+            r = ic.check_image(p)
+            t = [x for _k, x in r.lines]
+            self.assertFalse(any("agrees" in x for x in t) and any("does not match" in x for x in t), t)
+            self.assertFalse(any("per FILE ADU, not" in x for x in t), t)
+
+    def test_fourteen_bit_window(self):                                   # F130-16
+        p, _h = self.frame(36.0, gain=1.0, read_noise=1.0, step=4)
+        r = ic.check_image(p)
+        self.assertFalse(any("per FILE ADU, not" in x for _k, x in r.lines))
+
+    def test_step_not_seen_never_multiplies(self):                        # F130-14
+        rec = sp.record(0.306, "e-/ADU", "header")
+        self.assertIsNone(instrument.profile_gain_per_file(0.306, rec, {"camera": {"adu_step": 16}}, 1)[1])
+        self.assertIsNone(instrument.profile_gain_per_file(4.0, rec, {"camera": {"adu_step": 1}}, float("inf"))[1])
+        self.assertEqual(instrument.profile_step({"camera": {"adu_step": float("inf")}}), 1)
+        self.assertEqual(instrument.profile_step({"camera": {"adu_step": 3}}), 1)
+
+    def test_old_profile_saved_again(self):                              # F130-15
+        p, h = self.frame(400.0)
+        cid = sp.setup_key(h)["camera_id"]
+        r = ic.check_image(p)
+        prof = sp.find_camera_profile(cid)
+        self.assertEqual(prof["camera"]["adu_step"], 16)
+        self.assertAlmostEqual(prof["values"]["gain_e_per_adu"]["value"], 0.25, places=5)
+        self.assertTrue(any("older SHOBS-FLUX" in n for n in r.cam.notes))
+        self.assertAlmostEqual(r.cam.value("gain_e_per_adu"), 0.25, places=5)
+        r2 = ic.check_image(p)                                             # once only
+        self.assertFalse(any("older SHOBS-FLUX" in n for n in r2.cam.notes))
+        self.assertAlmostEqual(r2.cam.value("gain_e_per_adu"), 0.25, places=5)
+        self.assertEqual(prof["revision"], 2)
+
+    def test_old_folder_log_says_so(self):                                # F130-15
+        truth = synth_lights.make_folder(self.path("lights"), n_frames=10, adu_step=16)
+        res = sky_folder.run_folder(self.path("lights"), catalog=truth["fetch"], cam_lookup=lambda c: None)
+        doc = dict(res.doc, setup={k: v for k, v in res.doc["setup"].items() if k != "adu_step"})
+        night = onsky.analyse(onsky.load_dataset(doc, cam_lookup=lambda c: None))
+        self.assertTrue(any("older than 1.3.0" in t for _k, t in night.lines))
+        night2 = onsky.analyse(onsky.load_dataset(res.doc, cam_lookup=lambda c: None))
+        self.assertFalse(any("older than 1.3.0" in t for _k, t in night2.lines))
+
+
+if __name__ == "__main__":
+    unittest.main()

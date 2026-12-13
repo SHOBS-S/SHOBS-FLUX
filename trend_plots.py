@@ -170,7 +170,7 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
 
 
 def stamp(fig, version: str, setup_words: str = ""):
-    """The DTG line on an exported picture (remove it afterwards: it is not shown on screen)."""
+    """The DTG line on an exported picture (remove it afterward: it is not shown on screen)."""
     import history
     text = f"Created {history.dtg()} · SHOBS-FLUX {version}"
     if setup_words:

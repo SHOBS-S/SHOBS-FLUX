@@ -120,6 +120,8 @@ def gather(spec: dict | None, instrume=None, bench_res=None, dark_res=None) -> d
             k, x = r["key"], _gain_of_id(r.get("profile_id"))
         if x is None or (k == "dark" and v <= 0):
             continue
+        if k == "gain_e_per_adu" and str(r.get("profile_id") or "") not in steps:
+            continue        # 1.3.0 (Fable F130-21): its profile is gone, so its step (and scale) is not known
         m = steps.get(str(r.get("profile_id") or ""), 1) if k == "gain_e_per_adu" else 1
         if (k, round(x, 3), round(float(v) * m, 9)) in seen:
             continue

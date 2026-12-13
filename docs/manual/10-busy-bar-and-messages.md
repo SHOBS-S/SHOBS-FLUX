@@ -69,6 +69,8 @@ equation (Howell)    Full list: Credits and sources*.
 | *✖ The run history could not be written (is another FLUX open?).* | Close the other SHOBS-FLUX window. |
 | *⚠ On-sky run: the folder of lights gave no night to learn from.* | See chapter 7. |
 | *✔ … nights logged by an older FLUX judged again by today's rules … ✔ System profile … (revision …) learned again …* | Once after an update. Nothing to do; Roll back on the Profiles page puts the revision before back. |
+| *Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own ADU (…); it now holds … e⁻ per file ADU* | Once, for a 12- or 14-bit camera's starting profile saved before 1.3.0. Nothing to do; Roll back on the Profiles page puts the old one back. |
+| *This folder run was saved by a SHOBS-FLUX older than 1.3.0 and does not say the camera's bit depth …* | A night from a folder run saved before 1.3.0, with no camera profile. For a 12- or 14-bit camera, run the folder again on the Sky page. |
 | *⚠ Looks like dew from … UT: … Check the dew heater.* | Chapter 7. |
 
 ---

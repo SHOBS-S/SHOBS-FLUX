@@ -135,7 +135,7 @@ def tdiff(dc, nd: int | None = None) -> str:
 
 _T = re.compile(r"(?P<pre>\b(?:every|by|within)\s+)?(?P<num>[-−+]?\d+(?:\.\d+)?)"
                 r"(?:\s*±\s*(?P<sig>\d+(?:\.\d+)?))?\s?°C"
-                r"(?=(?P<post>\s+(?:warmer|colder|cooler|apart|higher|lower|hotter)\b)?)")
+                r"(?=(?P<post>[ \t]+(?:warmer|colder|cooler|apart|hotter)\b)?)")
 
 
 def _nd(numtext: str) -> int | None:
@@ -145,8 +145,8 @@ def _nd(numtext: str) -> int | None:
 
 def temps_in(text) -> str:
     """Text written in °C (FLUX's findings, a profile value's conditions or note, a history label) shown in the
-    chosen unit. A number after 'every', 'by' or 'within', or before 'warmer', 'colder', 'cooler', 'hotter',
-    'higher', 'lower' or 'apart', is a difference (× 1.8); any other is a temperature
+    chosen unit. A number after 'every', 'by' or 'within', or before 'warmer', 'colder', 'cooler', 'hotter' or
+    'apart', is a difference (× 1.8); any other is a temperature
     (× 1.8 + 32); the '± x' after a number is always a difference. Unchanged when the choice is °C."""
     s = "" if text is None else str(text)
     if temp_unit() != "F" or "°C" not in s:
@@ -193,7 +193,8 @@ def dates_in(text) -> str:
 # never occurs inside a name the way FLUX writes one (a comma, semicolon, bracket, quote, line end, ': ', ' — ',
 # ' · ' or a sentence's '. '), is a name when it holds a path separator or a frame / data file extension.
 _BREAK = re.compile(r'[,;()\[\]"\n]|: |\. | — | · |→')
-_NAMEISH = re.compile(r"[\\/]|\.(?:fits?|fts|fz|xisf|json|csv|txt|png|jpe?g|tiff?|cr2|nef|arw|dng|log|zip)\b", re.I)
+_NAMEISH = re.compile(r"\\|\b[A-Za-z]:/|/[^/\s]*/|(?:^|\s)/\w|"
+                      r"\.(?:fits?|fts|fz|xisf|json|csv|txt|png|jpe?g|tiff?|cr2|nef|arw|dng|log|zip)\b", re.I)
 
 
 def _in_a_name(s: str, a: int, b: int) -> bool:
@@ -203,13 +204,23 @@ def _in_a_name(s: str, a: int, b: int) -> bool:
     return bool(_NAMEISH.search(s[left:a] + s[b:right]))
 
 
-_US = re.compile(r"\b([Cc])olour")
+# 1.3.0 (Fable F130-4, F130-17): words an older FLUX wrote into saved notes and history rows, shown in US spelling
+_US_MAP = {"colour": "color", "catalogued": "cataloged", "catalogue": "catalog", "catalogues": "catalogs",
+           "neighbour": "neighbor", "neighbours": "neighbors", "centre": "center", "centred": "centered",
+           "labelled": "labeled", "unlabelled": "unlabeled", "recognised": "recognized", "grey": "gray",
+           "greyed": "grayed", "aluminium": "aluminum", "metres": "meters", "favoured": "favored"}
+_US = re.compile(r"\b(" + "|".join(sorted(_US_MAP, key=len, reverse=True)) + r")\b", re.I)
 
 
 def us_words(s) -> str:
-    """1.3.0 (Fable F130-4): a note stored by an older FLUX with the British spelling of color, in US spelling."""
+    """A note stored by an older FLUX in British spelling, shown in US spelling (the first letter's case kept)."""
     s = "" if s is None else str(s)
-    return _US.sub(r"\1olor", s) if "olour" in s else s
+
+    def sub(m):
+        w = m.group(0)
+        us = _US_MAP[w.lower()]
+        return us.upper() if w.isupper() and len(w) > 1 else (us[0].upper() + us[1:] if w[0].isupper() else us)
+    return _US.sub(sub, s)
 
 
 def text(s) -> str:
