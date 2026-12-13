@@ -3,11 +3,14 @@
 SHOBS-FLUX tells you what it is doing in three ways: a **busy bar** while it works, **message lines** when it has
 finished, and the **status strip** along the bottom of the window for the latest news.
 
+Every button also shows that your click landed: it turns darker and looks pushed in while you press it, as in the
+other SHOBS programs. A greyed-out button cannot be pressed yet (there is nothing for it to do).
+
 ## The busy bar
 
 Whenever SHOBS-FLUX is working on something that takes more than a moment, a busy bar appears at the **lower left of
 the window**, in the status strip. A small **green** bar moves back and forth on the navy strip, and the words beside
-it say what the program is doing. It is the same busy bar as in SHOBS-P and SHOBS-SCHED.
+it say what the program is doing. It is the same busy bar as in the other SHOBS programs.
 
 ![The green busy bar at the lower left of the window, on the navy status strip, during a bench run](img/10-busy-bar.png)
 

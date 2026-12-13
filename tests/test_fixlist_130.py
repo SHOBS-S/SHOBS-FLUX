@@ -258,5 +258,39 @@ class TestNightBySiteLongitude(unittest.TestCase):              # FLUX-2
         self.assertEqual(onsky.night_of(t, "nonsense"), onsky.night_of(t))
 
 
+class TestButtonsDarkenWhenPressed(TempData):                     # Fable X-13 (house rule)
+    def test_every_button_style(self):
+        import tkinter as tk
+        from tkinter import ttk
+        import style
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("no display")
+        try:
+            root.withdraw()
+            style.setup(root)
+            st = ttk.Style(root)
+
+            def lum(c):
+                r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
+                return 0.299 * r + 0.587 * g + 0.114 * b
+            for name in ("Green.TButton", "Step.TButton", "StepOn.TButton", "TButton"):
+                base = st.lookup(name, "background")
+                pressed = st.lookup(name, "background", ("pressed",))
+                disabled = st.lookup(name, "background", ("disabled",))
+                self.assertLess(lum(pressed), lum(base), (name, base, pressed))       # darker, never paler
+                self.assertNotEqual(disabled, base, name)                              # a disabled button looks it
+                self.assertEqual(str(st.lookup(name, "relief", ("pressed",))), "sunken", name)
+        finally:
+            root.destroy()
+
+    def test_no_dim_swap_left(self):
+        with open(os.path.join(APP, "style.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertNotIn("GreenDim", src)
+        self.assertNotIn("GREEN_DIM", src)
+
+
 if __name__ == "__main__":
     unittest.main()

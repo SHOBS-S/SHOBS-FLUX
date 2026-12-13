@@ -2,8 +2,8 @@
 SHOBS-SCHED's style.py, BusyBar unchanged).
 
 Blue frame (sidebar and status bar) around a white centre; the three target-type colors (navy = Variable,
-green = Transit, plum = Campaign) for blocks, tags and row tints; GREEN final-action buttons that dim briefly
-when pressed; ✖ / ⚠ / ✔ status label styles.
+green = Transit, plum = Campaign) for blocks, tags and row tints; GREEN final-action buttons; every button
+darker and pushed in while pressed, greyed when disabled (button_map); ✖ / ⚠ / ✔ status label styles.
 
 High-DPI: fonts are given in points and paddings are multiplied by ui_scale(), so nothing is a fixed pixel width.
 On Windows call enable_windows_dpi() BEFORE the Tk root exists; Tk then sets its own scaling from the monitor's
@@ -44,7 +44,8 @@ MODE_COLORS = {
 # ---- actions and status --------------------------------------------------------------------------------------------
 GREEN = "#2e7d32"
 GREEN_HOVER = "#256628"
-GREEN_DIM = "#8dbb8f"     # briefly after a press
+GREEN_PRESSED = "#1b4d1e"  # while pressed: clearly darker than hover (house rule; 1.3.0, X-13, as DATA and P)
+GREEN_DISABLED = "#b9c9ba"
 BAD = "#b00020"           # ✖
 WARN_FG = "#8a5a00"       # ⚠ (dark amber text on pale yellow: yellow text on white is unreadable)
 WARN_BG = "#fff3c4"
@@ -160,10 +161,13 @@ def setup(root) -> ttk.Style:
     st.configure("SideHead.TLabel", background=SIDE, foreground=SIDE_HINT, font=font(8, "bold"))
     st.configure("Step.TButton", anchor="w", padding=(s(12), s(8)), background=STEP, foreground=SIDE_TEXT,
                  borderwidth=0)
-    st.map("Step.TButton", background=[("active", STEP_ACTIVE)], foreground=[("active", "#ffffff")])
+    # 1.3.0 (Fable X-13, house rule: every button darkens and looks pushed in while pressed, greyed when disabled)
+    st.map("Step.TButton", **button_map(STEP, STEP_ACTIVE, "#ffffff", mix(STEP, "#000000", 0.35),
+                                        mix(STEP, SIDE, 0.5), "#7f93a3"))
     st.configure("StepOn.TButton", anchor="w", padding=(s(12), s(8)), background=STEP_ACTIVE, foreground="#ffffff",
                  font=font(10, "bold"), borderwidth=0)
-    st.map("StepOn.TButton", background=[("active", STEP_ACTIVE)])
+    st.map("StepOn.TButton", **button_map(STEP_ACTIVE, STEP_ACTIVE, "#ffffff", mix(STEP_ACTIVE, "#000000", 0.35),
+                                          mix(STEP, SIDE, 0.5), "#7f93a3"))
     for key, m in MODE_COLORS.items():
         st.configure(f"Mode{key}.TLabel", background=m["light"], foreground="#ffffff", font=font(9, "bold"),
                      padding=(s(8), s(2)))
@@ -174,15 +178,13 @@ def setup(root) -> ttk.Style:
     st.configure("StatusOk.TLabel", background=STATUS_BG, foreground="#d5e0e6")
     # a link on the status strip (the new-version note): plain, not a warning colour; underlined so it reads as a link
     st.configure("StatusLink.TLabel", background=STATUS_BG, foreground="#9fd3ff", font=font(10, "underline"))
-    # final-action buttons: GREEN, dim briefly when pressed (see green_button)
+    # final-action buttons: GREEN; every button darkens and looks pushed in while pressed, greyed when disabled
+    # (1.3.0, Fable X-13: was paler when pressed; now as SHOBS-DATA's and SHOBS-P's)
     st.configure("Green.TButton", padding=(s(12), s(5)), background=GREEN, foreground="#ffffff",
                  font=font(10, "bold"), bordercolor=GREEN_HOVER, focuscolor="#ffffff")
-    st.map("Green.TButton", background=[("disabled", "#b9c9ba"), ("pressed", GREEN_DIM), ("active", GREEN_HOVER)],
-           foreground=[("disabled", "#eef3ee"), ("active", "#ffffff")])
-    st.configure("GreenDim.TButton", padding=(s(12), s(5)), background=GREEN_DIM, foreground="#ffffff",
-                 font=font(10, "bold"), bordercolor=GREEN_DIM)
-    st.map("GreenDim.TButton", background=[("active", GREEN_DIM)])
-    st.configure("TButton", padding=(s(10), s(4)))
+    st.map("Green.TButton", **button_map(GREEN, GREEN_HOVER, "#ffffff", GREEN_PRESSED, GREEN_DISABLED, "#eef3ee"))
+    st.configure("TButton", padding=(s(10), s(4)), background=FRAME_BG, foreground=TEXT)
+    st.map("TButton", **button_map(FRAME_BG, "#f0f4f6", TEXT, mix(FRAME_BG, "#000000", 0.25), "#d5dce0", "#8a949a"))
     # forms and containers
     st.configure("TEntry", fieldbackground="#ffffff")
     st.configure("TCombobox", fieldbackground="#ffffff")
@@ -384,27 +386,21 @@ class HeadingTips:
         self.col = None
 
 
+def button_map(base: str, hover: str, fg: str, pressed: str, disabled_bg: str, disabled_fg: str) -> dict:
+    """ttk style.map options for a button whose normal color is base: disabled greyed (wins), pressed clearly darker
+    than hover with an inset bevel, so every click shows at once (house rule; 1.3.0, Fable X-13: SHOBS-DATA's)."""
+    return {"background": [("disabled", disabled_bg), ("pressed", pressed), ("active", hover)],
+            "foreground": [("disabled", disabled_fg), ("pressed", fg), ("active", fg)],
+            "bordercolor": [("pressed", mix(base, "#000000", 0.6))],
+            "lightcolor": [("pressed", mix(base, "#000000", 0.55))],
+            "darkcolor": [("pressed", mix(base, "#ffffff", 0.25))],
+            "relief": [("pressed", "sunken")]}
+
+
 def green_button(parent, text: str, command, **kw) -> ttk.Button:
-    """A final-action button (Build, Add, Copy, Print, Save…): green, dims briefly when pressed, then runs."""
-    btn = ttk.Button(parent, text=text, style="Green.TButton", **kw)
-
-    def run():
-        try:
-            btn.configure(style="GreenDim.TButton")
-            btn.after(220, lambda: _restore(btn))
-        except tk.TclError:
-            pass
-        command()
-
-    btn.configure(command=run)
-    return btn
-
-
-def _restore(btn):
-    try:
-        btn.configure(style="Green.TButton")
-    except tk.TclError:
-        pass
+    """A final-action button (Build, Add, Copy, Print, Save…): green; darker and pushed in while pressed (the style
+    map; 1.3.0, X-13: no paler 'dim' swap any more)."""
+    return ttk.Button(parent, text=text, style="Green.TButton", command=command, **kw)
 
 
 def status_style(kind: str) -> str:
