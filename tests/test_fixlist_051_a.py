@@ -295,7 +295,8 @@ class TestSkyPageFolder(TempData):
             self.assertIsNotNone(new)
             self.assertEqual(new.ds.night, "2026-10-06")
             self.assertEqual(page.rows[page.tree.selection()[0]], new)
-            self.assertIn("2026-10-06", page.fig.axes[0].get_title(loc="left"))
+            import display          # 1.3.0 (Fable F130-6): the title follows the Dates choice
+            self.assertIn(display.day("2026-10-06"), page.fig.axes[0].get_title(loc="left"))
             text = page.text.get("1.0", "end")
             self.assertIn("The folder of lights", text)
             self.assertIn("imaging focus", text)

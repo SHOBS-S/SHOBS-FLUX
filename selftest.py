@@ -133,10 +133,10 @@ def s3_check():
     data, hdr = synth.make_star_frame(shape=shape, sky_e=40, donut=True, stars=synth.star_list(shape, 8, 4e5,
                                                                                                margin=80))
     res = ic.check_image(synth.write_fits(os.path.join(TMP, "donut.fit"), data, hdr))
-    check("defocused donut stars recognised", any("donut" in t.lower() for _k, t in res.lines))
+    check("defocused donut stars recognized", any("donut" in t.lower() for _k, t in res.lines))
     data, hdr = synth.make_star_frame(shape=shape, sky_e=4000, adu_step=16, gain=1.0, stars=[])
     f = fr.read_frame(synth.write_fits(os.path.join(TMP, "12bit.fit"), data, hdr))
-    check("12-bit camera scaled to 16 bits recognised", f.adu_step == 16)
+    check("12-bit camera scaled to 16 bits recognized", f.adu_step == 16)
     # 1.3.0 (Fable FLUX-1): EGAIN is per the camera's own ADU; per file ADU it is EGAIN / 16 for a 12-bit camera
     d12, h12 = synth.make_star_frame(shape=shape, sky_e=60.0, gain=0.25, read_noise=3.0, bias=500.0, adu_step=16,
                                      stars=synth.star_list(shape, 12, brightest=2e5))

@@ -14,7 +14,7 @@ with no icon. ✖ is kept for problems with the frame itself (the sky over half 
 such as a few saturated field stars or a read-noise-limited sky (1.3.0, FLUX-8), are plain notes. The run's status follows the icons: 'bad' only with a ✖ line, 'warn' only
 with a ⚠ line.
 
-A processed image (stacked, calibrated or stretched by other software) is recognised (frames.is_processed): its stars
+A processed image (stacked, calibrated or stretched by other software) is recognized (frames.is_processed): its stars
 and their sizes are still measured, but electron counts, saturation and the linear limit are not judged on it.
 
 Stars are found and measured on the frame as it comes from the camera: one-shot-color frames on 2×2 superpixels
@@ -135,7 +135,7 @@ def clipped_median(a: np.ndarray, iters: int = 3) -> float:
 
 
 def pixel_noise(plane: np.ndarray) -> float:
-    """The noise of one pixel (ADU) from differences of neighbours of the same color: gradients, vignetting and the
+    """The noise of one pixel (ADU) from differences of neighbors of the same color: gradients, vignetting and the
     flat-field pattern cancel; stars are clipped by the robust estimate."""
     d = (plane[:, 1:] - plane[:, :-1]).ravel()
     if d.size > 4_000_000:
@@ -194,7 +194,7 @@ def _window(img, x, y, r):
 
 
 def measure_star(img: np.ndarray, x: float, y: float, max_r: float = 40.0) -> dict:
-    """Light-weighted centre, sky (median of a ring outside the star), the growth curve, and the radius holding
+    """Light-weighted center, sky (median of a ring outside the star), the growth curve, and the radius holding
     95 % of the light; works for sharp stars and defocused donuts alike. {} when there is no star."""
     r_out = 10.0
     out = {}
@@ -211,7 +211,7 @@ def measure_star(img: np.ndarray, x: float, y: float, max_r: float = 40.0) -> di
             return {}
         sky = clipped_median(ring)
         noise = robust_sigma(ring)
-        # light-weighted centre inside r_out (twice, moving the centre)
+        # light-weighted center inside r_out (twice, moving the center)
         for _k in range(2):
             m = rr < r_out
             wts = np.clip(win - sky, 0, None) * m
@@ -233,7 +233,7 @@ def measure_star(img: np.ndarray, x: float, y: float, max_r: float = 40.0) -> di
             continue
         idx = int(np.searchsorted(grow, 0.95 * total))
         r95 = float(radii[min(idx, len(radii) - 1)])
-        # radial profile: a donut's brightest ring sits off the centre
+        # radial profile: a donut's brightest ring sits off the center
         prof = [float(np.mean(sub[(rr >= a) & (rr < a + 1)])) if np.any((rr >= a) & (rr < a + 1)) else 0.0
                 for a in np.arange(0, max(3.0, r95), 1.0)]
         donut = len(prof) >= 3 and int(np.argmax(prof)) >= 2 and prof[0] < 0.8 * max(prof)
@@ -303,7 +303,7 @@ def display_stretch(img: np.ndarray, read_noise_limited: bool = False) -> np.nda
 
     Black point 2σ below the sky (σ = the robust sky noise), white point at the brightest stars (but never closer
     than 25σ to the sky, so noise alone can never fill the range), and an asinh stretch whose softness is chosen so
-    the sky sits at a quiet dark grey (SKY_GREY): the noise stays small and smooth and faint stars still show. When
+    the sky sits at a quiet dark gray (SKY_GREY): the noise stays small and smooth and faint stars still show. When
     the frame is noise-limited (a read-noise-limited sky, or no star far above the noise) the sky is set darker
     (a softer stretch) and a light 3×3 smoothing is applied."""
     from scipy import ndimage
@@ -331,7 +331,7 @@ def display_stretch(img: np.ndarray, read_noise_limited: bool = False) -> np.nda
     def sky_grey(b: float) -> float:
         return math.asinh(2.0 * sig / b) / math.asinh(span / b)
 
-    # sky_grey falls as b grows: bisect (in log b) for the softness that puts the sky at the target grey
+    # sky_grey falls as b grows: bisect (in log b) for the softness that puts the sky at the target gray
     b_lo, b_hi = 0.02 * sig, 50.0 * sig
     for _ in range(40):
         b = math.sqrt(b_lo * b_hi)
@@ -517,8 +517,8 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
     # ---- sky and noise per color, in the middle of the frame
     say("Measuring the sky")
     cy, cx = fr.central_region(data.shape, 0.5)
-    centre = data[cy, cx]
-    pl = fr.planes(centre, pattern)
+    center = data[cy, cx]
+    pl = fr.planes(center, pattern)
     for ch, plane in pl.items():
         res.channels[ch] = {"sky_adu": clipped_median(plane), "noise_adu": pixel_noise(plane)}
     if frame.kind in ("bias", "dark", "flat"):

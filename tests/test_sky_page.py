@@ -194,7 +194,8 @@ class TestSkyPage(TempData):
         self.assertTrue(page.select_night(r18))
         text = page.text.get("1.0", "end")
         self.assertIn("Left out Field 5", text)
-        self.assertIn("2026-10-18", page.fig.axes[0].get_title(loc="left"))
+        import display              # 1.3.0 (Fable F130-6): the title follows the Dates choice
+        self.assertIn(display.day("2026-10-18"), page.fig.axes[0].get_title(loc="left"))
         page.canvas.draw()
         # selecting the older run changes nothing
         page.tree.selection_set(page.tree.get_children()[3])

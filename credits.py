@@ -23,7 +23,7 @@ def citation_text(version: str) -> str:
             f"Characterization, version {version}, {where}")
 
 
-# (section, [(name, used for, citation / acknowledgement, web address)])
+# (section, [(name, used for, citation / acknowledgment, web address)])
 CREDITS = [
     ("Catalogs", [
         ("APASS DR9", "Catalog magnitudes (B, V, g′, r′, i′) of the field stars the Sky page's zero point is measured "

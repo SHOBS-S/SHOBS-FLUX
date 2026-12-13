@@ -7,6 +7,9 @@ F130-8  a real 12-bit folder of lights is run end to end (with and without such 
 """
 from __future__ import annotations
 
+import glob
+import os
+import re
 import unittest
 
 from tests.base import TempData
@@ -112,3 +115,87 @@ class TestTwelveBitFolder(TempData):                                     # F130-
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSpecGainPerFile(TempData):                                     # F130-3
+    def profile(self, step, gain):
+        setup = {"camera_id": f"zwo-asi2600mc-duo__g100__o50__bin1", "instrume": "ZWO ASI2600MC Duo",
+                 "gain_setting": 100, "offset": 50, "binning": 1}
+        cam = instrument.CameraInUse(cam_id=setup["camera_id"], setup=setup, adu_step=step)
+        for key, (_l, unit) in instrument.CAMERA_KEYS.items():
+            cam.records[key] = sp.record(None, unit, "none")
+        cam.records["gain_e_per_adu"] = sp.record(gain, "e-/ADU", "measured", date="2026-12-01")
+        doc = instrument.starting_camera_profile(cam, {"NAXIS1": 100, "NAXIS2": 80}, "test")
+        return doc, sp.save_profile(doc, "test")
+
+    def test_helper(self):
+        self.assertEqual(instrument.spec_gain_per_file(4.0, {"camera": {"adu_step": 16}}), 0.25)
+        self.assertEqual(instrument.spec_gain_per_file(4.0, {"camera": {}}), 4.0)
+        self.assertIsNone(instrument.spec_gain_per_file(None, {}))
+
+    def test_history_spec_line(self):
+        import history_page
+        _d1, p1 = self.profile(1, 0.8)
+        v1 = history_page.spec_value({"kind": "camera", "path": p1}, "gain_e_per_adu")
+        self.assertIsNotNone(v1)
+        d16, p16 = self.profile(16, 0.05)
+        v16 = history_page.spec_value({"kind": "camera", "path": p16}, "gain_e_per_adu")
+        self.assertAlmostEqual(v16, v1 / 16)
+
+    def test_spec_curves_points(self):
+        import spec_plots
+        self.profile(16, 0.05)
+        pts = spec_plots.gather(None, "ZWO ASI2600MC Duo")["gain_e_per_adu"]
+        self.assertTrue(pts)
+        self.assertAlmostEqual(pts[0]["y"], 0.8)                       # × 16: per the camera's own ADU, as the chart
+        self.assertIn("12-bit", pts[0]["label"])
+
+
+class TestUSSpelling(unittest.TestCase):                                 # F130-4
+    WORDS = re.compile(r"\b(catalogu(e|ed|es|ing)|neighbour\w*|centre[sd]?|labell(ed|ing)|unlabelled|aluminium|"
+                       r"recognis\w*|grey(ed|s)?|(milli|micro)?metres?|colour\w*|behaviour\w*|favour\w*|"
+                       r"acknowledgement\w*)\b", re.I)
+    KEEP = ("'colour'", '"colour ratio"')            # the saved linearity.method value, and its respelling
+
+    def test_strings_and_docs(self):
+        import io, tokenize
+        from tests.base import APP
+        bad = []
+        for name in sorted(os.listdir(APP)):
+            p = os.path.join(APP, name)
+            if name.endswith(".py"):
+                with open(p, encoding="utf-8") as fh:
+                    src = fh.read()
+                for t in tokenize.generate_tokens(io.StringIO(src).readline):
+                    if t.type == tokenize.STRING and self.WORDS.search(t.string) and t.string not in self.KEEP:
+                        bad.append(f"{name}:{t.start[0]} {self.WORDS.search(t.string).group(0)}")
+        docs = [os.path.join(APP, "README.md")] + sorted(glob.glob(os.path.join(APP, "docs", "manual", "*.md")))
+        for p in docs:
+            with open(p, encoding="utf-8") as fh:
+                for i, line in enumerate(fh, 1):
+                    m = self.WORDS.search(line)
+                    if m:
+                        bad.append(f"{os.path.basename(p)}:{i} {m.group(0)}")
+        self.assertEqual(bad, [])
+
+    def test_old_note_respelled(self):
+        import display
+        self.assertEqual(display.text("colour ratio (light-free)"), "color ratio (light-free)")
+        self.assertEqual(display.text("Colour"), "Color")
+
+
+class TestDatesInNames(unittest.TestCase):                               # F130-7
+    def test_names_left_alone(self):
+        import display
+        old = display.date_style
+        display.date_style = lambda v=None: "dmy"
+        try:
+            for s in ("Folder C:\\data\\M51 2026-11-04 good\\a.fit", "dark 2026-11-04 001.fit",
+                      "W:/x/2026-11-04/Lights", "M51 2026-11-04 good/a.xisf"):
+                self.assertEqual(display.dates_in(s), s)
+            self.assertEqual(display.dates_in("10 nights (2026-09-25 to 2026-11-08)"),
+                             "10 nights (25 Sep 2026 to 08 Nov 2026)")
+            self.assertEqual(display.dates_in("read a.fit; night 2026-11-04 was clear"),
+                             "read a.fit; night 04 Nov 2026 was clear")
+        finally:
+            display.date_style = old

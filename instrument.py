@@ -92,6 +92,24 @@ def profile_gain_per_file(value, rec, profile, file_step):
     return round(new, 6), how
 
 
+def profile_step(profile) -> int:
+    """The file ADU step a camera profile's numbers are in (camera.adu_step; 1 when not said)."""
+    cam = (profile or {}).get("camera") if isinstance((profile or {}).get("camera"), dict) else {}
+    try:
+        s = int(cam.get("adu_step") or 1)
+    except (TypeError, ValueError):
+        return 1
+    return s if s >= 1 else 1
+
+
+def spec_gain_per_file(value, profile):
+    """1.3.0 (Fable F130-3): a maker's chart gives the gain per the camera's own ADU; beside a measured gain (per
+    file ADU) it is divided by the profile's step (16 for a 12-bit camera). None stays None."""
+    if value is None:
+        return None
+    return float(value) / profile_step(profile)
+
+
 def fr_bits(step: int) -> int:
     """The camera's own bit depth for a file that steps by `step` (16 → 12-bit, 4 → 14-bit)."""
     import frames
@@ -294,7 +312,7 @@ def dark_from_curve(points, temp_c: float):
 
 
 def starting_camera_profile(cam: CameraInUse, frame_header: dict, written_by: str) -> dict:
-    """A camera profile in format v1 holding the values in use now (header, spec and estimates, labelled as such).
+    """A camera profile in format v1 holding the values in use now (header, spec and estimates, labeled as such).
     Saving it gives SHOBS-P and SHOBS-SCHED something to read, and the bench run replaces each value as it measures
     it. The bias level the page estimated is not stored (an estimate from a light frame is too rough)."""
     s = cam.setup

@@ -24,12 +24,12 @@ The Sky page never needs a special night: every night you reduce adds to it.
 Pick the **Source** at the top left.
 
 **SHOBS-P's on-sky logs (every night).** SHOBS-P 2.2.19.1 and later write an **on-sky log** in the data folder's
-`onsky` folder after every reduction: for every frame, every catalogued star's light, its brightest pixel, the sky,
+`onsky` folder after every reduction: for every frame, every cataloged star's light, its brightest pixel, the sky,
 the airmass, the seeing and the focus. The line under the Source says how many logs there are. Nothing more is
 needed: SHOBS-FLUX learns from all of them.
 
 **A folder of lights.** For nights SHOBS-P has not reduced, or if you do not use SHOBS-P. Press **Folder of
-lights…** and pick **one night's raw lights of one field** with catalogued stars (any field: a transit, a variable,
+lights…** and pick **one night's raw lights of one field** with cataloged stars (any field: a transit, a variable,
 an open cluster). Then:
 
 - **Color**: which color of a one-shot-color camera to measure (**Green (TG)**, **Red (TR)** or **Blue (TB)**). A
@@ -76,8 +76,8 @@ seeing 4.4″.*
 
 ## How nights are judged
 
-For every frame and every catalogued field star, SHOBS-FLUX works out a zero point: the star's catalog magnitude
-plus 2.5 log₁₀ of its electrons per second. It uses every catalogued star in the field, whatever role the star had
+For every frame and every cataloged field star, SHOBS-FLUX works out a zero point: the star's catalog magnitude
+plus 2.5 log₁₀ of its electrons per second. It uses every cataloged star in the field, whatever role the star had
 in the reduction (comp, check or none), but never the target. Stars are **set aside**, each with the reason, when:
 
 - they are **saturated** (their brightest pixel at or over the camera profile's linear limit) in more than a fifth of
@@ -138,7 +138,7 @@ stretch is *not photometric*; one with fewer than three bins is *too short to ju
 - **The time between frames** is the **lowest** run's: a delay set in the capture program only ever adds.
 
 **Re-runs.** Only the newest log of each night, target and band counts. If you reduce a night again in SHOBS-P, the
-new log replaces the old one, which is listed in grey as *older run of this night (not counted)*. A log that cannot
+new log replaces the old one, which is listed in gray as *older run of this night (not counted)*. A log that cannot
 be read is listed with ✖ and why. A log written by a newer SHOBS-P than this SHOBS-FLUX can read says *update
 SHOBS-FLUX; the file is fine*.
 
@@ -171,7 +171,7 @@ shows them whole when you hold the pointer on it.
 
 - that night's **zero point against airmass**, with the fitted line (its slope is the extinction);
 - its **timeline**: the zero point at airmass 1 through the night (hours UT), the **clear stretches shaded green**
-  (their frames in blue, the rest grey), thin cloud grey, **dew** red-orange and **cloud or haze** blue-grey, each
+  (their frames in blue, the rest gray), thin cloud gray, **dew** red-orange and **cloud or haze** blue-gray, each
   named in the legend, and the **meridian flip** as a dotted line;
 - **every night's zero point**, the chosen night marked;
 - **every night's seeing**.

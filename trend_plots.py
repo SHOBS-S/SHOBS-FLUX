@@ -5,7 +5,7 @@ draw_trend(fig, points, words, unit, now=None, spec=None, event=None) fills a Fi
   dots          each night or run, with its error bar; on-sky nights that were not photometric are hollow, a night that
                 was only marginal (the zero point drifted) is orange
   dashed line   the value the profile holds now (blue, with its source)
-  dotted line   the maker's spec at this gain setting (grey), for camera values that have one
+  dotted line   the maker's spec at this gain setting (gray), for camera values that have one
   event         an optional date (a mirror cleaning, a collimation): a vertical line, and the mean before and after
 stamp(fig, version) writes "Created <DTG> · SHOBS-FLUX <version>" in the lower right corner for an exported PNG."""
 from __future__ import annotations

@@ -4,7 +4,7 @@ SHOBS-FLUX tells you what it is doing in three ways: a **busy bar** while it wor
 finished, and the **status strip** along the bottom of the window for the latest news.
 
 Every button also shows that your click landed: it turns darker and looks pushed in while you press it, as in the
-other SHOBS programs. A greyed-out button cannot be pressed yet (there is nothing for it to do).
+other SHOBS programs. A grayed-out button cannot be pressed yet (there is nothing for it to do).
 
 ## The busy bar
 

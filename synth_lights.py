@@ -66,8 +66,8 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
     raw_arcsec = 206.264806 * pixel_um / focal_mm
     meas_arcsec = raw_arcsec * (2 if osc else 1)
     cd = _cd(raw_arcsec / 3600.0, rotation_deg, flip)
-    centre = ((w - 1) / 2.0, (h - 1) / 2.0)                       # 0-based raw pixel of the field centre
-    base = _wcs((ra, dec), (centre[0] + 1, centre[1] + 1), cd)
+    center = ((w - 1) / 2.0, (h - 1) / 2.0)                       # 0-based raw pixel of the field center
+    base = _wcs((ra, dec), (center[0] + 1, center[1] + 1), cd)
 
     # the synthetic catalog: stars over the circle a catalog query of the field would cover
     r_px = 0.5 * math.hypot(w, h) * 1.05
@@ -80,12 +80,12 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
 
     truth_extra = {}
     if bright_mag is not None:
-        add("Synth Bright", centre[0] - 0.22 * w, centre[1] + 0.18 * h, bright_mag)
+        add("Synth Bright", center[0] - 0.22 * w, center[1] + 0.18 * h, bright_mag)
         truth_extra["saturated"] = "Synth Bright"
     if crowded_pair:
         sep = 12.0 if osc else 6.0
-        add("Synth Pair A", centre[0] + 0.2 * w, centre[1] - 0.2 * h, 11.0)
-        add("Synth Pair B", centre[0] + 0.2 * w + sep, centre[1] - 0.2 * h + 0.3 * sep, 11.3)
+        add("Synth Pair A", center[0] + 0.2 * w, center[1] - 0.2 * h, 11.0)
+        add("Synth Pair B", center[0] + 0.2 * w + sep, center[1] - 0.2 * h + 0.3 * sep, 11.3)
         truth_extra["pair"] = ["Synth Pair A", "Synth Pair B"]
     # the field stars keep apart (6 FWHM), so that only the pair is crowded
     min_sep = 6.0 * seeing_arcsec / raw_arcsec
@@ -96,7 +96,7 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
     while i < len(mags) and tries < 200 * len(mags):
         tries += 1
         rr, th = r_px * math.sqrt(rng.uniform(0, 1)), rng.uniform(0, 2 * math.pi)
-        x, y = centre[0] + rr * math.cos(th), centre[1] + rr * math.sin(th)
+        x, y = center[0] + rr * math.cos(th), center[1] + rr * math.sin(th)
         if any((x - a) ** 2 + (y - b) ** 2 < min_sep ** 2 for a, b in placed):
             continue
         placed.append((x, y))
@@ -164,8 +164,8 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
             hdr["AIRMASS"] = round(x_air, 5)
         if wcs:
             hdr.update({"CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN", "CRVAL1": ra, "CRVAL2": dec,
-                        "CRPIX1": centre[0] + 1 + (0.0 if stale_wcs else dx),
-                        "CRPIX2": centre[1] + 1 + (0.0 if stale_wcs else dy), "CD1_1": cd[0, 0],
+                        "CRPIX1": center[0] + 1 + (0.0 if stale_wcs else dx),
+                        "CRPIX2": center[1] + 1 + (0.0 if stale_wcs else dy), "CD1_1": cd[0, 0],
                         "CD1_2": cd[0, 1], "CD2_1": cd[1, 0], "CD2_2": cd[1, 1], "EQUINOX": 2000.0,
                         "RADESYS": "ICRS"})
         name = f"Light_{target.replace(' ', '_')}_{exptime:g}.0s_Bin1_{f + 1:04d}.fit"

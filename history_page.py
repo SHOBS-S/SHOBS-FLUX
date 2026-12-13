@@ -96,7 +96,11 @@ def spec_value(setup: dict, key: str):
     import report
     inst = (doc.get("camera") or {}).get("instrume")
     spec = sp.find_spec(inst, (report.BUILTIN_SPECS,)) if inst else None
-    return sp.spec_at(spec, key, (doc.get("mode") or {}).get("gain_setting"))
+    v = sp.spec_at(spec, key, (doc.get("mode") or {}).get("gain_setting"))
+    if key == "gain_e_per_adu":
+        import instrument                      # 1.3.0 (Fable F130-3): per file ADU, as the measured points
+        v = instrument.spec_gain_per_file(v, doc)
+    return v
 
 
 def runs_for(setup: dict, removed: bool = False) -> list[dict]:

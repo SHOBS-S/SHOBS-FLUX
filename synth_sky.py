@@ -2,7 +2,7 @@
 
 make_log() builds one night as SHOBS-P writes it (format "shobs-onsky-log"; format_version 2 = SHOBS-P 2.3.0 with
 its per-star electrons per unit, 1 = 2.2.19.1–2.2.21 without; flat_factor = the master flat's value at the stars,
-which a version-1 log leaves out of its scale): a target and catalogued field
+which a version-1 log leaves out of its scale): a target and cataloged field
 stars, frames along an airmass track, fluxes in SHOBS-P's image units (TG at software bin 2: the average of the two
 green pixels in each cell, binned 2 × 2, so one unit = 8 × gain electrons), with photon, sky and read noise,
 scintillation (Osborn et al. 2015, C_Y), extinction, an optional haze ramp, a star with a wrong catalog magnitude, a

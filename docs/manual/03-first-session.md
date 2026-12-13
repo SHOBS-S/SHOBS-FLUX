@@ -84,7 +84,7 @@ in the data folder.
 
 ![The Sky page after a run of SHOBS-P's on-sky logs: the nights, the zero point picture, and the Findings](img/07-sky-page.png)
 
-No SHOBS-P? Choose **A folder of lights** instead and pick one night's lights of a field with catalogued stars;
+No SHOBS-P? Choose **A folder of lights** instead and pick one night's lights of a field with cataloged stars;
 SHOBS-FLUX measures them itself. Chapter 7 has both.
 
 ## Step 4: see what you have

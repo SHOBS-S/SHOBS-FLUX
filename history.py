@@ -290,7 +290,7 @@ def axis_label(key: str, unit: str | None) -> str:
 def unify_units(points: list[dict]) -> tuple[list[dict], str, str]:
     """(points, unit, note): every point in one unit. Points written in an alias of the most common unit are taken
     as they are; ones in a unit that converts (ms → s) are converted; any other is left out, and note says so (the
-    axis is never labelled with a unit some points are not in)."""
+    axis is never labeled with a unit some points are not in)."""
     if not points:
         return [], "", ""
     from collections import Counter

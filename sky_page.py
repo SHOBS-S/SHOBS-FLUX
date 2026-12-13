@@ -205,7 +205,7 @@ def setup_key(info: dict) -> tuple:
 def setups_of(infos: list) -> list:
     """[(key, label, newest night, paths)] for each distinct camera + focal length in the logs, the setup with the
     newest night first. Focal lengths within 3 % are one setup (ASIAIR's FOCALLEN moves a few mm with each plate
-    solve), labelled with their median."""
+    solve), labeled with their median."""
     by_cam: dict = {}
     for i in infos:
         if i.get("why"):
@@ -470,7 +470,7 @@ class SkyPage:
                  "the seeing in focus and defocused, the sky brightness, scintillation (C_Y) and the time lost "
                  "between frames. Nights with clouds or haze are judged, listed and set aside, not averaged in.\n\n"
                  "No logs yet? Choose Source → A folder of lights and point FLUX at one night's lights of a field "
-                 "with catalogued stars.\n\nPick a night in the list to see what it says and its pictures.")
+                 "with cataloged stars.\n\nPick a night in the list to see what it says and its pictures.")
         self.hint.pack(anchor="nw", pady=px(app, 8), fill=tk.X)
         self.pic.bind("<Configure>", lambda e: self.hint.configure(wraplength=max(200, e.width - px(app, 10))),
                       add="+")
@@ -580,7 +580,7 @@ class SkyPage:
             self._tel_switch(key[0], key[1] or None, from_logs=True)
 
     def _set_mono(self, mono: bool, band=None):
-        """A mono folder measures the band its FILTER says: the Color choice is shown greyed with that band."""
+        """A mono folder measures the band its FILTER says: the Color choice is shown grayed with that band."""
         if mono:
             if self.color_var.get() in dict(COLORS):
                 self._color_keep = self.color_var.get()
@@ -684,7 +684,7 @@ class SkyPage:
     def pick_folder(self):
         start = next((d for d in (self.folder_var.get(), self.app.prefs.get("last_folder")) if d and os.path.isdir(d)),
                      None) or data_link.library() or None   # 1.2.0 (DATA M6): a folder that is gone falls through
-        d = filedialog.askdirectory(parent=self.app, title="One night's lights (a field with catalogued stars)",
+        d = filedialog.askdirectory(parent=self.app, title="One night's lights (a field with cataloged stars)",
                                     initialdir=start)
         if d:
             self.set_folder(os.path.normpath(d))

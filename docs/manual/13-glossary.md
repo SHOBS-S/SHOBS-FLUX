@@ -73,7 +73,7 @@ date anywhere in the world; a log from SHOBS-P keeps the night SHOBS-P gave it.
 
 **Offset.** The camera setting that lifts the zero level (the bias level) above zero, so no noise is cut off.
 
-**On-sky log.** The file SHOBS-P writes after each reduction (and SHOBS-FLUX after a folder run): every catalogued
+**On-sky log.** The file SHOBS-P writes after each reduction (and SHOBS-FLUX after a folder run): every cataloged
 star's light in every frame, the sky, the airmass and the seeing (chapter 7).
 
 **One-shot color (OSC).** A camera with a Bayer pattern, which records color in one frame.

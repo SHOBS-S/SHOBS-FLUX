@@ -1,7 +1,7 @@
 # 4. Check image
 
 The Check image page looks at **one frame** and tells you what it holds in the units that matter for photometry:
-electrons, not grey levels. Use it on the first frame of a new setup, on a frame from a night that went oddly, or
+electrons, not gray levels. Use it on the first frame of a new setup, on a frame from a night that went oddly, or
 whenever you want to know whether an exposure was right.
 
 It needs no calibration frames. It works on the frame as the camera wrote it.
@@ -107,7 +107,7 @@ at the frame's own temperature from the dark run's curve (chapter 6).
 
 When no camera profile matches the frame, a green **Save as starting camera profile** button appears at the top
 right. It makes a profile for this camera, gain, offset and binning from the header and spec values, so SHOBS-SCHED
-has something to work with. The message says *✔ Saved camera profile … Its values are labelled header / spec /
+has something to work with. The message says *✔ Saved camera profile … Its values are labeled header / spec /
 estimate until bench runs measure them; type your own on the Profiles page.*
 
 If the frame's header does not name the camera (no INSTRUME), SHOBS-FLUX asks what it is called, once, and uses
@@ -115,7 +115,7 @@ your answer for every frame without one.
 
 ## Stacked and stretched images
 
-A **processed image** (stacked, calibrated or stretched by other software) is recognised. The Findings open with
+A **processed image** (stacked, calibrated or stretched by other software) is recognized. The Findings open with
 *This is a processed image (…), not a frame as the camera wrote it*. Its stars and their sizes are still measured,
 but electrons, saturation and the linear limit are not judged on it, since the numbers no longer mean what the
 camera's did. For photometry questions, open a single raw light.

@@ -5,11 +5,11 @@ Agg), 2 × 2:
   top left      the selected night: each frame's zero point against airmass, with the fitted line ZP1 − k (X − 1)
                 (blue = a photometric night, orange = not photometric);
   top right     the selected night's timeline (1.1.0): each frame's zero point moved to airmass 1 against the time
-                (hours UT), the clear stretches shaded green, thin cloud grey, dew and cloud labelled, the meridian
+                (hours UT), the clear stretches shaded green, thin cloud gray, dew and cloud labeled, the meridian
                 flip dashed;
   bottom left   every night: the zero point at airmass 1 with its error bar (filled = photometric and used, hollow =
                 set aside), the combined value as a line with its ± band;
-  bottom right  every night: the seeing (in focus = blue dots, defocused = orange triangles, imaging focus = grey
+  bottom right  every night: the seeing (in focus = blue dots, defocused = orange triangles, imaging focus = gray
                 hollow squares, kept out of the median) and the in-focus median.
 With no night selected the top row shows the newest night that has a zero point."""
 from __future__ import annotations
@@ -109,7 +109,8 @@ def _legend_top(ax, ncol: int = 2, room: float = 0.32) -> None:
 
 
 def _night_words(r) -> str:
-    return f"{r.ds.night} {r.ds.target}" if r is not None else ""
+    import display          # 1.3.0 (Fable F130-6): the night in the Dates choice, as the table beside it
+    return f"{display.day(r.ds.night) if r.ds.night else ''} {r.ds.target}".strip() if r is not None else ""
 
 
 def _zp_airmass(ax, r):
@@ -144,8 +145,8 @@ def _hours(jd) -> np.ndarray:
 
 
 def _zp_time(ax, r):
-    """1.1.0 (#5): the night's timeline. Frames in a clear stretch blue, the rest grey; clear stretches shaded green,
-    thin cloud grey, dew red-orange, cloud or haze blue-grey (labelled); the meridian flip a dashed line."""
+    """1.1.0 (#5): the night's timeline. Frames in a clear stretch blue, the rest gray; clear stretches shaded green,
+    thin cloud gray, dew red-orange, cloud or haze blue-gray (labeled); the meridian flip a dashed line."""
     _title(ax, "Zero point at airmass 1 through the night")
     ax.set_xlabel("time (hours UT)")
     ax.set_ylabel("zero point at X = 1 (mag)")
@@ -271,7 +272,7 @@ def _seeing_nights(ax, summary):
 
 def _date_axis(ax, days):
     """Dates on the x axis, the limits set from the nights themselves (matplotlib's own margins around one date are
-    years wide, which labelled every tick "Jan 01"); one night gets 1.5 days either side."""
+    years wide, which labeled every tick "Jan 01"); one night gets 1.5 days either side."""
     import matplotlib.dates as mdates
     nums = [mdates.date2num(d) for d in days if d is not None]
     if not nums:

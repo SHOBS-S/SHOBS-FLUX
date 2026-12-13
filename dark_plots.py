@@ -5,7 +5,7 @@ run's main temperature:
   left    the longest darks minus the bias frames (or the shortest darks), whole frame, shrunk: edge glow and hot
           pixels show; the central region the dark current is measured in is outlined;
   top     the dark signal: each exposure's level above the bias, in electrons, per color, with the fitted line
-          (slope = dark current) and the manufacturer's spec as a dashed grey line;
+          (slope = dark current) and the manufacturer's spec as a dashed gray line;
   bottom  the noise: each exposure's temporal variance in e⁻² (the difference of two darks), per color, with the
           line read noise² + dark current × t and the spec's line dashed."""
 from __future__ import annotations

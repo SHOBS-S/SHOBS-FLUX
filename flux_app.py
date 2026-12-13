@@ -447,7 +447,7 @@ class CheckPage:
             set_msg(self.msg_var, self.msg, f"✖ The profile could not be saved ({exc}).")
             return
         settings.log(f"saved starting camera profile {path}")
-        set_msg(self.msg_var, self.msg, f"✔ Saved camera profile {doc['profile_id']}. Its values are labelled "
+        set_msg(self.msg_var, self.msg, f"✔ Saved camera profile {doc['profile_id']}. Its values are labeled "
                                         "header / spec / estimate until bench runs measure them; type your own on "
                                         "the Profiles page.")
         self.check(res.path, keep_msg=True)
@@ -643,7 +643,7 @@ class ProfilesPage:
                 shown = "—" if v is None else (rollback.number_words(v) if isinstance(v, (int, float)) else str(v))
             iid = tr.insert(parent, "end", text=rollback.VALUE_NAMES.get(str(rpath[-1]), str(rpath[-1])), values=(
                 shown, unit, SOURCE_TAG.get(rec.get("source"), rec.get("source")),
-                display.day(rec.get("date")) if rec.get("date") else "", display.temps_in(rec.get("note") or "")))
+                display.day(rec.get("date")) if rec.get("date") else "", display.text(rec.get("note") or "")))
             self.rec_paths[iid] = rpath
 
     def copy_for_tools(self):
@@ -876,7 +876,7 @@ class RollbackDialog(tk.Toplevel):
         self.now_var.set(f"Now using revision {self.now_revision}" +
                          (f" (revision {rb['to_revision']} put back)" if rb.get("as_revision") == self.now_revision
                           and rb.get("to_revision") is not None else "") +
-                         (f", updated {str(now_doc.get('updated'))[:10]}" if now_doc.get("updated") else "") + "."
+                         (f", updated {display.day(str(now_doc.get('updated'))[:10])}" if now_doc.get("updated") else "") + "."
                          if self.now_revision is not None else "")
         self.rows: dict[str, dict] = {}
         try:

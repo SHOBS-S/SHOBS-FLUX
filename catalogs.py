@@ -402,7 +402,7 @@ def merge_field(apass: list, gaia: list, cat_band: str) -> dict:
 
 def fetch_field(ra_deg: float, dec_deg: float, radius_deg: float, cat_band: str, timeout: float = 25,
                 fetcher=None, gaia_limit: float = GAIA_LIMIT) -> dict:
-    """The catalogued stars of a field: {"stars": [{name, ra, dec, mag, catalog, bright}] (only stars with a
+    """The cataloged stars of a field: {"stars": [{name, ra, dec, mag, catalog, bright}] (only stars with a
     magnitude in cat_band), "all": [{ra, dec, bright}] (every star, for crowding), "service": where the answer came
     from, "incomplete": why it may be incomplete, or ""}. CatalogError when no catalog answers.
     fetcher(url, timeout) → bytes replaces the network (tests)."""

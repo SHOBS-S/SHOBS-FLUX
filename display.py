@@ -167,13 +167,17 @@ _D = re.compile(r"(?<![\w\\/.:-])(\d{4})-(\d{2})-(\d{2})(?![\w\\/:-]|\.\w|T\d)")
 
 def dates_in(text) -> str:
     """ISO dates (2026-11-04) in FLUX's own words shown in the Dates choice. A date inside a file or folder name or
-    a path (next to a letter, digit, slash, colon or dash, or before a dot and a letter: an extension), or a date-time (2026-11-04T19:30), is left as it is.
+    a path (next to a letter, digit, slash, colon or dash, or before a dot and a letter: an extension; or with
+    spaces round it in a stretch of text that holds a path or a file name, _in_a_name), or a date-time
+    (2026-11-04T19:30), is left as it is.
     Unchanged when the choice is iso."""
     s = "" if text is None else str(text)
     if date_style() == "iso" or "-" not in s:
         return s
 
     def sub(m):
+        if _in_a_name(s, m.start(), m.end()):
+            return m.group(0)
         try:
             return day(date(int(m.group(1)), int(m.group(2)), int(m.group(3))))
         except ValueError:
@@ -181,6 +185,30 @@ def dates_in(text) -> str:
     return _D.sub(sub, s)
 
 
+# 1.3.0 (Fable F130-7): a date with spaces round it can still be part of a folder or file name ("M51 2026-11-04
+# good\a.fit", "dark 2026-11-04 001.fit"). The stretch of text the date sits in, out to the nearest break that
+# never occurs inside a name the way FLUX writes one (a comma, semicolon, bracket, quote, line end, ': ', ' — ',
+# ' · ' or a sentence's '. '), is a name when it holds a path separator or a frame / data file extension.
+_BREAK = re.compile(r'[,;()\[\]"\n]|: |\. | — | · |→')
+_NAMEISH = re.compile(r"[\\/]|\.(?:fits?|fts|fz|xisf|json|csv|txt|png|jpe?g|tiff?|cr2|nef|arw|dng|log|zip)\b", re.I)
+
+
+def _in_a_name(s: str, a: int, b: int) -> bool:
+    left = max((m.end() for m in _BREAK.finditer(s, 0, a)), default=0)
+    m = _BREAK.search(s, b)
+    right = m.start() if m else len(s)
+    return bool(_NAMEISH.search(s[left:a] + s[b:right]))
+
+
+_US = re.compile(r"\b([Cc])olour")
+
+
+def us_words(s) -> str:
+    """1.3.0 (Fable F130-4): a note stored by an older FLUX with the British spelling of color, in US spelling."""
+    s = "" if s is None else str(s)
+    return _US.sub(r"\1olor", s) if "olour" in s else s
+
+
 def text(s) -> str:
     """FLUX's own words (findings, notes, labels) with their dates and temperatures in the chosen forms."""
-    return dates_in(temps_in(s))
+    return dates_in(temps_in(us_words(s)))

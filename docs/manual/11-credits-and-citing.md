@@ -11,9 +11,9 @@ Press **Credits and sources** at the bottom of the sidebar. The page lists:
 - the license line;
 - **How to cite SHOBS-FLUX**;
 - every **catalog**, **method**, piece of **design and code** and **library** SHOBS-FLUX uses, each with what it is used for, its
-  citation or acknowledgement, and its web address.
+  citation or acknowledgment, and its web address.
 
-**Save credits as text…** writes the whole page to a text file, for a paper's acknowledgements.
+**Save credits as text…** writes the whole page to a text file, for a paper's acknowledgments.
 
 ![The Credits and sources page: How to cite, and the catalogs and methods](img/11-credits-page.png)
 
@@ -46,7 +46,7 @@ change:
 - **The DTG stamp** on exported plots and the system report (*Created 121845Z Dec 26*): it is the fixed stamp all the
   SHOBS programs use.
 
-There is no length choice: SHOBS-FLUX's lengths are focal lengths in millimetres and pixel sizes in micrometres.
+There is no length choice: SHOBS-FLUX's lengths are focal lengths in millimeters and pixel sizes in micrometers.
 
 ### What SHOBS-FLUX stands on
 

@@ -37,7 +37,7 @@ JY = 1e-26                  # W m⁻² Hz⁻¹
 _VEGA = {"U": (756.0, 680.0), "B": (1392.0, 980.0), "V": (995.5, 890.0), "R": (702.0, 1380.0), "I": (452.0, 1490.0)}
 _SLOAN = {"SU": (355.7, 59.9), "SG": (482.5, 137.9), "SR": (626.1, 138.2), "SI": (767.2, 153.5), "SZ": (909.7, 137.0)}
 PHOTONS_MAG0 = {b: f * w * 1e4 for b, (f, w) in _VEGA.items()}
-# Each catalog band's span in nm, for reading the maker's QE curve over the band (a top-hat, centre ± width / 2):
+# Each catalog band's span in nm, for reading the maker's QE curve over the band (a top-hat, center ± width / 2):
 # Johnson–Cousins from Bessell 1990/1998's effective wavelength and the width above (Å → nm); Sloan as above.
 _VEGA_CENTRE = {"U": 366.0, "B": 438.0, "V": 545.0, "R": 641.0, "I": 798.0}
 BAND_RANGE_NM = {b: (_VEGA_CENTRE[b] - w / 20.0, _VEGA_CENTRE[b] + w / 20.0) for b, (_f, w) in _VEGA.items()}
@@ -51,7 +51,7 @@ OPTICS = (
     ("central_obstruction_fraction", "Central obstruction (diameter fraction)", 0.40,
      "typical of a Ritchey–Chrétien or corrected Dall–Kirkham"),
     ("mirrors", "Mirrors in the light path", 2, "primary and secondary"),
-    ("mirror_reflectivity", "Reflectivity of each mirror", 0.90, "aluminium a few years old"),
+    ("mirror_reflectivity", "Reflectivity of each mirror", 0.90, "aluminum a few years old"),
     ("corrector_transmission", "Corrector / reducer transmission", 1.0, "none"),
     ("filter_transmission", "Filter transmission in the band", 0.90, "a good interference filter"),
     ("qe_in_band", "Camera QE in the band", None, "the camera's peak QE"),
@@ -390,6 +390,9 @@ def gather(system_path: str, prefs: dict | None = None, event: str = "", optics_
         if rec is None and key not in ("dark_current_e_per_px_s",):
             continue
         spec_v = sp.spec_at(spec, SPEC_CURVE[key], gain_set) if key in SPEC_CURVE else None
+        if key == "gain_e_per_adu":
+            import instrument                  # 1.3.0 (Fable F130-3): per file ADU, as the measured value beside it
+            spec_v = instrument.spec_gain_per_file(spec_v, cam)
         cam_rows.append({"key": key, "words": words, "rec": rec, "value": rec_words(rec), "source": source_words(rec),
                          "conditions": (rec or {}).get("conditions") or "", "note": (rec or {}).get("note") or "",
                          "spec": spec_v, "earlier": earlier_values(cam_path, key, rec)})
@@ -1006,7 +1009,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             "noise from the bias pairs, full well, and the linear limit: the last flat pair still within ±0.5 % of the straight line (never interpolated past it).",
             "Dark current: from the darks' level against exposure and, independently, from their noise; a rate too "
             "small to measure is given as an upper limit.",
-            "Zero point: every catalogued field star (APASS DR9, Gaia DR3 synthetic photometry for z′) measured in "
+            "Zero point: every cataloged field star (APASS DR9, Gaia DR3 synthetic photometry for z′) measured in "
             "electrons per second with the camera's gain; saturated stars, stars over the linear limit, crowded "
             "stars, known variables (VSX) and stars whose catalog value disagrees with the rest are left out. "
             "Magnitude for 1 e⁻/s at airmass 1.",
@@ -1020,7 +1023,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             "Sloan), on the full aperture, times each part's throughput; the measured zero point is moved above the "
             "atmosphere with the extinction before comparing.",
             "Camera QE in the band, unless typed in: the maker's QE curve from the camera's spec (relative curves "
-            "times the peak QE), averaged over the band as a top-hat: the catalog band's centre ± half its width "
+            "times the peak QE), averaged over the band as a top-hat: the catalog band's center ± half its width "
             "(V 500–590 nm, B 389–487 nm, R 572–710 nm; Sloan bands likewise). A one-shot-color band (TG, TR, TB) "
             "uses its own color's curve, a filter band on a one-shot-color camera the RGGB mix. With no curve on "
             "file the peak QE (or 0.6) is used and marked assumed.",

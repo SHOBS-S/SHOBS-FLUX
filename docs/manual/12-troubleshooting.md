@@ -62,7 +62,7 @@ Chapters 5 and 6 list the findings that ask you to shoot again, and what to chan
 | *No on-sky log files yet in …* | SHOBS-P 2.2.19.1 or later writes them after each reduction. Older SHOBS-P versions do not. |
 | A log listed with ✖ *cannot be read* | The file is damaged; reduce that night again in SHOBS-P. |
 | *update SHOBS-FLUX; the file is fine* | The log is from a newer SHOBS-P than this SHOBS-FLUX reads. |
-| No zero point | No photometric night in that band yet, or too few catalogued stars (a night needs at least two). |
+| No zero point | No photometric night in that band yet, or too few cataloged stars (a night needs at least two). |
 | A catalog failure (folder of lights) | VizieR did not answer. SHOBS-FLUX asks CDS first, then the Harvard (CfA) and Cape Town (IDIA) mirrors. Answers are kept for 30 days in the data folder's `cache` folder, so a field asked for once works offline. Try again later. |
 
 ## The other SHOBS programs do not see a profile

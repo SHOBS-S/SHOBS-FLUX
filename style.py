@@ -1,9 +1,9 @@
 """SHOBS-FLUX look: colors, fonts and the ttk styles (House Style shared with SHOBS-P and SHOBS-SCHED; copied from
 SHOBS-SCHED's style.py, BusyBar unchanged).
 
-Blue frame (sidebar and status bar) around a white centre; the three target-type colors (navy = Variable,
+Blue frame (sidebar and status bar) around a white center; the three target-type colors (navy = Variable,
 green = Transit, plum = Campaign) for blocks, tags and row tints; GREEN final-action buttons; every button
-darker and pushed in while pressed, greyed when disabled (button_map); ✖ / ⚠ / ✔ status label styles.
+darker and pushed in while pressed, grayed when disabled (button_map); ✖ / ⚠ / ✔ status label styles.
 
 High-DPI: fonts are given in points and paddings are multiplied by ui_scale(), so nothing is a fixed pixel width.
 On Windows call enable_windows_dpi() BEFORE the Tk root exists; Tk then sets its own scaling from the monitor's
@@ -161,7 +161,7 @@ def setup(root) -> ttk.Style:
     st.configure("SideHead.TLabel", background=SIDE, foreground=SIDE_HINT, font=font(8, "bold"))
     st.configure("Step.TButton", anchor="w", padding=(s(12), s(8)), background=STEP, foreground=SIDE_TEXT,
                  borderwidth=0)
-    # 1.3.0 (Fable X-13, house rule: every button darkens and looks pushed in while pressed, greyed when disabled)
+    # 1.3.0 (Fable X-13, house rule: every button darkens and looks pushed in while pressed, grayed when disabled)
     st.map("Step.TButton", **button_map(STEP, STEP_ACTIVE, "#ffffff", mix(STEP, "#000000", 0.35),
                                         mix(STEP, SIDE, 0.5), "#7f93a3"))
     st.configure("StepOn.TButton", anchor="w", padding=(s(12), s(8)), background=STEP_ACTIVE, foreground="#ffffff",
@@ -178,7 +178,7 @@ def setup(root) -> ttk.Style:
     st.configure("StatusOk.TLabel", background=STATUS_BG, foreground="#d5e0e6")
     # a link on the status strip (the new-version note): plain, not a warning color; underlined so it reads as a link
     st.configure("StatusLink.TLabel", background=STATUS_BG, foreground="#9fd3ff", font=font(10, "underline"))
-    # final-action buttons: GREEN; every button darkens and looks pushed in while pressed, greyed when disabled
+    # final-action buttons: GREEN; every button darkens and looks pushed in while pressed, grayed when disabled
     # (1.3.0, Fable X-13: was paler when pressed; now as SHOBS-DATA's and SHOBS-P's)
     st.configure("Green.TButton", padding=(s(12), s(5)), background=GREEN, foreground="#ffffff",
                  font=font(10, "bold"), bordercolor=GREEN_HOVER, focuscolor="#ffffff")
@@ -387,7 +387,7 @@ class HeadingTips:
 
 
 def button_map(base: str, hover: str, fg: str, pressed: str, disabled_bg: str, disabled_fg: str) -> dict:
-    """ttk style.map options for a button whose normal color is base: disabled greyed (wins), pressed clearly darker
+    """ttk style.map options for a button whose normal color is base: disabled grayed (wins), pressed clearly darker
     than hover with an inset bevel, so every click shows at once (house rule; 1.3.0, Fable X-13: SHOBS-DATA's)."""
     return {"background": [("disabled", disabled_bg), ("pressed", pressed), ("active", hover)],
             "foreground": [("disabled", disabled_fg), ("pressed", fg), ("active", fg)],

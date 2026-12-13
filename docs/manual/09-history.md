@@ -40,7 +40,7 @@ in full under the list.
 
 **Take off the page…** takes a run off the History page: a bad night, a test, a run with the wrong folder. Its values
 leave the trend plots and the system report. **Nothing is deleted.** Tick **Show runs taken off** to see them (in
-grey) and **Put back** to bring one back.
+gray) and **Put back** to bring one back.
 
 Taking a run off the page does not change a profile. To leave a night out of the system profile, run the Sky page
 again (the night is judged again) and save.

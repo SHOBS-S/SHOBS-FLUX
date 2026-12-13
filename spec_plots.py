@@ -16,7 +16,7 @@ import re
 import bench_plots as bp
 import shobs_profile as sp
 
-PANELS = (("gain_e_per_adu", "Gain (e⁻/ADU)", "Gain setting", True),
+PANELS = (("gain_e_per_adu", "Gain (e⁻ per camera ADU)", "Gain setting", True),
           ("read_noise_e", "Read noise (e⁻)", "Gain setting", False),
           ("full_well_e", "Full well (e⁻)", "Gain setting", True),
           ("dark", "Dark current (e⁻/px/s)", "Sensor temperature (°C)", True))
@@ -34,6 +34,20 @@ def _gain_of_id(pid: str):
         return float(m.group(1).replace("p", ".").replace("m", "-"))
     except ValueError:
         return None
+
+
+def _step(doc) -> int:
+    import instrument
+    return instrument.profile_step(doc)
+
+
+def _times(m: int) -> str:
+    """1.3.0 (Fable F130-3): the maker's chart is per the camera's own ADU; a measured gain (per file ADU) of a 12-
+    or 14-bit camera is drawn × its step to sit on it."""
+    if m <= 1:
+        return ""
+    import frames
+    return f" (× {m}: {frames.native_bits(m)}-bit camera, per camera ADU)"
 
 
 def _matches(spec: dict | None, instrume) -> set:
@@ -56,6 +70,7 @@ def _temp_of_tag(tag):
 def gather(spec: dict | None, instrume=None, bench_res=None, dark_res=None) -> dict:
     """{panel key: [point]}; a point = {x, y, sigma, kind ('saved' / 'run' / 'earlier'), label, upper}."""
     out = {k: [] for k, *_ in PANELS}
+    steps = {}                                 # profile id → its file ADU step (16: 12-bit camera)
     names = _matches(spec, instrume)
     ids = []
     for path in sp.list_profiles("cameras"):
@@ -70,14 +85,18 @@ def gather(spec: dict | None, instrume=None, bench_res=None, dark_res=None) -> d
             continue
         pid = str(doc.get("profile_id") or "")
         ids.append(pid)
+        steps[pid] = _step(doc)
         g = sp._finite((doc.get("mode") or {}).get("gain_setting"))
         if g is None:
             g = _gain_of_id(pid)
         for key in ("gain_e_per_adu", "read_noise_e", "full_well_e"):
             rec = (doc.get("values") or {}).get(key)
             if sp.is_record(rec) and rec.get("source") == "measured" and sp.value_of(rec) is not None and g is not None:
-                out[key].append({"x": g, "y": float(rec["value"]), "sigma": sp._finite(rec.get("sigma")),
-                                 "kind": "saved", "label": f"{pid} ({rec.get('date') or ''})", "upper": False})
+                m = steps[pid] if key == "gain_e_per_adu" else 1
+                s = sp._finite(rec.get("sigma"))
+                out[key].append({"x": g, "y": float(rec["value"]) * m, "sigma": s * m if s is not None else None,
+                                 "kind": "saved", "label": f"{pid} ({rec.get('date') or ''})" + _times(m),
+                                 "upper": False})
         block = doc.get("dark") if isinstance(doc.get("dark"), dict) else {}
         for p in block.get("by_temp") or []:
             t, v = sp._finite(p.get("temp_c")), sp._finite(p.get("value"))
@@ -101,11 +120,13 @@ def gather(spec: dict | None, instrume=None, bench_res=None, dark_res=None) -> d
             k, x = r["key"], _gain_of_id(r.get("profile_id"))
         if x is None or (k == "dark" and v <= 0):
             continue
-        if (k, round(x, 3), round(float(v), 9)) in seen:
+        m = steps.get(str(r.get("profile_id") or ""), 1) if k == "gain_e_per_adu" else 1
+        if (k, round(x, 3), round(float(v) * m, 9)) in seen:
             continue
-        seen.add((k, round(x, 3), round(float(v), 9)))
-        out[k].append({"x": x, "y": float(v), "sigma": r.get("sigma"), "kind": "earlier",
-                       "label": f"{r.get('run_key')} ({r.get('date') or ''})",
+        seen.add((k, round(x, 3), round(float(v) * m, 9)))
+        s = r.get("sigma")
+        out[k].append({"x": x, "y": float(v) * m, "sigma": s * m if s is not None else None, "kind": "earlier",
+                       "label": f"{r.get('run_key')} ({r.get('date') or ''})" + _times(m),
                        "upper": k == "dark" and r.get("sigma") is None})
     # runs on screen, saved or not
     if bench_res is not None:
@@ -115,8 +136,10 @@ def gather(spec: dict | None, instrume=None, bench_res=None, dark_res=None) -> d
                               ("read_noise_e", bench_res.read_noise_e, None),
                               ("full_well_e", bench_res.full_well_e, None)):
                 if v is not None and math.isfinite(v):
-                    out[key].append({"x": g, "y": float(v), "sigma": s if s is not None and math.isfinite(s) else None,
-                                     "kind": "run", "label": "this bench run", "upper": False})
+                    m = int(getattr(bench_res, "adu_step", 1) or 1) if key == "gain_e_per_adu" else 1
+                    s = s * m if s is not None and math.isfinite(s) else None
+                    out[key].append({"x": g, "y": float(v) * m, "sigma": s,
+                                     "kind": "run", "label": "this bench run" + _times(m), "upper": False})
     if dark_res is not None:
         for t, tr in dark_res.temps.items():
             if not math.isnan(t) and math.isfinite(tr.rate) and tr.rate > 0:
