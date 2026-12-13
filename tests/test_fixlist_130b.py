@@ -500,6 +500,20 @@ class TestR5(TempData):                                                   # Fabl
         import display
         self.assertEqual(display.us_words("Centre of the field. Catalogued stars"), "Center of the field. Cataloged stars")
         self.assertEqual(display.us_words("by J. Grey"), "by J. Grey")
+        self.assertEqual(display.us_words("Dr. Grey; NGC 1. Centre"), "Dr. Grey; NGC 1. Centre")   # F130-33
+
+    def test_note_fits_the_case(self):                                    # F130-32
+        p, _h = self.frame(60.0, name="q.fit")                            # bias measured, sky too coarse
+        n = next(x for x in ic.check_image(p).cam.notes if "older SHOBS-FLUX" in x)
+        self.assertIn("more sky", n)
+        p2, h2 = self.frame(400.0, egain=0.25, name="raw.fit")             # the undivided gain fits: the ⚠ only
+        cid = sp.setup_key(h2)["camera_id"]
+        prof = sp.find_camera_profile(cid)
+        prof["values"]["gain_e_per_adu"] = sp.record(0.25, "e-/ADU", "header")
+        sp.save_profile(prof, "test")
+        r = ic.check_image(p2)
+        self.assertTrue(any("per FILE ADU, not" in t for _k, t in r.lines))
+        self.assertFalse(any("older SHOBS-FLUX" in x for x in r.cam.notes))
 
 
 if __name__ == "__main__":

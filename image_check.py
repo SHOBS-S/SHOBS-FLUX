@@ -663,15 +663,23 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
                                  f"own ADU ({fixed[1]:g}); it now holds {fixed[2]:g} e⁻ per file ADU, so SHOBS-P and "
                                  "SHOBS-SCHED read it right too. Roll back (Profiles page) puts the old one back, and "
                                  "it is then left as you chose.")
-        elif old_prof:
-            # 1.3.0 (Fable F130-30): divided as it is read, the profile not saved yet: say so
+        elif old_prof and not egain_fits_raw:
+            # 1.3.0 (Fable F130-30, F130-32): divided as it is read, the profile not saved yet: say so, and what would
+            # let Check image confirm it (no note beside the ⚠ that says the undivided gain fits)
             raw = sp._finite((((sp.find_camera_profile(frame.setup.get("camera_id") or "") or {}).get("values")
                                or {}).get("gain_e_per_adu") or {}).get("value"))
+            if res.bias[1] in ("derived", "none", "estimate"):
+                how = ("With a measured bias level (bias frames in a dark run) Check image can confirm the division "
+                       "against the sky noise and save the profile per file ADU")
+            elif quiet:
+                how = ("A frame with more sky (a longer exposure) lets Check image confirm the division against the sky "
+                       "noise and save the profile per file ADU")
+            else:
+                how = "The sky noise did not confirm the division here, so the profile is left as it is"
             cam.notes.append("Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own "
                              "ADU" + (f" ({raw:g})" if raw else "") + f": FLUX divides it by {f_step} as it reads it, "
-                             "but SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is. With a measured bias level "
-                             "(bias frames in a dark run) Check image can confirm the division against the sky noise "
-                             "and save the profile per file ADU; a bench run measures the gain itself.")
+                             "but SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is. " + how +
+                             "; a bench run measures the gain itself.")
     # the noise check needs a known bias (else the bias came from the noise itself)
     if res.bias[1] not in ("derived", "none", "estimate") and not egain_fits_raw and not quiet:
         bad = [(ch, c["noise_adu"] / c["pred_noise_adu"]) for ch, c in res.channels.items()

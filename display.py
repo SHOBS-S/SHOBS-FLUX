@@ -213,7 +213,8 @@ _US_MAP = {"colour": "color", "colours": "colors", "coloured": "colored", "catal
 # "Grey" elsewhere can be a name, Fable F130-29 / F130-31)
 _US = re.compile(r"\b(" + "|".join(sorted(list(_US_MAP) + [w.capitalize() for w in _US_MAP], key=len, reverse=True))
                  + r")\b")
-_SENTENCE = re.compile(r"(?:^|(?<!\b[A-Z])\.\s+|[;:!?]\s+|\(\s*|\n\s*)$")     # not after an initial ("J. ")
+# a sentence ends after a word of 3+ lower-case letters (not after an initial "J.", a title "Dr." or "NGC 1.")
+_SENTENCE = re.compile(r"(?:^|(?<=[a-z]{3})\.\s+|[;:!?]\s+|\(\s*|\n\s*)$")
 
 
 def us_words(s) -> str:
