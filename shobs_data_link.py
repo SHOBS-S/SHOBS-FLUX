@@ -31,7 +31,7 @@ import re
 import time
 from datetime import date, datetime, timezone
 
-SHOBS_DATA_LINK_VERSION = "1.2.0"
+SHOBS_DATA_LINK_VERSION = "1.2.1"
 
 SETTINGS_NAME = "data_settings.json"
 RESULT_NAME = "night_quality.json"
@@ -301,10 +301,22 @@ def summary_words(quality) -> str:
 
 WORK_DIRS = ("Exoplanet", "Variables", "Discovery")      # SHOBS-DATA's work folders (ingest.WORK_DIRS)
 MON = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-MOBS_RX = re.compile(r"\bmobs\b", re.I)                   # "15Nov26 MOBS (Joanna)": someone else's (MicroObservatory) frames
+# "15Nov26 MOBS (Joanna)", "4Dec26_MOBS", "4Dec26MOBS": someone else's (MicroObservatory) frames. 1.2.1 (Fable
+# S151-4, K105-3): not \b, which sees no boundary between "_" or a digit and "m", so "4Dec26_MOBS" would pass for the
+# user's own night; only letters around it make it part of another word ("gizmobs").
+MOBS_RX = re.compile(r"(?<![a-z])mobs(?![a-z])", re.I)
 
 
-_TRANSIENT_RX = re.compile(r"^\s*(sn|at)[\s_-]*\d{4}", re.I)      # SN 2024b, AT 2024abc: the letters are the name
+# A transient's designation: survey prefix, then a year; the letters after it are the name, not a planet letter.
+# 1.2.0: SN 2024b, AT 2024abc (four-digit year). 1.2.1 (Fable S151-6, K105-1/2/4/5/6): any of SN, AT, ASAS-SN
+# (ASASSN, ASAS SN, ASAS_SN), ZTF, ATLAS, PSN, TCP and Pan-STARRS (PS, PS1) with a two- to four-digit year ("SN 24b"
+# keeps its letter too); a Gaia alert (Gaia24b: two digits, letters attached, so planets "Gaia-1 b", "Gaia-10 b" still
+# lose theirs); a nova (Nova Sct 2024b, nova_sct_2024b, Nova2024b); an M31 nova (M31N 2008-12b).
+_TRANSIENT_RX = re.compile(r"^\s*(?:(?:sn|at|asas[\s_-]?sn|ztf|atlas|psn|tcp|ps1?)[\s_-]*\d{2,4}"
+                           r"|gaia\s?\d{2}[a-z]|nova(?![a-z])[^0-9]*\d{2,4}|m31n[\s_-]*\d{4})", re.I)
+_CANDIDATE_RX = re.compile(r"^\s*(?:c?toi|koi)[\s_-]*\d+(\.\d{1,2})(?:[\s_-]*[b-h])?$", re.I)  # TOI-3462.01 (b)
+_PAIR_RX = re.compile(r"\s*\((?:AB|BC|AC|ABC)\)")    # "Kepler-16 (AB) b": a pair of stars, not part of the name;
+                                                       # one star, "Alpha Cen (A)", is kept (K105-9)
 
 
 def norm_name(name: str) -> str:
@@ -313,14 +325,23 @@ def norm_name(name: str) -> str:
     -> "toi2046"; "55 Cnc e" -> "55cnc"). 1.2.0 (Fable review X-12): a letter standing alone after a space, hyphen or
     underscore is a planet letter after a name too when written in lower case ("55 Cnc e"; "Alpha Cen B" keeps its B);
     after a number it is one only when the name is not a transient's designation ("SN 2024b" and "SN 2024c" stay
-    apart)."""
-    raw = str(name or "").strip()
+    apart). 1.2.1: trailing punctuation no longer hides the letter ("WASP-12 b." -> "wasp12"); the transient guard
+    knows more surveys (_TRANSIENT_RX); a TOI/KOI candidate number is a planet's too ("TOI-3462.01" -> "toi3462");
+    a bracketed star pair is left out ("Kepler-16 (AB) b", "Kepler-16 (AB)" -> "kepler16"). A letter in brackets or
+    after other punctuation is a planet's only in lower case ("HD 219134 (b)", "55 Cnc (e)"; "M31 (B)" keeps its B)."""
+    raw = _PAIR_RX.sub("", str(name or "")).strip()      # 1.2.1 (K105-7)
     n = re.sub(r"[^a-z0-9]", "", raw.lower())
     if len(n) < 2:
         return n
-    if re.search(r"\d[\s_-]*[b-h]$", raw, re.I) and not _TRANSIENT_RX.match(raw):
-        return n[:-1]           # after a number: "HD 219134 b", "TOI-2046b" (as 1.0.0 and 1.1.0)
-    if re.search(r"[a-z][\s_-]+[b-h]$", raw, re.I) and raw[-1].islower():
+    raw = re.sub(r"[^A-Za-z0-9]+$", "", raw)     # 1.2.1 (Fable S151-5): "HD 219134 b.", "WASP-12 b*", "HD 219134 (b)"
+    m = _CANDIDATE_RX.match(raw)
+    if m:
+        return re.sub(r"[^a-z0-9]", "", raw[:m.start(1)].lower())     # "TOI-3462.01" -> "toi3462" (K105-6)
+    after_number = (re.search(r"\d[\s_-]*[b-h]$", raw, re.I)            # "HD 219134 b", "TOI-2046b" (as 1.0.0-1.2.0)
+                    or (re.search(r"\d[^A-Za-z0-9]+[b-h]$", raw) and raw[-1].islower()))  # "HD 219134 (b)", not "M31 (B)"
+    if after_number and not _TRANSIENT_RX.match(raw):
+        return n[:-1]
+    if re.search(r"[a-z)][^A-Za-z0-9]+[b-h]$", raw, re.I) and raw[-1].islower():  # "16 Cyg (B) b", "55 Cnc (e)"
         return n[:-1]           # alone after a name, lower case as planets are written: "55 Cnc e" (not "Alpha Cen B")
     return n
 

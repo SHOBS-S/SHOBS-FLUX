@@ -100,7 +100,8 @@ Highlights:
   the gain's count is the pairs used in its fit; a camera that writes only SENSOR-TEMP gets its temperature recorded.
 - The self-test ends with `RESULT: ALL PASSED` (or `RESULT: N FAILED: …`), checks the shared files, and finds a
   moved Windows Downloads folder; the Mac gets **Create shortcut.command** (an app for the Dock); the installers and
-  start files are the ones all SHOBS apps share. SHOBS-DATA is credited.
+  start files are the ones all SHOBS apps share (shared files at kit 1.0.5: `shobs_data_link.py` 1.2.1, whose
+  folder-name matching FLUX does not use). SHOBS-DATA is credited.
 
 ## New in 1.2.0
 
