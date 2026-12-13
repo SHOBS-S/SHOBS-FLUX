@@ -134,7 +134,8 @@ def tdiff(dc, nd: int | None = None) -> str:
 
 
 _T = re.compile(r"(?P<pre>\b(?:every|by|within)\s+)?(?P<num>[-−+]?\d+(?:\.\d+)?)"
-                r"(?:\s*±\s*(?P<sig>\d+(?:\.\d+)?))?\s?°C")
+                r"(?:\s*±\s*(?P<sig>\d+(?:\.\d+)?))?\s?°C"
+                r"(?=(?P<post>\s+(?:warmer|colder|cooler|apart|higher|lower|hotter)\b)?)")
 
 
 def _nd(numtext: str) -> int | None:
@@ -144,7 +145,8 @@ def _nd(numtext: str) -> int | None:
 
 def temps_in(text) -> str:
     """Text written in °C (FLUX's findings, a profile value's conditions or note, a history label) shown in the
-    chosen unit. A number after 'every', 'by' or 'within' is a difference (× 1.8); any other is a temperature
+    chosen unit. A number after 'every', 'by' or 'within', or before 'warmer', 'colder', 'cooler', 'hotter',
+    'higher', 'lower' or 'apart', is a difference (× 1.8); any other is a temperature
     (× 1.8 + 32); the '± x' after a number is always a difference. Unchanged when the choice is °C."""
     s = "" if text is None else str(text)
     if temp_unit() != "F" or "°C" not in s:
@@ -155,7 +157,8 @@ def temps_in(text) -> str:
         v = float(num.replace("−", "-"))
         pre = m.group("pre") or ""
         sig = m.group("sig")
-        main = (tdiff(v, _nd(num)) if pre else temp(v, _nd(num)))
+        # 1.3.0 (Fable F130-12): "3 °C warmer" is a difference too, as "by 3 °C"
+        main = (tdiff(v, _nd(num)) if pre or m.group("post") else temp(v, _nd(num)))
         if sig is None:
             return pre + main
         return pre + main[:-3] + " ± " + tdiff(float(sig), _nd(sig))

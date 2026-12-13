@@ -199,3 +199,86 @@ class TestDatesInNames(unittest.TestCase):                               # F130-
                              "read a.fit; night 04 Nov 2026 was clear")
         finally:
             display.date_style = old
+
+
+class TestEgainCrossCheck(TempData):                                     # F130-9, F130-11
+    def run_check(self, egain, bias_known):
+        d, h = synth.make_star_frame(shape=(400, 500), sky_e=400.0, gain=0.25, read_noise=3.0, bias=500.0,
+                                     adu_step=16, stars=synth.star_list((400, 500), 12, brightest=2e5))
+        h["EGAIN"] = egain
+        if bias_known:
+            setup = sp.setup_key(h)
+            cam = instrument.CameraInUse(cam_id=setup["camera_id"], setup=setup, adu_step=16)
+            for key, (_l, unit) in instrument.CAMERA_KEYS.items():
+                cam.records[key] = sp.record(None, unit, "none")
+            doc = instrument.starting_camera_profile(cam, h, "test")
+            doc["values"]["bias_level_adu"] = sp.record(500.0, "ADU", "measured", date="2026-12-01")
+            doc["values"]["read_noise_e"] = sp.record(3.0, "e-", "measured", date="2026-12-01")
+            sp.save_profile(doc, "test")
+        return ic.check_image(synth.write_fits(self.path("f.fit"), d, h))
+
+    def texts(self, r):
+        return [t for _k, t in r.lines]
+
+    def test_line_names_the_division(self):
+        r = self.run_check(4.0, False)
+        self.assertTrue(any(t.startswith("Gain: EGAIN 4 ÷ 16 = 0.25 e⁻ per file ADU") for t in self.texts(r)),
+                        self.texts(r))
+
+    def test_noise_agrees(self):
+        r = self.run_check(4.0, True)
+        self.assertTrue(any("the sky noise agrees" in t for t in self.texts(r)), self.texts(r))
+        self.assertFalse(any("per FILE ADU, not" in t for t in self.texts(r)))
+
+    def test_egain_written_per_file_adu(self):
+        r = self.run_check(0.25, True)
+        self.assertTrue(any("fits EGAIN 0.25 per FILE ADU, not ÷ 16" in t for t in self.texts(r)), self.texts(r))
+        self.assertEqual(r.status, "warn")
+
+
+class TestScanNight(TempData):                                           # F130-10
+    def test_scan_takes_the_page_site_when_frames_have_none(self):
+        truth = synth_lights.make_folder(self.path("lights"), n_frames=3, extra_files=False)
+        import glob as g
+        from astropy.io import fits
+        for p in g.glob(os.path.join(self.path("lights"), "*.fit*")):
+            with fits.open(p, mode="update") as hl:
+                for k in ("SITELONG", "SITELAT"):
+                    hl[0].header.pop(k, None)
+        import onsky as o
+        base = sky_folder.scan(self.path("lights"))["night"]
+        jd = min(j for j in (sky_folder.jd_mid_of(h) for h in
+                             [dict(fits.getheader(p)) for p in g.glob(os.path.join(self.path("lights"), "*.fit*"))]) if j)
+        east = sky_folder.scan(self.path("lights"), site={"lat": -33.9, "lon": 151.2})["night"]
+        self.assertEqual(base, o.night_of(jd))
+        self.assertEqual(east, o.night_of(jd, 151.2))
+
+
+class TestWordingNits(TempData):                                         # F130-12
+    def test_bench_names_each_colors_own_reach(self):
+        import bench
+        import synth_bench
+        folder = self.path("lad")
+        synth_bench.make_ladder(folder, shape=(300, 360), nonlin=0.0, full_well=16000.0,
+                                rates={"R": 9000.0, "G": 13000.0, "B": 4000.0},
+                                exposures=(0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5))
+        r = bench.run_bench(folder, "Central 50 %")
+        line = next((t for _k, t in r.lines if "every color stayed within" in t), None)
+        if line is None:
+            self.skipTest("this ladder's linear limit came from the color ratio")
+        b = r.channels["B"]
+        self.assertLess(b.ladder_limit_adu, 0.5 * r.linear_limit_adu)
+        self.assertIn(f"B {b.ladder_limit_adu:,.0f}+", line)
+
+    def test_two_temperatures_both_converted(self):
+        import display
+        old = display.temp_unit
+        display.temp_unit = lambda v=None: "F"
+        try:
+            self.assertEqual(display.temps_in("measured at -10 °C and -5 °C"), "measured at 14 °F and 23 °F")
+            self.assertEqual(display.temps_in("3 °C warmer"), "5.4 °F warmer")
+        finally:
+            display.temp_unit = old
+        prof = {"dark": {"by_temp": [{"temp_c": -10, "value": 0.002}, {"temp_c": -5, "value": 0.004}]}}
+        rec = instrument.dark_at_temp(prof, None, 0.0)
+        self.assertIn("measured at -10 °C and -5 °C", rec.get("note") or "")

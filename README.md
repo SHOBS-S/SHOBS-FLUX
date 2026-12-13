@@ -86,19 +86,25 @@ Highlights:
 - **Dates and temperatures as settings**, as in SHOBS-SCHED: on the Credits and sources page, **Dates** (Wed 04 Nov,
   Wed Nov 04 or Wed 2026-11-04) and **Temperatures** (°C or °F). Every date and temperature FLUX shows follows them;
   what FLUX saves stays ISO dates and °C, so the other SHOBS apps read it unchanged.
-- **12- and 14-bit cameras with no saved profile**: the header's EGAIN (and a maker's chart) is per the camera's own
+- **12- and 14-bit cameras with no bench run**: the header's EGAIN (and a maker's chart) is per the camera's own
   ADU, so FLUX now divides it by the file's step (16 or 4). Electrons, the sky, SNR and the worked-out bias were
-  16× (or 4×) out before.
+  16× (or 4×) out before. A starting profile saved by an older FLUX is divided the same way, a new one records the
+  step, and Check image says the division in a line (and, once the bias is measured, checks it against the sky
+  noise). The maker's gain beside a measured one (Spec curves, History, the report) is on the same scale.
 - **The night's date** of a FLUX folder run follows the site's longitude: one local night is one date anywhere
-  (it was a day early, and could split in two, east of about UTC+8).
+  (it was a day early, and could split in two, east of about UTC+8; in the western Americas a session that starts
+  in the small hours, after 12:00 UTC, was dated the next day and is now dated the evening it belongs to).
 - **Linear limit**: when both answers are "at least" levels, the higher is used, so a dim color whose own ladder
   stopped early no longer gets a low limit that SHOBS-P and SHOBS-SCHED then cut exposures by.
 - **Full well** from a ladder whose brightest pair only grazes the ADC's top now reads the top, not 1–2 % low.
 - **Read-noise-limited** is a plain note, not a ⚠: it is normal for bright stars on short exposures.
-- **Buttons** darken and look pushed in while pressed, and look grayed when disabled, as in the other SHOBS apps.
+- **Buttons** darken while pressed (and all but the flat sidebar buttons look pushed in), and look grayed when
+  disabled, as in the other SHOBS apps.
 - Check image's Star box says what it measures: **Star's light (all of it)** and its **95 %-light radius**.
 - Clearer bench-run words (a mono camera's linear limit, a tiny exposure-timing offset); "color" spelled one way;
   the gain's count is the pairs used in its fit; a camera that writes only SENSOR-TEMP gets its temperature recorded.
+- US spelling throughout (cataloged, gray, center, neighbor), also in notes saved by an older FLUX; a date that is
+  part of a file or folder name is never respelled.
 - The self-test ends with `RESULT: ALL PASSED` (or `RESULT: N FAILED: …`), checks the shared files, and finds a
   moved Windows Downloads folder; the Mac gets **Create shortcut.command** (an app for the Dock); the installers and
   start files are the ones all SHOBS apps share (shared files at kit 1.0.5: `shobs_data_link.py` 1.2.1, whose

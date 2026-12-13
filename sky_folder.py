@@ -242,14 +242,15 @@ def _lights(folder: str):
     return lights, others
 
 
-def scan(folder: str) -> dict:
+def scan(folder: str, site: dict | None = None) -> dict:
     """A quick look at a folder (headers only) for the Sky page before Run: {"folder", "n_files", "n_lights",
     "others" {kind: count}, "osc" (True / False), "bayer", "filters" {FILTER: count}, "bands" {band: count},
     "band" (mono: the band a run measures; None for color, where the page's color choice decides),
     "n_wcs" (lights with a plate solution), "has_wcs" = "solved" (all of them), "projection" ('TAN', 'TAN-SIP', ''
     for none; 'TAN-SIP/TAN' when they differ, the most common first), "has_pointing", "target", "night",
     "exposures" [s], "camera", "camera_id" (the setup's camera id), "focal" (median FOCALLEN, mm, or None),
-    "lines" [(kind, text)]}. SkyFolderError when there are no light frames."""
+    "lines" [(kind, text)]}. site {lat, lon, ...}: the Sky page's site, for the night's date when no frame says
+    its SITELONG (as the run). SkyFolderError when there are no light frames."""
     if not folder or not os.path.isdir(folder):
         raise SkyFolderError("That folder is not there.")
     files = fr.list_frames(folder)
@@ -269,8 +270,9 @@ def scan(folder: str) -> dict:
     projs = Counter(p for p in (projection_of(h) for h in heads) if p)
     projection = "/".join(p for p, _n in projs.most_common())
     jds = [j for j in (jd_mid_of(h) for h in heads[:1] + heads[-1:]) if j]
-    lon_h = next((x for x in (_angle_key(h, "SITELONG", "LONG-OBS", "OBSLONG") for h in heads[:1]) if x is not None),
-                 None)
+    # 1.3.0 (Fable F130-10): the night's longitude as the run takes it: a frame's SITELONG, else the page's site
+    lon_h = next((x for x in (_angle_key(h, "SITELONG", "LONG-OBS", "OBSLONG") for h in heads) if x is not None),
+                 onsky._f((site or {}).get("lon")))
     night = onsky.night_of(min(jds), lon_h) if jds else ""      # 1.3.0 (FLUX-2): the site's local night
     target = Counter(_str(h, "OBJECT") or "" for h in heads).most_common(1)[0][0] or os.path.basename(
         os.path.normpath(folder))

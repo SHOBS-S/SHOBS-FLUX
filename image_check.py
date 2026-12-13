@@ -595,8 +595,47 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
                             f"of {rn:.2g} e⁻ ({ratio:.1f}×). Normal for short exposures on bright stars; for faint "
                             "stars, longer exposures (or binning) would help.",
                     why="read-noise-limited")
+    # 1.3.0 (Fable F130-9, F130-11): a 12- or 14-bit camera's EGAIN (or chart gain) is taken as per the camera's own
+    # ADU and divided by the file's step. Say so in a line, and where the bias is known, test it against the sky
+    # noise: a capture program that writes EGAIN per 16-bit FILE ADU fits the undivided gain better.
+    g_rec = cam.records.get("gain_e_per_adu") or {}
+    step = int(frame.adu_step or 1)
+    egain_fits_raw = None
+    if step > 1 and g_rec.get("source") in ("header", "spec") and gain > 0:
+        what = "EGAIN" if g_rec.get("source") == "header" else "the maker's chart"
+        raw = gain * step
+        hg = sp._finite(frame.setup.get("e_per_adu"))
+        if g_rec.get("source") == "header" and hg and abs(hg / step / gain - 1) < 1e-3:
+            raw = hg                                   # the header's own figure, not gain × step re-rounded
+        bits = fr.native_bits(step)
+        line = (f"Gain: {what} {raw:.4g} ÷ {step} = {gain:.4g} e⁻ per file ADU ({bits}-bit camera, the file "
+                f"steps by {step}; {what} is taken as per the camera's own ADU, as ZWO and most drivers write it).")
+        if res.bias[1] not in ("derived", "none", "estimate"):
+            def ratios(g):
+                out = []
+                for c in res.channels.values():
+                    se = max(0.0, (c["sky_adu"] - bias) * g)
+                    pred = math.sqrt(se + rn * rn + dark * (t_exp or 0)) / g
+                    if pred > 0:
+                        out.append(c["noise_adu"] / pred)
+                return out
+            r_div, r_raw = ratios(gain), ratios(raw)
+            if r_div and r_raw:
+                err_div = max(abs(math.log(r)) for r in r_div)
+                err_raw = max(abs(math.log(r)) for r in r_raw)
+                egain_fits_raw = err_raw < err_div and err_div > math.log(1.33)
+                if egain_fits_raw:
+                    res.add("warn", f"⚠ The sky noise fits {what} {raw:.4g} per FILE ADU, not ÷ {step} "
+                                    f"(measured / predicted {', '.join(f'{r:.2f}' for r in r_raw)} against "
+                                    f"{', '.join(f'{r:.2f}' for r in r_div)}): this capture program may write "
+                                    "EGAIN per 16-bit file ADU. A bench run (Camera page) measures the gain.",
+                            why="EGAIN may already be per file ADU")
+                else:
+                    res.add("info", line[:-1] + "; the sky noise agrees.")
+        else:
+            res.add("info", line)
     # the noise check needs a known bias (else the bias came from the noise itself)
-    if res.bias[1] not in ("derived", "none", "estimate"):
+    if res.bias[1] not in ("derived", "none", "estimate") and not egain_fits_raw:
         bad = [(ch, c["noise_adu"] / c["pred_noise_adu"]) for ch, c in res.channels.items()
                if c["pred_noise_adu"] > 0]
         off = [(ch, r) for ch, r in bad if not (0.75 <= r <= 1.33)]

@@ -75,7 +75,7 @@ class TestSkyPageNote(TempData):
         super().tearDown()
 
     def _scan(self, folder):
-        fake = types.SimpleNamespace(scan=lambda f: {"n_lights": 60, "osc": True, "band": None, "solved": True,
+        fake = types.SimpleNamespace(scan=lambda f, **_kw: {"n_lights": 60, "osc": True, "band": None, "solved": True,
                                                        "night": "2026-12-02", "target": "S033"})
         with mock.patch.dict(sys.modules, {"sky_folder": fake}):
             self.app.show_page(2)

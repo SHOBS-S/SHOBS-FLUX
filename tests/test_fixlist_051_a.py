@@ -258,7 +258,7 @@ class TestSkyPageFolder(TempData):
             calls.setdefault("saved", []).append(synth_sky.write_log(doc))
             return calls["saved"][-1]
 
-        def scan(folder):
+        def scan(folder, **_kw):
             return {"n_lights": 60, "osc": True, "band": None, "solved": True, "n_wcs": 60,
                     "projection": "TAN-SIP", "night": night_, "target": "M 45_1-1",
                     "camera_id": synth_sky.ZWO["camera_id"], "focal": 2900.0}

@@ -97,8 +97,12 @@ bias level, saturation, linear limit, full well, dark current and the others, ea
 *header*, *spec*, *estimate*, *you*, *worked out*; chapter 1). When a camera profile matches the frame's camera, gain,
 offset and binning, its values are used. Otherwise they come from the header and the maker's spec. The header's
 **EGAIN** and the maker's charts give the gain per the camera's own ADU; a 12- or 14-bit camera's file counts in
-steps of 16 or 4, so SHOBS-FLUX divides them by that step to get the gain per file ADU (the value's note says
-*÷ 16* or *÷ 4*), as the bench run measures it.
+steps of 16 or 4, so SHOBS-FLUX divides them by that step to get the gain per file ADU, as the bench run measures
+it. A line in the Findings says so, for example *Gain: EGAIN 4 ÷ 16 = 0.25 e⁻ per file ADU*. Once bias frames have
+measured the bias level, the line also checks the division against the sky noise (*the sky noise agrees*); if the
+noise fits the undivided gain better, a ⚠ says your capture program may write EGAIN per file ADU already, and a
+bench run settles it. A starting profile saved by an older SHOBS-FLUX holds the undivided EGAIN; it is divided
+the same way wherever it is read.
 
 If the frame's sensor temperature differs from the one the dark current was measured at, the dark current is read
 at the frame's own temperature from the dark run's curve (chapter 6).

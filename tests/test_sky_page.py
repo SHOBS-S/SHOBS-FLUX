@@ -296,7 +296,7 @@ class TestSkyPage(TempData):
             calls["saved"] = synth_sky.write_log(doc)
             return calls["saved"]
 
-        def scan(folder):
+        def scan(folder, **_kw):
             return {"n_lights": 60, "osc": True, "band": None, "solved": True, "night": "2026-10-22",
                     "target": "Test Star"}
 
@@ -338,7 +338,7 @@ class TestSkyPage(TempData):
                        elevation_m=None, variables=None):
             raise SkyFolderError("no light in this folder has a plate solution")
 
-        fake = types.SimpleNamespace(run_folder=run_folder, save_log=None, scan=lambda f: {}, SkyFolderError=SkyFolderError)
+        fake = types.SimpleNamespace(run_folder=run_folder, save_log=None, scan=lambda f, **_kw: {}, SkyFolderError=SkyFolderError)
         folder = self.path("lights")
         os.makedirs(folder)
         with mock.patch.dict(sys.modules, {"sky_folder": fake}):

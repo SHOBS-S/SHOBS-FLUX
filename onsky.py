@@ -537,10 +537,13 @@ def night_of(jd: float, lon_deg=None) -> str:
 
     1.3.0 (Fable FLUX-2): with the site's longitude (degrees, east +) it is the local solar date 12 h earlier, the
     UTC date of JD + longitude/360 − 0.5 d, so every hour of one local night gets one date wherever the site is.
-    Without a longitude: the UTC date of JD − 12 h, as before (and as SHOBS-P names its logs), which is the same date
-    for sites west of about UTC+8 but a day early, and can split one night in two, east of it (Australia, East
-    Asia). A log's own night (SHOBS-P writes it) is never renamed: this names FLUX's folder runs, and a log with
-    none."""
+    Without a longitude: the UTC date of JD − 12 h, as before (and as SHOBS-P names its logs). The old rule changed
+    date at 12:00 UTC: local noon-ish in Europe, but 04:00 PST and 02:00 HST, so in the western Americas a session
+    STARTING after that hour (Los Angeles from 04:00, Hawaii from 02:00) was dated the next day and is now dated the
+    evening before; a SHOBS-P log of such a session keeps its own date. East of about UTC+8 (Australia, East Asia)
+    the old rule was a day early and could split one night in two. A log's own night (SHOBS-P writes it) is never
+    renamed: this names FLUX's folder runs, and a log with none. Longitude +180 and −180 are the same place on
+    either side of the date line, so they give dates a day apart; that is the date line, not a fault."""
     from datetime import datetime, timedelta, timezone
     lon = _f(lon_deg)
     shift = (lon / 360.0) if lon is not None and -180.0 <= lon <= 360.0 else 0.0

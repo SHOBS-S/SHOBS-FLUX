@@ -223,7 +223,7 @@ class TestTelescopePerSetup(_AppCase):
         self.assertEqual(page._tel_owner[0], key[0])
         folder = self.path("moeller")
         os.makedirs(folder)
-        fake = types.SimpleNamespace(scan=lambda f: {"n_lights": 128, "osc": False, "band": "SI",
+        fake = types.SimpleNamespace(scan=lambda f, **_kw: {"n_lights": 128, "osc": False, "band": "SI",
                                                      "camera_id": "andor-ikon", "focal": 4250.0})
         with mock.patch.dict(sys.modules, {"sky_folder": fake}):
             page.source_var.set(sky_page.SOURCES[1][0])
@@ -260,7 +260,7 @@ class TestTelescopePerSetup(_AppCase):
     def test_failed_scan_refuses_the_run(self):
         import sky_page
 
-        def scan(_f):
+        def scan(_f, **_kw):
             raise RuntimeError("unreadable")
         folder = self.path("odd")
         os.makedirs(folder)

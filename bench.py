@@ -1420,8 +1420,13 @@ def _findings(res: BenchResult, sc: Scan) -> None:
                           f"between {res.linear_limit_adu:,.0f} and {res.saturation_adu:,.0f} ADU would find where it "
                           "bends.")
         elif res.linear_is_bound:
+            # 1.3.0 (Fable F130-12): each color's OWN last pair, not the camera's level it was lifted to
+            def reach(ch):
+                return ch.ladder_limit_adu if math.isfinite(ch.ladder_limit_adu) else ch.linear_limit_adu
+            own = ", ".join(f"{c} {reach(res.channels[c]):,.0f}+"
+                            for c in chans if math.isfinite(reach(res.channels[c])))
             res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU: every color stayed within "
-                          f"±{LIN_TOL_PCT:g} % of a straight line right up to its last unsaturated pair ({per}). One "
+                          f"±{LIN_TOL_PCT:g} % of a straight line right up to its last unsaturated pair ({own}). One "
                           "ADC reads all colors, so the highest of those holds for the camera. A few pairs between "
                           f"{res.linear_limit_adu:,.0f} and {res.saturation_adu:,.0f} ADU would find where it bends.")
         else:

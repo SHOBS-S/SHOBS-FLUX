@@ -717,10 +717,12 @@ class SkyPage:
         self._scanning = folder
         self._scan_failed = None
 
+        site = self._site()                # read here, on the window's thread (1.3.0, Fable F130-10)
+
         def work(step):
             step(f"Looking at {os.path.basename(folder)}")
             import sky_folder
-            info = sky_folder.scan(folder)
+            info = sky_folder.scan(folder, site=site)
             try:   # 1.2.0 (SHOBS-DATA M6): SHOBS-DATA's quality check of these lights, said as a plain note
                 words = quality_words(data_link.find_quality(folder))
             except Exception:

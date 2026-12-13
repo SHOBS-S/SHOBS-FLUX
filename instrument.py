@@ -270,7 +270,8 @@ def dark_at_temp(profile: dict | None, spec: dict | None, temp_c: float) -> dict
     if len(firm) >= 2 and max(temps) - min(temps) >= 4.0:
         v = dark_from_curve([[p["temp_c"], p["value"]] for p in firm], temp_c)
         outside = temp_c < min(temps) or temp_c > max(temps)
-        how = ("measured at " + " and ".join(f"{t:g}" for t in sorted(temps)) + " °C" +
+        how = ("measured at " + " and ".join(f"{t:g} °C" for t in sorted(temps)) +   # 1.3.0 (F130-12): each with
+                                                                                     # its unit, so °F converts all
                (", carried on past them" if outside else ""))
     else:
         p0 = near
