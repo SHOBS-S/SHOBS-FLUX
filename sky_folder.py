@@ -15,13 +15,13 @@ level (bias taken off) is written with it too, for the noise terms (onsky: the s
 
 HOW MANY FRAMES. Every light is measured (0.6.0; before, at most 150, every Nth). Only a folder of more than
 MAX_FRAMES lights is cut down, and then to runs of consecutive frames spread through the night, never every Nth, so
-the scintillation (C_Y) still compares each frame with its true neighbour.
+the scintillation (C_Y) still compares each frame with its true neighbor.
 
 WHERE THE STARS ARE. A plate solution in the header (ASIAIR writes one, with SIP terms) is used on the raw pixels. A
 measured pixel (xc, yc) sits at raw (2 xc + dx, 2 yc + dy), 0-based, where (dx, dy) is the mean place of the color's
 pixels in the cell (green 0.5, 0.5; red and blue their own corner). Without a solution the first frame is matched to
-the catalog blind: centre from RA/DEC (or OBJCTRA/OBJCTDEC), pixel scale from XPIXSZ and FOCALLEN, every rotation in 1°
-steps and both mirror states, voting on the offsets between the brightest detected and catalogued stars, then a
+the catalog blind: center from RA/DEC (or OBJCTRA/OBJCTDEC), pixel scale from XPIXSZ and FOCALLEN, every rotation in 1°
+steps and both mirror states, voting on the offsets between the brightest detected and cataloged stars, then a
 least-squares fit that must hold at least 8 stars within 2 pixels. Later frames without their own solution are
 followed from the first by the shift (and small turn) of its brightest stars.
 
@@ -30,7 +30,7 @@ frame with room for the sky ring, no other star within 2.5 aperture radii bright
 not a known variable (VSX, within 5″), the 60 brightest. The aperture radius is twice the first frame's median FWHM
 (at least 3 measured pixels), the ring from 4 to 12 pixels beyond it, fixed for the run.
 
-Per frame: mid-exposure JD (DATE-AVG, else DATE-OBS + EXPTIME/2), airmass (AIRMASS, else from the solved centre and
+Per frame: mid-exposure JD (DATE-AVG, else DATE-OBS + EXPTIME/2), airmass (AIRMASS, else from the solved center and
 the site, Kasten & Young 1989), focus, pier side (frames after a change of side are segment "flip"), FWHM (median
 Gaussian fit of up to 20 bright stars), sky. A frame whose stars cannot be found, or where fewer than 30 % of them show
 (clouds), is left out with a line saying so."""
@@ -52,14 +52,14 @@ import image_check as ic
 import onsky
 import shobs_profile as sp
 
-MAX_STARS = 60                # catalogued stars measured
-CROWD_RADII = 2.5             # a brighter neighbour within this many aperture radii makes a star crowded
+MAX_STARS = 60                # cataloged stars measured
+CROWD_RADII = 2.5             # a brighter neighbor within this many aperture radii makes a star crowded
 CROWD_MAG = 2.5               # "brighter" = brighter than the star's magnitude + this
 VSX_ARCSEC = 5.0
 SKY_GAP, SKY_WIDTH = 4.0, 8.0  # the sky ring starts this far beyond the aperture and is this wide (measured px)
 MIN_APERTURE = 3.0
 APERTURE_FWHM = 2.5           # aperture radius in FWHMs (each frame's own: ~99 % of a star's light)
-CENTROID_PX = 3.0             # a star's centre may move this far from its predicted place
+CENTROID_PX = 3.0             # a star's center may move this far from its predicted place
 RECENTRE_PX = 0.5             # stars found off their places by this much (all together): apertures moved, measured again
 FOUND_FRACTION = 0.30         # a frame where fewer of its stars show is clouded
 BLIND_MIN_MATCH = 8
@@ -84,7 +84,7 @@ class FolderResult:
     doc: dict | None = None
     lines: list = field(default_factory=list)      # (kind, text): bad / warn / ok / info
     n_frames: int = 0                              # frames in the log
-    n_matched: int = 0                             # catalogued stars measured
+    n_matched: int = 0                             # cataloged stars measured
     band: str = ""
     target: str = ""
     night: str = ""
@@ -185,7 +185,7 @@ def airmass_kasten_young(alt_deg):
 
 
 def airmass_of(ra, dec, jds, lat, lon, elevation_m=0.0) -> np.ndarray:
-    """Airmass of (ra, dec) at each JD from a site (degrees, metres)."""
+    """Airmass of (ra, dec) at each JD from a site (degrees, meters)."""
     from astropy import units as u
     from astropy.coordinates import AltAz, EarthLocation, SkyCoord
     from astropy.time import Time
@@ -242,14 +242,15 @@ def _lights(folder: str):
     return lights, others
 
 
-def scan(folder: str) -> dict:
+def scan(folder: str, site: dict | None = None) -> dict:
     """A quick look at a folder (headers only) for the Sky page before Run: {"folder", "n_files", "n_lights",
     "others" {kind: count}, "osc" (True / False), "bayer", "filters" {FILTER: count}, "bands" {band: count},
     "band" (mono: the band a run measures; None for color, where the page's color choice decides),
     "n_wcs" (lights with a plate solution), "has_wcs" = "solved" (all of them), "projection" ('TAN', 'TAN-SIP', ''
     for none; 'TAN-SIP/TAN' when they differ, the most common first), "has_pointing", "target", "night",
     "exposures" [s], "camera", "camera_id" (the setup's camera id), "focal" (median FOCALLEN, mm, or None),
-    "lines" [(kind, text)]}. SkyFolderError when there are no light frames."""
+    "lines" [(kind, text)]}. site {lat, lon, ...}: the Sky page's site, for the night's date when no frame says
+    its SITELONG (as the run). SkyFolderError when there are no light frames."""
     if not folder or not os.path.isdir(folder):
         raise SkyFolderError("That folder is not there.")
     files = fr.list_frames(folder)
@@ -269,7 +270,10 @@ def scan(folder: str) -> dict:
     projs = Counter(p for p in (projection_of(h) for h in heads) if p)
     projection = "/".join(p for p, _n in projs.most_common())
     jds = [j for j in (jd_mid_of(h) for h in heads[:1] + heads[-1:]) if j]
-    night = onsky.night_of(min(jds)) if jds else ""
+    # 1.3.0 (Fable F130-10): the night's longitude as the run takes it: a frame's SITELONG, else the page's site
+    lon_h = next((x for x in (_angle_key(h, "SITELONG", "LONG-OBS", "OBSLONG") for h in heads) if x is not None),
+                 onsky._f((site or {}).get("lon")))
+    night = onsky.night_of(min(jds), lon_h) if jds else ""      # 1.3.0 (FLUX-2): the site's local night
     target = Counter(_str(h, "OBJECT") or "" for h in heads).most_common(1)[0][0] or os.path.basename(
         os.path.normpath(folder))
     exps = sorted({round(e, 3) for e in (fr.exptime_of(h) for h in heads) if e is not None})
@@ -462,7 +466,7 @@ class Image:
 
 
 def _centroid(img, x, y, r, sky, noise):
-    """Light-weighted centre within r of (x, y) (twice); None when there is no light."""
+    """Light-weighted center within r of (x, y) (twice); None when there is no light."""
     R = int(math.ceil(r)) + 1
     h, w = img.shape
     x0, y0 = int(round(x)) - R, int(round(y)) - R
@@ -551,7 +555,7 @@ def _common_offset(m: dict, names, xy):
 
 
 def _detect(im: Image, n: int):
-    """The n brightest star-like peaks, centred: (N, 2) measured pixels."""
+    """The n brightest star-like peaks, centered: (N, 2) measured pixels."""
     src = ic.detect_sources(im.img, max_sources=n)
     out = []
     for x, y, _ in src:
@@ -750,7 +754,7 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
         L.append(("info", f"{n_all} light frames, more than {max_frames}: {len(lights)} are measured, in "
                           f"{_plural(len(runs), 'run')} of about {round(len(lights) / len(runs))} consecutive frames "
                           "spread through the night (consecutive, so the scintillation C_Y compares each frame with "
-                          "its true neighbour; the time between frames is from all of them)."))
+                          "its true neighbor; the time between frames is from all of them)."))
     cat_band = catalogs.catalog_band(band)
     res.band = band
     color = channel if osc else "M"
@@ -788,6 +792,12 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
         raise SkyFolderError("The first light frames cannot be read.")
     lights = lights[first_i:]
     im0 = Image(f0.data, f0.bayer if osc else None, channel if osc else "L")
+    step0 = int(getattr(f0, "adu_step", 1) or 1)
+    if step0 > 1:
+        # 1.3.0 (Fable FLUX-1, F130-1): EGAIN, and a starting profile's EGAIN or spec gain, are per the camera's own
+        # ADU; this 12- or 14-bit camera's file steps by step0. The profile's read noise and linear limit are kept.
+        nums = onsky.camera_numbers(cam, color, key0.get("e_per_adu"), step0)
+        gain = nums["gain"]
     precal = _calibrated(f0.header, f0.history, f0.float_samples)
     if precal:
         L.append(("warn", "⚠ These frames were calibrated by other software (the header says so): their flux scale "
@@ -931,13 +941,13 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
         if len(chosen) >= MAX_STARS:
             break
     if len(chosen) < 3:
-        raise SkyFolderError("Too few uncrowded catalogued stars fall inside the frame to measure.")
+        raise SkyFolderError("Too few uncrowded cataloged stars fall inside the frame to measure.")
     sel = [stars_cat[i] for i in chosen]
     names = [s["name"] for s in sel]
     sel_ra = np.array([s["ra"] for s in sel])
     sel_dec = np.array([s["dec"] for s in sel])
     ref_xy = xy_s[chosen]
-    words = [f"{len(sel)} catalogued stars measured"]
+    words = [f"{len(sel)} cataloged stars measured"]
     if n_crowd:
         words.append(f"{n_crowd} left out as crowded")
     if n_var:
@@ -1018,7 +1028,7 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
                 flipped = abs(math.degrees(math.atan2(Tk[0][1, 0], Tk[0][0, 0]))) > 90
             m = _measure_all(im, names, xy, r_ap, rin, rout)
             # the stars sit where they sit: when they are found off their predicted places by the same amount,
-            # move every aperture by it and measure again (a fixed aperture off-centre loses light)
+            # move every aperture by it and measure again (a fixed aperture off-center loses light)
             for _again in range(3):
                 off = _common_offset(m, names, xy)
                 if off is None or math.hypot(*off) < RECENTRE_PX:
@@ -1080,7 +1090,7 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
                              "sky": _rnd(max(ring, 0.0), 3) if ring is not None else None}
         out_frames.append({"file": f.name, "jd_mid": round(float(jd), 6), "airmass": fr.hfloat(f.header, "AIRMASS"),
                            "exptime_s": float(exptime), "focuspos": fr.hfloat(f.header, "FOCUSPOS", "FOCPOS"),
-                           "pierside": pier, "ccd_temp_c": fr.hfloat(f.header, "CCD-TEMP"), "segment": seg,
+                           "pierside": pier, "ccd_temp_c": fr.hfloat(f.header, *fr.TEMP_KEYS), "segment": seg,
                            "fwhm_px": _rnd(np.median(fw), 3) if fw else None, "sky": _rnd(sky, 3), "flag": "",
                            "aperture_px": r_k,
                            "precalibrated": bool(cal), "stars": stars_k,
@@ -1118,6 +1128,10 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
             L.append(("warn", "⚠ The frames have no AIRMASS and no site position (SITELAT/SITELONG): type the site's "
                               "latitude and longitude on the Sky page so the airmass, and so the extinction, can be "
                               "worked out."))
+    # 1.3.0 (Fable FLUX-2): the night by the site's longitude (the frames' SITELONG, else the Sky page's site);
+    # read here, before each frame's _site is dropped below
+    night_lon = next((fm["_site"][1] for fm in out_frames if fm.get("_site") and fm["_site"][1] is not None),
+                     onsky._f((site or {}).get("lon")))
     for fm in out_frames:
         fm.pop("_site", None)
 
@@ -1143,12 +1157,13 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
                   ", ".join(f"{n} {k}" for k, n in sorted(others.items())) + "."))
 
     import settings
-    night = onsky.night_of(min(fm["jd_mid"] for fm in out_frames))
+    night = onsky.night_of(min(fm["jd_mid"] for fm in out_frames), night_lon)
     run_id = f"flux-{datetime.now().strftime('%Y%m%dT%H%M%S')}-{secrets.token_hex(2)}"
     setup = {"instrume": key0.get("instrume"), "gain_setting": key0.get("gain_setting"), "offset": key0.get("offset"),
              "camera_binning": binning, "camera_id": cam_id, "focal_header_mm": focal,
              "telescop_header": key0.get("telescop_header"), "pixel_um": key0.get("pixel_um"),
-             "e_per_adu_header": key0.get("e_per_adu"), "bayer_pattern": bayer if osc else None}
+             "e_per_adu_header": key0.get("e_per_adu"), "bayer_pattern": bayer if osc else None,
+             "adu_step": step0}       # 1.3.0 (FLUX-1): so a reader divides EGAIN (per the camera's ADU) by it
     measurement = {"debayer_mode": None, "software_binning": 1, "raw_px_per_px": im0.f,
                    "raw_px_summed": im0.n_sum,            # raw pixels in one measured pixel (read noise, #1)
                    "aperture_radius_px": r_ap, "sky_inner_px": round(rin, 2), "sky_outer_px": round(rout, 2),
@@ -1171,7 +1186,7 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
     res.n_matched = len(sel)
     res.night = night
     L.insert(0, ("ok", f"✔ {len(out_frames)} of {n_lights} frames measured in {onsky.BAND_WORDS.get(band, band)}, "
-                       f"{len(sel)} catalogued stars, night of {night}."))
+                       f"{len(sel)} cataloged stars, night of {night}."))
     return res
 
 

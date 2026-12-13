@@ -79,6 +79,9 @@ def s1_environment():
     say(f"  Tk {tkinter.TkVersion}")
     import shobs_profile as sp
     check("data folder points at the test folder", sp.data_dir().startswith(TMP))
+    import shared_check   # kit 1.0.4: the shared files re-hashed against shared_manifest.json (as SHOBS-P's, SCHED's)
+    problems = shared_check.check()
+    check("shared files match shared_manifest.json", problems == [], "; ".join(problems))
 
 
 def s2_profiles():
@@ -130,10 +133,16 @@ def s3_check():
     data, hdr = synth.make_star_frame(shape=shape, sky_e=40, donut=True, stars=synth.star_list(shape, 8, 4e5,
                                                                                                margin=80))
     res = ic.check_image(synth.write_fits(os.path.join(TMP, "donut.fit"), data, hdr))
-    check("defocused donut stars recognised", any("donut" in t.lower() for _k, t in res.lines))
+    check("defocused donut stars recognized", any("donut" in t.lower() for _k, t in res.lines))
     data, hdr = synth.make_star_frame(shape=shape, sky_e=4000, adu_step=16, gain=1.0, stars=[])
     f = fr.read_frame(synth.write_fits(os.path.join(TMP, "12bit.fit"), data, hdr))
-    check("12-bit camera scaled to 16 bits recognised", f.adu_step == 16)
+    check("12-bit camera scaled to 16 bits recognized", f.adu_step == 16)
+    # 1.3.0 (Fable FLUX-1): EGAIN is per the camera's own ADU; per file ADU it is EGAIN / 16 for a 12-bit camera
+    d12, h12 = synth.make_star_frame(shape=shape, sky_e=60.0, gain=0.25, read_noise=3.0, bias=500.0, adu_step=16,
+                                     stars=synth.star_list(shape, 12, brightest=2e5))
+    r12 = ic.check_image(synth.write_fits(os.path.join(TMP, "12bit_egain.fit"), d12, h12))
+    s12 = min(c["sky_e"] for c in r12.channels.values())
+    check(f"12-bit camera, EGAIN per its own ADU: sky {s12:.0f} e⁻/px (true 60)", abs(s12 - 60.0) < 12.0)
     p = synth.write_fits(os.path.join(TMP, "cut.fit"), data, hdr, cut_short=True)
     try:
         fr.read_frame(p)
@@ -164,7 +173,7 @@ def s3b_bench():
     r = bench.run_bench(mono, "Central 50 %")
     check("mono 12-bit camera: gain per file ADU, step 16", r.adu_step == 16 and list(r.channels) == ["L"]
           and abs(r.gain / t["gain"] - 1) < 0.04)
-    # 1.0.0: an unsteady, colour-drifting panel with a step at one rung; the colour ratio must still find the bend
+    # 1.0.0: an unsteady, color-drifting panel with a step at one rung; the color ratio must still find the bend
     ex = ([2.0] + [0.1, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8] + [2.0] +
           [2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.2, 4.6] + [2.0])
     rates = {"R": 2800.0, "G": 4000.0, "B": 2000.0}
@@ -176,7 +185,7 @@ def s3b_bench():
                             color_drift={"R": 0.0005, "B": -0.0004}, jumps={8: 0.985, 14: 1.012}, frame_jitter=0.002)
     ru = bench.run_bench(shaky)
     truth = rs.channels["G"].ladder_limit_adu
-    check(f"colour ratio in unsteady light: {ru.linear_limit_adu:,.0f} ADU", ru.lin_method == "colour ratio"
+    check(f"color ratio in unsteady light: {ru.linear_limit_adu:,.0f} ADU", ru.lin_method == "color ratio"
           and ru.light_steady is False and abs(ru.linear_limit_adu - truth) < 3500,
           f"steady-light time ladder {truth:,.0f}; unsteady time ladder {ru.channels['G'].ladder_limit_adu:,.0f}")
     check("unsteady light: no timing offset saved", "exposure_offset_s" not in bench.measured_records(ru)[0])
@@ -475,19 +484,45 @@ def main() -> int:
     section("5  The window", s5_window)
     section("6  Your SHOBS data folder (read only)", s6_data_folder)
     say("")
-    say("ALL PASSED" if not FAILS else f"FAILED: {len(FAILS)}: " + "; ".join(FAILS))
-    text = OUT.getvalue()
+    # Fable X-5 / kit 1.0.4: one result line in all four SHOBS apps (as SHOBS-P's): "RESULT: ALL PASSED" or
+    # "RESULT: N FAILED: …"; exit codes 0 passed, 10 checks failed, 11 crashed (the launchers read both)
+    say("RESULT: " + ("ALL PASSED" if not FAILS else f"{len(FAILS)} FAILED: " + "; ".join(FAILS)))
+    _write_logs(OUT.getvalue())
+    shutil.rmtree(TMP, ignore_errors=True)
+    return 0 if not FAILS else 10
+
+
+def _downloads() -> str:
+    """The Downloads folder the app uses (Windows' known folder, even when moved to another drive), else home."""
+    try:
+        import tool_export
+        return tool_export.downloads_dir()
+    except Exception:
+        d = os.path.join(os.path.expanduser("~"), "Downloads")
+        return d if os.path.isdir(d) else os.path.expanduser("~")
+
+
+def _write_logs(text: str) -> None:
     for path in (os.path.join(HERE, "selftest_log.txt"),
-                 os.path.join(os.path.expanduser("~"), "Downloads", "SHOBS-FLUX_selftest_log.txt")):
+                 os.path.join(_downloads(), "SHOBS-FLUX_selftest_log.txt")):
         try:
             if os.path.isdir(os.path.dirname(path)):
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(text)
         except OSError:
             pass
-    shutil.rmtree(TMP, ignore_errors=True)
-    return 0 if not FAILS else 1
+
+
+def run() -> int:
+    try:
+        return main()
+    except Exception:
+        text = OUT.getvalue() + "\nCRASHED:\n" + traceback.format_exc()
+        print("CRASHED:\n" + traceback.format_exc())
+        _write_logs(text)
+        shutil.rmtree(TMP, ignore_errors=True)
+        return 11
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

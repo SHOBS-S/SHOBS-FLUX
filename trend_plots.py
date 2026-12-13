@@ -5,7 +5,7 @@ draw_trend(fig, points, words, unit, now=None, spec=None, event=None) fills a Fi
   dots          each night or run, with its error bar; on-sky nights that were not photometric are hollow, a night that
                 was only marginal (the zero point drifted) is orange
   dashed line   the value the profile holds now (blue, with its source)
-  dotted line   the maker's spec at this gain setting (grey), for camera values that have one
+  dotted line   the maker's spec at this gain setting (gray), for camera values that have one
   event         an optional date (a mirror cleaning, a collimation): a vertical line, and the mean before and after
 stamp(fig, version) writes "Created <DTG> · SHOBS-FLUX <version>" in the lower right corner for an exported PNG."""
 from __future__ import annotations
@@ -20,6 +20,12 @@ from sky_plots import BLUE, HINT, ORANGE
 
 SPEC_GREY = "#7a8a94"
 EVENT = "#6a1b9a"
+
+
+def _display_day(d) -> str:
+    """1.3.0 (FLUX-15): a date in the Dates choice."""
+    import display
+    return display.day(d)
 
 
 def _day(text):
@@ -141,7 +147,7 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
         ax.axhline(spec, color=SPEC_GREY, linewidth=1.2, linestyle=":", zorder=2, label=f"maker's spec {spec:g}")
     if event and _day(event):
         ev = _day(event)
-        ax.axvline(ev, color=EVENT, linewidth=1.2, zorder=2, label=f"event {ev:%d %b %Y}")
+        ax.axvline(ev, color=EVENT, linewidth=1.2, zorder=2, label=f"event {_display_day(ev)}")
         ba = before_after(pts, event)
         if ba:
             lo, hi = min(days + [ev]), max(days + [ev])
@@ -164,7 +170,7 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
 
 
 def stamp(fig, version: str, setup_words: str = ""):
-    """The DTG line on an exported picture (remove it afterwards: it is not shown on screen)."""
+    """The DTG line on an exported picture (remove it afterward: it is not shown on screen)."""
     import history
     text = f"Created {history.dtg()} · SHOBS-FLUX {version}"
     if setup_words:

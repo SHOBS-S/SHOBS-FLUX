@@ -17,7 +17,7 @@ the star size. One block per program, in that program's own field names and orde
                (the color the system profile measures: TG green, TR red, TB blue; none for a mono camera).
   HOPS         "Camera gain in e/ADU" and "Saturation limit, relatively to the full-well depth" (Photometry, advanced
                settings; the share is of HOPS's own limit, min(65535, 2^BITPIX − 1) of the file), "Star FWHM in
-               arcseconds (approximate)", "Binning (use 2 for coloured cameras)" (HOPS's own binning of the frames:
+               arcseconds (approximate)", "Binning (use 2 for colored cameras)" (HOPS's own binning of the frames:
                2 for a color camera, 1 for mono), and "Telescope Name" / "Camera Name" (observer information). HOPS
                asks for no read noise or dark current.
 
@@ -249,7 +249,7 @@ def text(doc: dict) -> str:
              ("Camera gain in e/ADU", g[0], g[1], None),
              ("Saturation limit, relatively to the full-well depth", *v["hops_sat"], lambda x: _num(x, 2)),
              ("Star FWHM in arcseconds (approximate)", *v["fwhm"], lambda x: _num(x, 1)),
-             ("Binning (use 2 for coloured cameras)", hb, "HOPS's binning of the frames: " +
+             ("Binning (use 2 for colored cameras)", hb, "HOPS's binning of the frames: " +
               ("2 for a color camera, as HOPS advises" if osc else "1 for a mono camera") +
               " (HOPS scales its saturation limit by it itself)", None),
              ("Telescope Name", *name_words(v["telescope_name"], "a camera profile has no telescope"
@@ -279,6 +279,34 @@ def default_name(doc: dict) -> str:
     return f"SHOBS-FLUX_{pid}_for_AIJ_EXOTIC_HOPS.txt"
 
 
+def _windows_downloads() -> str | None:
+    """The real Downloads known folder on Windows (it can be moved, e.g. to another drive), or None (as SHOBS-SCHED's)."""
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
+                        ("Data4", ctypes.c_ubyte * 8)]
+        u = uuid.UUID("{374DE290-123F-4565-9164-39C4925E467B}")      # FOLDERID_Downloads
+        g = GUID(u.fields[0], u.fields[1], u.fields[2], (ctypes.c_ubyte * 8).from_buffer_copy(u.bytes[8:]))
+        out = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(out)) != 0:
+            return None
+        path = out.value
+        ctypes.windll.ole32.CoTaskMemFree(out)
+        return path or None
+    except Exception:
+        return None
+
+
 def downloads_dir() -> str:
+    """The user's Downloads folder (Windows: the Downloads known folder, even when moved to another drive), else
+    ~/Downloads, else the home folder (kit 1.0.4 sync: as SHOBS-P's and SHOBS-SCHED's)."""
+    if os.name == "nt":
+        p = _windows_downloads()
+        if p and os.path.isdir(p):
+            return p
     d = os.path.join(os.path.expanduser("~"), "Downloads")
     return d if os.path.isdir(d) else os.path.expanduser("~")

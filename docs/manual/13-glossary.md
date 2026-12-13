@@ -19,7 +19,7 @@ one red, two green and one blue pixel.
 
 **C_Y.** See *scintillation*.
 
-**Colour ratio.** SHOBS-FLUX's way of finding a color camera's linear limit from the ratio of two colors in the same
+**Color ratio.** SHOBS-FLUX's way of finding a color camera's linear limit from the ratio of two colors in the same
 frame, which the light's brightness and drift cancel out of (chapter 5).
 
 **Dark current.** Electrons a pixel collects per second with no light, from the sensor's own heat. It roughly
@@ -67,9 +67,13 @@ proportion, within ±0.5 % (chapter 5). The most important number for photometry
 
 **Mono camera.** A camera with no color filters on its pixels; colors come from filters in front of it.
 
+**Night (its date).** A night is named by the local date it starts on. SHOBS-FLUX's own folder runs work it out
+from the site's longitude (the frames' SITELONG, else the Sky page's site), so every hour of one night gets one
+date anywhere in the world; a log from SHOBS-P keeps the night SHOBS-P gave it.
+
 **Offset.** The camera setting that lifts the zero level (the bias level) above zero, so no noise is cut off.
 
-**On-sky log.** The file SHOBS-P writes after each reduction (and SHOBS-FLUX after a folder run): every catalogued
+**On-sky log.** The file SHOBS-P writes after each reduction (and SHOBS-FLUX after a folder run): every cataloged
 star's light in every frame, the sky, the airmass and the seeing (chapter 7).
 
 **One-shot color (OSC).** A camera with a Bayer pattern, which records color in one frame.
@@ -102,6 +106,9 @@ exposure removes. **C_Y** is Young's coefficient for it (Young 1967; Osborn et a
 bigger aperture and a higher site.
 
 **Seeing.** How much the atmosphere blurs a star: its in-focus FWHM in arcseconds.
+
+**SHOBS-DATA.** The SHOBS program that files each night's frames in a library and checks their quality. SHOBS-FLUX
+can read its library folder and a night's quality verdict, a convenience only (chapter 1).
 
 **Shot noise.** The noise of counting light itself: the square root of the number of electrons.
 

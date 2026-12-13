@@ -22,7 +22,7 @@ import shobs_profile as sp
 import style
 from style import px
 
-CURVES = (("gain_e_per_adu", "Gain (e⁻/ADU) by gain setting", "Gain setting", "e⁻/ADU", True),
+CURVES = (("gain_e_per_adu", "Gain (e⁻ per camera ADU) by gain setting", "Gain setting", "e⁻ per camera ADU", True),
           ("read_noise_e", "Read noise (e⁻) by gain setting", "Gain setting", "e⁻", False),
           ("full_well_e", "Full well (e⁻) by gain setting", "Gain setting", "e⁻", True),
           ("dynamic_range_stops", "Dynamic range (stops) by gain setting", "Gain setting", "stops", False),
@@ -242,6 +242,8 @@ class SpecDialog(tk.Toplevel):
         self.choose(force=True)
 
     def _say(self, text):
+        import display                                 # 1.3.0 (Fable F130-36): the Dates / Temperatures choice
+        text = display.live(text) if text else text
         self.msg_var.set(text or "")
         try:
             self.msg.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")

@@ -14,6 +14,7 @@ import tkinter as tk
 from datetime import datetime, timedelta
 from tkinter import filedialog, messagebox, ttk
 
+import display      # 1.3.0 (FLUX-15): Dates and Temperatures choices
 import history
 import settings
 import shobs_profile as sp
@@ -26,11 +27,14 @@ MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", 
 
 
 def parse_date(text: str) -> str | None:
-    """'2026-10-30', '30 Oct 2026', '30Oct26', '10/30/2026' → '2026-10-30'; '' → ''; anything else → None."""
+    """'2026-10-30', '30 Oct 2026', 'Oct 30, 2026', '30Oct26', '10/30/2026' → '2026-10-30'; '' → ''; anything else
+    → None. Every form the Dates choice shows (1.3.0) reads back."""
     t = (text or "").strip()
     if not t:
         return ""
-    for fmt in ("%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%m/%d/%Y", "%d%b%y", "%d %b %y"):
+    t = re.sub(r"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+", "", t)       # 1.3.0: a date as FLUX shows it, weekday and all
+    for fmt in ("%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%m/%d/%Y", "%d%b%y", "%d %b %y", "%b %d, %Y", "%b %d %Y",
+                "%B %d, %Y"):
         try:
             return datetime.strptime(t, fmt).strftime("%Y-%m-%d")
         except ValueError:
@@ -92,7 +96,11 @@ def spec_value(setup: dict, key: str):
     import report
     inst = (doc.get("camera") or {}).get("instrume")
     spec = sp.find_spec(inst, (report.BUILTIN_SPECS,)) if inst else None
-    return sp.spec_at(spec, key, (doc.get("mode") or {}).get("gain_setting"))
+    v = sp.spec_at(spec, key, (doc.get("mode") or {}).get("gain_setting"))
+    if key == "gain_e_per_adu":
+        import instrument                      # 1.3.0 (Fable F130-3): per file ADU, as the measured points
+        v = instrument.spec_gain_per_file(v, doc)
+    return v
 
 
 def runs_for(setup: dict, removed: bool = False) -> list[dict]:
@@ -292,6 +300,17 @@ class HistoryPage:
         self._show()
         self.rejudge_older()
 
+    def redisplay(self):
+        """1.3.0 (FLUX-15): the Dates or Temperatures choice changed: the lists, labels and plot again, on the same
+        value (its label may have changed: a dark-current temperature now in °F)."""
+        idx = self.value_box.current()
+        self._show()
+        names = list(self.value_box.cget("values") or ())
+        if 0 <= idx < len(names) and self.value_box.current() != idx:
+            self.value_box.current(idx)
+            self.redraw()
+            self.show_runs()
+
     def rejudge_older(self) -> bool:
         """Runs logged by an older FLUX are judged again by today's rules (history.rejudge), on the busy bar, the
         first time the page opens after an update (and whenever a run with older rules turns up). True when started."""
@@ -407,7 +426,7 @@ class HistoryPage:
             self.to_var.set("")
         elif r != "These dates":
             days = {"Last 30 days": 30, "Last 90 days": 90, "Last year": 365}[r]
-            self.from_var.set((today - timedelta(days=days)).strftime("%Y-%m-%d"))
+            self.from_var.set(display.day(today - timedelta(days=days)))      # 1.3.0: the Dates choice
             self.to_var.set("")
         self._range_set = (self.from_var.get(), self.to_var.get())
         self.redraw()
@@ -436,7 +455,8 @@ class HistoryPage:
         for var, words in ((self.from_var, "From"), (self.to_var, "To"), (self.event_var, "Event")):
             d = parse_date(var.get())
             if d is None:
-                self.say(f"⚠ {words}: “{var.get().strip()}” is not a date (type it as 2026-10-30 or 30 Oct 2026).")
+                self.say(f"⚠ {words}: “{var.get().strip()}” is not a date (type it as "
+                         f"{display.ISO_EXAMPLE} or 30 Oct 2026).")
                 return None
             out.append(d)
         return tuple(out)
@@ -491,12 +511,12 @@ class HistoryPage:
             if ba:
                 e = ba["change_err"]
                 tp = trend_plots
-                notes.insert(0, f"Before {event}: {tp.num(ba['before']['mean'])} ({ba['before']['n']}); from it on: "
+                notes.insert(0, f"Before {display.day(event)}: {tp.num(ba['before']['mean'])} ({ba['before']['n']}); from it on: "
                              f"{tp.num(ba['after']['mean'])} ({ba['after']['n']}); change "
                              f"{tp.num(ba['change'], True)}" + (f" ± {tp.num(e)}" if e == e else "")
                              + (f" {uw}" if uw else "") + ".")
             else:
-                notes.insert(0, f"⚠ No point on one side of {event} in these dates, so there is no before / after "
+                notes.insert(0, f"⚠ No point on one side of {display.day(event)} in these dates, so there is no before / after "
                                 "yet.")
         if notes:
             self.say("  ".join(notes))
@@ -523,14 +543,16 @@ class HistoryPage:
         rows = runs_for(st, removed=self.removed_var.get())
         for r in rows:
             off = bool(r.get("removed"))
-            status = ("(taken off)  " if off else "") + history.status_text(r)
+            status = ("(taken off)  " if off else "") + display.text(history.status_text(r))
             if r["kind"] == "onsky" and history.judged_by(r):
                 status += f"  (judged by FLUX {history.judged_by(r)})"
             src = read_words(r, rows)
             if r.get("joined"):
                 src = f"{src}  ({r['joined']})"
+            started = str(r["started"])[:16].replace("T", " ")
             iid = tr.insert("", "end", values=(KIND_WORDS.get(r["kind"], r["kind"]),
-                                               str(r["started"])[:16].replace("T", " "), status, src),
+                                               (display.day(started[:10]) + started[10:]) if len(started) >= 10
+                                               else started, status, display.text(src)),
                             tags=("off",) if off else ())
             self.run_rows[iid] = r
         self._fit_status()
@@ -821,7 +843,8 @@ class ReportDialog(tk.Toplevel):
             return
         event = parse_date(self.event_var.get())
         if event is None:
-            self.say(f"✖ Event date: “{self.event_var.get().strip()}” is not a date (2026-10-30 or 30 Oct 2026).")
+            self.say(f"✖ Event date: “{self.event_var.get().strip()}” is not a date ("
+                     f"{display.ISO_EXAMPLE} or 30 Oct 2026).")
             return
         share = self.share_var.get()
         try:

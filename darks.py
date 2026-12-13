@@ -44,7 +44,7 @@ TEMP_GROUP_C = 2.0            # darks without SET-TEMP: sensor temperatures with
 SESSION_DRIFT_ADU = 0.5       # the bias level's typical move between sessions (ZWO / Sony CMOS, 16-bit files)
 SIGNIFICANT = 2.0             # a dark current below this many sigma is an upper limit
 HOT_SIGMA = 10.0              # hot pixel: this many stack-noise sigmas above the region's level
-GLOW_MIN_E = 2.0              # edge glow worth a line: this many electrons above the centre over the exposure
+GLOW_MIN_E = 2.0              # edge glow worth a line: this many electrons above the center over the exposure
 BIN = 8                       # whole frames are shrunk by this before the glow map (hot pixels then median out)
 MIN_SPAN_C = 4.0              # temperatures this far apart or more before a doubling is worked out from them
 NO_TEMP = float("nan")        # the one key for darks with no temperature in their header (one object: NaN ≠ NaN)
@@ -165,7 +165,7 @@ def _setup_word(h: dict) -> tuple:
 
 
 def _pick(frames_: list, n: int) -> list:
-    """n frames spread evenly through the shooting order (the first dark after a cool-down is not favoured)."""
+    """n frames spread evenly through the shooting order (the first dark after a cool-down is not favored)."""
     if len(frames_) <= n:
         return list(frames_)
     idx = np.unique(np.round(np.linspace(0, len(frames_) - 1, n)).astype(int))
@@ -237,10 +237,10 @@ def scan_darks(folder: str, bias_folder: str | None = None, step=None, max_per_e
         shape = (int(ny), int(nx)) if nx and ny else None
         when = str(h.get("DATE-OBS") or h.get("DATE") or "")
         infos.append(DarkFrame(p, kind, float(t or 0.0), h, shape, fr.bayer_of(h), when or os.path.basename(p),
-                               fr.hfloat(h, "CCD-TEMP", "CCD_TEMP", "SENSOR-TEMP"), fr.hfloat(h, "SET-TEMP")))
+                               fr.hfloat(h, *fr.TEMP_KEYS), fr.hfloat(h, "SET-TEMP")))
     if other:
         sc.notes.append(("info", "Left out, not darks or bias frames: " +
-                         ", ".join(f"{n} {k if k != 'unknown' else 'unlabelled'}" for k, n in sorted(other.items()))
+                         ", ".join(f"{n} {k if k != 'unknown' else 'unlabeled'}" for k, n in sorted(other.items()))
                          + " (FLUX reads IMAGETYP, or 'Dark' / 'Bias' in the file or folder name)."))
     darks = [f for f in infos if f.kind == "dark"]
     if not darks:
@@ -487,12 +487,12 @@ class DarkResult:
 
 # ---- the run -------------------------------------------------------------------------------------------------------
 
-def _gain_for(setup: dict, chans) -> tuple[dict, str, float]:
+def _gain_for(setup: dict, chans, adu_step: int = 1) -> tuple[dict, str, float]:
     """The gain to turn ADU into electrons: the camera profile's measured gain (per color when it has one), else the
-    header's EGAIN, the spec, or 1 (labelled)."""
+    header's EGAIN, the spec, or 1 (labeled)."""
     import instrument
     try:
-        cam = instrument.camera_in_use(setup)
+        cam = instrument.camera_in_use(setup, adu_step=adu_step)     # 1.3.0 (FLUX-1): EGAIN per file ADU
     except Exception:                                # a gain is needed, a broken profile must not stop the run
         cam = None
     g = cam.value("gain_e_per_adu") if cam else None
@@ -526,8 +526,6 @@ def run_darks(folder: str, region_name: str = bench.DEFAULT_REGION, step=None, s
     chans = ("R", "G", "B") if sc.bayer in fr.BAYER_PATTERNS else ("L",)
     for k, t in sc.notes:
         res.add(k, t)
-    gains, gsrc, g_cam = _gain_for(sc.setup, chans)
-    res.gain, res.gain_source = g_cam, gsrc
     first = next(iter(next(iter(sc.darks.values())).values()))[0]
     res.date = str(first.header.get("DATE-OBS") or "")[:10] or sp.now_iso()[:10]
     total = 1 + len(sc.biases) + sum(len(x) for v in sc.darks.values() for x in v.values())
@@ -549,6 +547,8 @@ def run_darks(folder: str, region_name: str = bench.DEFAULT_REGION, step=None, s
         raise DarkError(f"the first dark, {first.name}, could not be read ({bad_reads[-1][1]})")
     res.adu_step = fr.adu_step(sample)
     q = res.adu_step ** 2 / 12.0
+    gains, gsrc, g_cam = _gain_for(sc.setup, chans, res.adu_step)   # 1.3.0 (FLUX-1): after the step is known
+    res.gain, res.gain_source = g_cam, gsrc
 
     # bias frames: level, temporal noise (pairs), and a stack for the hot-pixel check
     bias_stack = None
@@ -808,7 +808,7 @@ def _shrink(a: np.ndarray, n: int = BIN) -> np.ndarray:
 
 def _glow(res: DarkResult, sc: DarkScan, tr: TempResult, step) -> None:
     """Edge glow: whole frames shrunk (BIN×BIN), the longest darks minus a reference (bias frames, or the shortest
-    darks when they are much shorter), in blocks; the largest excess over the centre, in e⁻/px/s."""
+    darks when they are much shorter), in blocks; the largest excess over the center, in e⁻/px/s."""
     groups = sc.darks[tr.temp_c]
     longest = max(groups)
     shortest = min(groups)
@@ -841,8 +841,8 @@ def _glow(res: DarkResult, sc: DarkScan, tr: TempResult, step) -> None:
     blocks = np.array([[np.median(diff[i * by:(i + 1) * by, j * bx:(j + 1) * bx]) for j in range(nb)]
                        for i in range(nb)])
     hw = max(1, nb // 8)
-    centre = float(np.median(blocks[nb // 2 - hw:nb // 2 + hw, nb // 2 - hw:nb // 2 + hw]))
-    rate = (blocks - centre) * res.gain / dt
+    center = float(np.median(blocks[nb // 2 - hw:nb // 2 + hw, nb // 2 - hw:nb // 2 + hw]))
+    rate = (blocks - center) * res.gain / dt
     tr.glow_map = rate
     tr.glow_ref = ref_word
     # the blocks' own scatter (noise, a little pattern) is the floor: a glow must stand well above it
@@ -1125,7 +1125,8 @@ def apply_to_profile(res: DarkResult, doc: dict | None, written_by: str, run_key
         s = res.setup
         cam = instrument.CameraInUse(cam_id=s.get("camera_id") or sp.camera_id(instrume_fallback, s.get("gain_setting"),
                                                                                 s.get("offset"), s.get("binning")),
-                                     setup=dict(s, instrume=s.get("instrume") or instrume_fallback))
+                                     setup=dict(s, instrume=s.get("instrume") or instrume_fallback),
+                                     adu_step=int(getattr(res, "adu_step", 1) or 1))
         doc = instrument.starting_camera_profile(cam, head or {"NAXIS1": res.shape[1], "NAXIS2": res.shape[0]},
                                                  written_by)
         doc["camera"]["bayer_pattern"] = res.bayer if res.bayer in fr.BAYER_PATTERNS else None

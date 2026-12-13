@@ -106,7 +106,7 @@ class TestBench(TempData):
         folder, t = self.ladder(drift_per_frame=0.003, exposures=ex)
         r = bench.run_bench(folder, REGION)
         self.assertGreater(abs(r.drift_pct), 1.0)
-        # 1.0.0: noticed as unsteady light; on a colour camera the colour ratio sets the limit, so it is a plain note
+        # 1.0.0: noticed as unsteady light; on a color camera the color ratio sets the limit, so it is a plain note
         self.assertIs(r.light_steady, False)
         self.assertTrue(any("The light was not steady" in x for _, x in r.lines), r.lines)
         if r.lin_method == "time ladder":

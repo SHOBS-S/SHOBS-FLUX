@@ -1,9 +1,9 @@
-"""SHOBS instrument profiles, format v1: read, check, name and write them (shared by SHOBS-FLUX, SHOBS-P, SHOBS-SCHED).
+"""SHOBS instrument profiles, format v1: read, check, name and write them (shared by every SHOBS app).
 
-ONE FILE, COPIED BYTE FOR BYTE. The master copy lives in the SHOBS-FLUX repository; SHOBS-P and SHOBS-SCHED carry
-an identical copy. Change it only in SHOBS-FLUX, raise SHOBS_PROFILE_VERSION, and copy it into the other apps with
-SHOBS-FLUX's tools/sync_shared.py. Each app's tests check the version it was built against, so a stale copy is
-caught instead of drifting. Standard library only (each app ships as a plain zip).
+ONE FILE, COPIED BYTE FOR BYTE. Maintained centrally for all SHOBS apps: every app carries an identical copy, and an
+app's copy is never edited (the next build replaces it). A change to its code raises SHOBS_PROFILE_VERSION; each app's
+tests check the version it was built against, and its shared-file check the exact bytes, so a stale copy is caught
+instead of drifting. Standard library only (each app ships as a plain zip).
 
 The data folder (~/.shobs, or $SHOBS_DATA_HOME for tests) holds:
   cameras/<camera id>.json       camera profile: bench values for one camera at one gain, offset and binning
@@ -31,7 +31,7 @@ import tempfile
 import time
 from datetime import datetime
 
-SHOBS_PROFILE_VERSION = "1.2.0"          # of this file; raise on every change (the apps' tests check it)
+SHOBS_PROFILE_VERSION = "1.2.0"          # of this file; raise with every change to its code (the apps' tests check it)
 # 1.1.0 (FLUX 0.5.1): save_profile works worked-out values out again (rederive) so they never go stale.
 # 1.2.0 (FLUX 0.5.2): on-sky logs have their own format version (ONSKY_FORMAT_VERSION 2, SHOBS-P 2.3.0 #55: per-star
 #        electrons per image unit); a file from a newer app raises NewerFormatError (leave it alone, update the app);

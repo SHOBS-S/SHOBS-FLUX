@@ -6,8 +6,8 @@ folder's onsky/ folder). SHOBS-P 2.2.19.1 and later write one after every reduct
 turned into a Dataset (load_dataset): fluxes become electrons per second with the camera profile's measured gain for
 the band's color (header EGAIN when there is no profile), pixels become arcseconds.
 
-ONE NIGHT (analyse). Per frame and catalogued star: zero point = catalog mag + 2.5 log10(e⁻/s). FLUX ignores the
-reduction's comp/check roles and uses every catalogued star (the target is always left out: it is usually the
+ONE NIGHT (analyse). Per frame and cataloged star: zero point = catalog mag + 2.5 log10(e⁻/s). FLUX ignores the
+reduction's comp/check roles and uses every cataloged star (the target is always left out: it is usually the
 variable). Stars are set aside, with the reason, when they are saturated (raw peak at or above the linear limit),
 when their catalog magnitude disagrees with the rest (offset from the ensemble beyond 0.15 mag and 4 robust sigma: a
 wrong catalog value or a blend) or when they vary (their own scatter more than three times the ensemble's). The
@@ -15,7 +15,7 @@ frames' zero points are fitted against airmass (3-sigma clipping): ZP(X) = ZP1 �
   Photometric?  The residuals binned in 10-minute bins must stay within 0.025 mag rms (thin cloud or haze moves
                 them; photon noise and scintillation average out in the bins).
   Extinction k  only from a photometric night with an airmass span of at least 0.25 and a physical slope (0–1).
-                Otherwise ZP1 uses the profile's measured k, or a typical value for the band (labelled).
+                Otherwise ZP1 uses the profile's measured k, or a typical value for the band (labeled).
   Seeing        FWHM in arcsec per frame (median for the night). A night whose median is over 7″, or more than
                 2.2× the best in-focus run that night, is DEFOCUSED; when the same night has an in-focus run, the
                 defocus is keyed by the focuser offset ("+125 steps").
@@ -55,7 +55,7 @@ BAND_CATALOG = {"TG": "V", "V": "V", "CV": "V", "TB": "B", "B": "B", "TR": "R", 
                 "SG": "SG", "SR": "SR", "SI": "SI", "SZ": "SZ", "SU": "SU"}
 BAND_WORDS = {"TG": "green (TG)", "TB": "blue (TB)", "TR": "red (TR)", "CV": "clear (CV)", "V": "V", "B": "B",
               "R": "R", "I": "I", "SG": "g′", "SR": "r′", "SI": "i′", "SZ": "z′", "SU": "u′"}
-# typical extinction (mag/airmass) at a low site, used only until the night measures its own (labelled "typical")
+# typical extinction (mag/airmass) at a low site, used only until the night measures its own (labeled "typical")
 TYPICAL_K = {"B": 0.30, "V": 0.20, "R": 0.13, "I": 0.08, "SU": 0.55, "SG": 0.20, "SR": 0.12, "SI": 0.08, "SZ": 0.06}
 # the Bayer color a band is measured in, and how many raw pixels of that color one 2×2 cell holds
 BAND_COLOR = {"TG": ("G", 2), "TR": ("R", 1), "TB": ("B", 1), "CV": ("L", 4)}
@@ -67,7 +67,7 @@ SAT_FRACTION = 0.2            # a star saturated in more than this fraction of f
 CAT_OFFSET_MAG = 0.15         # catalog disagreement: beyond this AND beyond CAT_OFFSET_SIGMA robust sigma
 CAT_OFFSET_SIGMA = 4.0
 VARY_FACTOR = 3.0             # a star whose own scatter is this many times the ensemble's varies
-MIN_STARS = 2                 # catalogued stars a night needs for a zero point
+MIN_STARS = 2                 # cataloged stars a night needs for a zero point
 MIN_FRAMES = 10               # frames a night needs
 BIN_DAYS = 10.0 / 1440.0      # 10-minute bins for the photometric test
 PHOT_BIN_RMS = 0.025          # binned residual rms (mag) a photometric night stays within
@@ -152,7 +152,7 @@ class Dataset:
     linear_limit_adu: float | None
     read_noise_e: float | None
     aperture_px: float | None
-    names: list                         # catalogued field stars used (target left out)
+    names: list                         # cataloged field stars used (target left out)
     cat: np.ndarray                     # their catalog magnitudes
     jd: np.ndarray
     airmass: np.ndarray
@@ -172,6 +172,7 @@ class Dataset:
     e_star: np.ndarray | None = None    # frames × stars: electrons per unit AT each star (format-2 SHOBS-P logs)
     raw_sum_px: float = 1.0             # raw pixels summed into one measured pixel (read noise per measured pixel)
     scale: str = SCALE_CAMERA           # what the electron scale rests on (SCALE_* above)
+    has_profile: bool = False           # a camera profile was found for the log's setup (1.3.0, Fable F130-24)
     scale_note: str = ""                # in words, when the scale needs a caveat
     log_version: int = 1                # the log's format_version
     star_sky: np.ndarray | None = None  # frames × stars: the sky in the ring around each star (FLUX folder runs)
@@ -307,13 +308,16 @@ def log_files(folder: str | None = None) -> list[str]:
     return sorted(os.path.join(d, n) for n in os.listdir(d) if n.endswith(".json") and not n.startswith("."))
 
 
-def camera_numbers(cam_profile: dict | None, color: str, header_gain) -> dict:
+def camera_numbers(cam_profile: dict | None, color: str, header_gain, adu_step=None) -> dict:
     """gain, read noise and linear limit for one color: the camera profile's own for that color when the bench
     measured it, else its camera-wide value, else the header's EGAIN (gain only)."""
     out = {"gain": None, "gain_source": "none", "read_noise_e": None, "linear_limit_adu": None}
     ch = color if color in ("R", "G", "B") else None
     if cam_profile:
         g, rec = sp.camera_value(cam_profile, "gain_e_per_adu", ch)
+        if g is not None and _f(adu_step):
+            import instrument                      # 1.3.0 (Fable F130-1): an older starting profile's raw EGAIN
+            g, _how = instrument.profile_gain_per_file(g, rec, cam_profile, int(_f(adu_step)))
         if g is not None and g > 0:
             out["gain"], out["gain_source"] = float(g), rec.get("source", "measured") if rec else "measured"
         rn, _ = sp.camera_value(cam_profile, "read_noise_e", ch)
@@ -321,7 +325,11 @@ def camera_numbers(cam_profile: dict | None, color: str, header_gain) -> dict:
         lin, _ = sp.camera_value(cam_profile, "linear_limit_adu", ch)
         out["linear_limit_adu"] = _f(lin)
     if out["gain"] is None and _f(header_gain):
-        out["gain"], out["gain_source"] = float(header_gain), "header"
+        # 1.3.0 (Fable FLUX-1): EGAIN is per the camera's own ADU; a FLUX folder run writes the file's ADU step
+        # (16 for a 12-bit camera) into its log, so per file ADU it is EGAIN / step. A log without it: as before.
+        step = _f(adu_step)
+        step = step if step and step > 1 else 1.0
+        out["gain"], out["gain_source"] = float(header_gain) / step, "header"
     return out
 
 
@@ -365,7 +373,7 @@ def load_dataset(path_or_doc, cam_lookup=None, path: str = "") -> Dataset:
         cam = cam_lookup(cam_id)
     except Exception:
         cam = None
-    nums = camera_numbers(cam, color, setup.get("e_per_adu_header"))
+    nums = camera_numbers(cam, color, setup.get("e_per_adu_header"), setup.get("adu_step"))
     soft_bin = int(_f(meas.get("software_binning")) or 1)
     rpp = _f(meas.get("raw_px_per_px"))
     rpp = int(rpp) if rpp else (soft_bin if mono else 2 * soft_bin)
@@ -490,7 +498,7 @@ def load_dataset(path_or_doc, cam_lookup=None, path: str = "") -> Dataset:
             if color == "L":
                 scale = SCALE_LOG_LUM
                 scale_note = ("a clear (CV) log: SHOBS-P's electrons per unit for the luminance is a photon-noise "
-                              "figure for four flat-divided color pixels, right for the noise but a few per cent too "
+                              "figure for four flat-divided color pixels, right for the noise but a few percent too "
                               "few electrons, so the zero point is ~0.1 mag too faint; a single color band (TG, TR, "
                               "TB) has the exact scale")
         else:
@@ -520,15 +528,30 @@ def load_dataset(path_or_doc, cam_lookup=None, path: str = "") -> Dataset:
     # imaging focus (guided astrophotography) is said only by a FLUX folder run; SHOBS-P's logs are photometry
     if ds.source == "SHOBS-FLUX" and str(doc.get("frames_are") or "").lower() == "imaging":
         ds.frames_are = "imaging"
+    ds.has_profile = bool(cam)
     if not ds.night and nf:
         ds.night = night_of(float(np.nanmin(ds.jd)))
     return ds
 
 
-def night_of(jd: float) -> str:
-    """The night's date as SHOBS-P names it: the UTC date of JD − 12 h (the evening's date)."""
+def night_of(jd: float, lon_deg=None) -> str:
+    """The night's date: the local date the night starts on.
+
+    1.3.0 (Fable FLUX-2): with the site's longitude (degrees, east +) it is the local solar date 12 h earlier, the
+    UTC date of JD + longitude/360 − 0.5 d, so every hour of one local night gets one date wherever the site is.
+    Without a longitude: the UTC date of JD − 12 h, as before (and as SHOBS-P names its logs). The old rule changed
+    date at 12:00 UTC: local noon-ish in Europe, but 04:00 PST and 02:00 HST, so in the western Americas a session
+    STARTING after that hour (Los Angeles from 04:00, Hawaii from 02:00) was dated the next day and is now dated the
+    evening before; a SHOBS-P log of such a session keeps its own date. East of about UTC+8 (Australia, East Asia)
+    the old rule was a day early and could split one night in two. A log's own night (SHOBS-P writes it) is never
+    renamed: this names FLUX's folder runs, and a log with none. Longitude +180 and −180 are the same place on
+    either side of the date line, so they give dates a day apart; that is the date line, not a fault."""
     from datetime import datetime, timedelta, timezone
-    t = datetime(2000, 1, 1, 12, tzinfo=timezone.utc) + timedelta(days=jd - 2451545.0 - 0.5)
+    lon = _f(lon_deg)
+    shift = (lon / 360.0) if lon is not None and -180.0 <= lon <= 360.0 else 0.0
+    if shift > 0.5:                                   # 0-360 east longitudes: 200° E is 160° W
+        shift -= 1.0
+    t = datetime(2000, 1, 1, 12, tzinfo=timezone.utc) + timedelta(days=jd - 2451545.0 - 0.5 + shift)
     return t.strftime("%Y-%m-%d")
 
 
@@ -699,9 +722,19 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
         res.why_not = f"only {nf} usable frame{'s' if nf != 1 else ''} (at least {MIN_FRAMES} needed)"
         L.append(("bad", f"✖ Not used: {res.why_not}."))
         return res
-    if ds.gain_source == "header" and ds.gain:
+    if ds.gain_source == "header" and ds.gain and ds.has_profile:
+        # 1.3.0 (Fable F130-24): a starting profile (from Check image) holds the header's gain
+        L.append(("info", f"Gain {ds.gain:.4f} e⁻/ADU from the camera profile, which took it from the frames' header "
+                          f"(EGAIN): a bench run makes the zero point exact."))
+    elif ds.gain_source == "header" and ds.gain:
         L.append(("info", f"Gain {ds.gain:.4f} e⁻/ADU from the frames' header (EGAIN): there is no camera profile "
                           f"for {ds.camera_id}; a bench run makes the zero point exact."))
+        if ds.source == "SHOBS-FLUX" and _f(ds.setup.get("adu_step")) is None:
+            # 1.3.0 (Fable F130-15): a folder log written before 1.3.0 does not say the file's ADU step, so a 12- or
+            # 14-bit camera's EGAIN cannot be divided by it here
+            L.append(("info", "This folder run was saved by a SHOBS-FLUX older than 1.3.0 and does not say the "
+                              "camera's bit depth: for a 12- or 14-bit camera its electrons are 16× (or 4×) too "
+                              "high. Run the folder again (Sky page) for the right numbers."))
     if ds.scale == SCALE_LOG:
         L.append(("info", "Electrons per image unit from SHOBS-P's log, at each star (gain, binning and the master "
                           "flat's factor are in it)."))
@@ -713,7 +746,7 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
 
     ns = len(ds.names)
     if ns == 0:
-        res.why_not = "no catalogued field stars in it"
+        res.why_not = "no cataloged field stars in it"
         L.append(("bad", f"✖ No zero point: {res.why_not}. Seeing and cadence are still used."))
         res.usable = True
         return res
@@ -773,7 +806,7 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
         good.remove(j)
     res.stars_used = [ds.names[j] for j in good]
     if len(good) < MIN_STARS:
-        res.why_not = (f"only {len(good)} usable catalogued star{'s' if len(good) != 1 else ''} "
+        res.why_not = (f"only {len(good)} usable cataloged star{'s' if len(good) != 1 else ''} "
                        f"(at least {MIN_STARS} needed)")
         L.append(("warn", f"⚠ No zero point: {res.why_not}. Seeing and cadence are still used."))
         res.usable = True
@@ -812,7 +845,7 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
     if math.isfinite(res.zp1):
         n_used = int(use.sum())
         L.append(("info", f"Zero point {res.zp1:.3f} ± {res.zp1_sigma:.3f} mag for 1 e⁻/s at airmass 1 "
-                          f"({res.zp_mean:.3f} at airmass {res.x_mean:.2f}); {len(good)} catalogued stars, "
+                          f"({res.zp_mean:.3f} at airmass {res.x_mean:.2f}); {len(good)} cataloged stars, "
                           f"{n_used} frames{' in the clear stretches' if res.photometric else ''}, residual "
                           f"{rms:.3f} mag per frame."))
     for n, why in out.items():
@@ -1451,7 +1484,7 @@ def _remove_flip_step(z, x, segment, ok):
 
 
 def _expected_mag_noise(ds: Dataset) -> np.ndarray:
-    """Per catalogued star: the median magnitude noise per frame its own light, the sky and read noise give."""
+    """Per cataloged star: the median magnitude noise per frame its own light, the sky and read noise give."""
     n = len(ds.names)
     if ds.e_per_unit is None or not n:
         return np.full(n, np.nan)
@@ -1547,7 +1580,7 @@ def _scintillation(res: NightResult, zp, good, aperture_m: float, elevation_m: f
     rn2 = (ds.read_noise_e or 0.0) ** 2 * raw_per_px
     with np.errstate(divide="ignore", invalid="ignore"):
         var_ph = (e_flux + npix * (sky_e + rn2)) / e_flux ** 2           # relative variance per star per frame
-    # point-to-point differences only between TRUE neighbours: a gap (a meridian flip, clouds, or the gap between
+    # point-to-point differences only between TRUE neighbors: a gap (a meridian flip, clouds, or the gap between
     # two runs of a large folder) of more than 2.5 × the usual spacing is not differenced across
     gaps = np.diff(ds.jd[order])
     near = np.isfinite(gaps) & (gaps > 0)
@@ -1942,7 +1975,7 @@ def zp_ref_from(profile: dict | None, band: str) -> tuple | None:
 
 def run_all(datasets: list, profile: dict | None = None, aperture_mm=None, elevation_m=None,
             step=None) -> Summary:
-    """Analyse every dataset (newest per night only) and combine."""
+    """Analyze every dataset (newest per night only) and combine."""
     kept, replaced = newest_per_night(datasets)
     results = []
     for i, ds in enumerate(sorted(kept, key=lambda d: d.night)):
@@ -2002,7 +2035,7 @@ def measured_records(s: Summary, run_key: str | None = None) -> tuple[dict, dict
                                       if b.zp_marginal_only else "photometric nights only; ")
                      + ("from logs whose electron scale leaves out the flat (older SHOBS-P) or is a lower limit, "
                         "so it may be too faint; " if b.zp_scale_inexact_only else "")
-                     + "catalogued field stars from " + _catalog_words(s, band))
+                     + "cataloged field stars from " + _catalog_words(s, band))
         if math.isfinite(b.k):
             recs["extinction_k"] = sp.record(_rnd(b.k, 3), "mag/airmass", "measured", sigma=_rnd(b.k_sigma, 3),
                                              n=len(b.k_nights), date=max(b.k_nights),
@@ -2217,3 +2250,73 @@ def sky_words(r: NightResult) -> str:
     if any(s.cirrus for s in r.stretches) and not any(p.kind == "cloud" for p in r.bad_parts):
         return "not photometric: probably thin cloud"
     return "not photometric: clouds or haze"
+
+
+# ---- the run-history summary of a sky run (1.3.0, Fable FLUX-11: moved here from sky_page, which needs Tk) ----
+
+def onsky_nights(results) -> list:
+    """The distinct nights of some night runs (several runs of one night, e.g. mosaic panels, are one night)."""
+    return sorted({r.ds.night for r in results}, reverse=True)
+
+def sky_summary(s) -> dict:
+    """The sky run's summary for the run history: each band's combined values."""
+    def n(v, nd=4):
+        return round(v, nd) if v is not None and math.isfinite(v) else None
+    bands = {}
+    for band, b in s.bands.items():
+        bands[band] = {"zp1": n(b.zp1), "zp1_sigma": n(b.zp1_sigma), "zp_nights": b.zp_nights, "zp_out": b.zp_out,
+                       "k": n(b.k), "k_sigma": n(b.k_sigma), "k_nights": b.k_nights,
+                       "fwhm_in_focus": n(b.fwhm_in_focus, 3),
+                       "fwhm_defocus": {k: n(v[0], 3) for k, v in b.fwhm_defocus.items()},
+                       "fwhm_imaging": n(b.fwhm_imaging, 3),
+                       "sky": n(b.sky, 3), "cy": n(b.cy, 3)}
+    worst = next((f"⚠ {night} set aside: {why}" for b in s.bands.values() for night, why in b.zp_out.items()
+                  if why.startswith("disagrees")), "")
+    if not worst and not any(math.isfinite(b.zp1) for b in s.bands.values()):
+        worst = "⚠ no photometric night yet"
+    newest = sorted(s.nights, key=lambda r: (r.ds.night, r.ds.written), reverse=True)
+    logs = []
+    for r in newest:                                 # the logs it read, newest first (the History page names them)
+        b = os.path.basename(r.ds.path or "")
+        if b and b not in logs:
+            logs.append(b)
+    return {"nights": len(onsky_nights(s.nights)), "runs": len(s.nights),
+            "logs": logs, "night_list": sorted(onsky_nights(s.nights)),
+            "photometric": len(onsky_nights([r for r in s.nights if r.photometric])),
+            "imaging_nights": len(onsky_nights([r for r in s.nights if r.imaging])),
+            "replaced": len(s.replaced), "bands": bands, "overhead_s": n(s.overhead_s, 3), "worst": worst}
+
+def sky_status(s) -> str:
+    return "warn" if sky_summary(s)["worst"] else "ok"
+
+def sky_values(s, pid: str) -> list:
+    """The combined values as run-history rows (key bands.<key>, channel = the band, dated today)."""
+    bands, cad = measured_records(s)
+    today = sp.now_iso()[:10]
+    rows = []
+
+    def add(key, rec, channel):
+        if rec.get("value") is not None:
+            rows.append({"key": key, "value": rec["value"], "sigma": rec.get("sigma"), "unit": rec.get("unit"),
+                         "source": "measured", "channel": channel, "profile_id": pid, "date": today})
+    for band, recs in bands.items():
+        for key, rec in recs.items():
+            if key == "fwhm_defocus":
+                for _dk, dr in rec.items():
+                    add("bands.fwhm_defocus", dr, band)
+            else:
+                add(f"bands.{key}", rec, band)
+    for key, rec in cad.items():
+        add(f"cadence.{key}", rec, None)
+    return rows
+
+
+def night_status(r) -> str:
+    """ok / warn / bad for one night (the run history's status)."""
+    if not r.usable:
+        return "bad"
+    if any(k == "bad" for k, _t in r.lines):
+        return "bad"
+    if any(k == "warn" for k, _t in r.lines):
+        return "warn"
+    return "ok"                                       # 1.1.0: a cloudy night is a plain note (clouds are what they are)

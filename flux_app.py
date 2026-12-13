@@ -23,6 +23,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP_DIR)
 
 import credits as cr          # noqa: E402
+import display                # noqa: E402  1.3.0 (FLUX-15): Dates and Temperatures choices
 import history                # noqa: E402
 import settings               # noqa: E402
 import shobs_profile as sp    # noqa: E402
@@ -67,6 +68,7 @@ def follow_wrap(label, container, pad: int = 0, least: int = 200) -> None:
 
 
 def set_msg(var: tk.StringVar, label, text: str) -> None:
+    text = display.live(text) if text else text       # 1.3.0: every message in the Dates / Temperatures choice
     var.set(text or "")
     try:
         label.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")
@@ -233,6 +235,14 @@ class CheckPage:
         self.star_tree.column("v2", width=px(app, 150), minwidth=px(app, 100))
         self.star_tree.pack(fill=tk.X)
 
+    def redisplay(self):
+        """1.3.0 (FLUX-15): the Dates or Temperatures choice changed: show the checked frame's findings again."""
+        if self.res is None:
+            return
+        self.show_lines()
+        self.show_camera()
+        self.show_star(getattr(self, "selected", None))
+
     def refresh(self):
         pass
 
@@ -304,7 +314,7 @@ class CheckPage:
         t.configure(state="normal")
         t.delete("1.0", "end")
         for i, (kind, line) in enumerate(self.res.lines):
-            t.insert("end", line + "\n", (kind, "gap") if i else (kind,))
+            t.insert("end", display.text(line) + "\n", (kind, "gap") if i else (kind,))
         t.configure(state="disabled")
 
     def show_camera(self):
@@ -326,7 +336,8 @@ class CheckPage:
                 txt = f"{v:,.4g} {unit}" if abs(v) < 1000 else f"{v:,.0f} {unit}"
             else:
                 txt = f"{v} {unit}"
-            tr.insert("", "end", text=label, values=(txt.replace("fraction", "").strip(), SOURCE_TAG.get(src, src)))
+            tr.insert("", "end", text=label, values=(display.temps_in(txt.replace("fraction", "").strip()),
+                                                     SOURCE_TAG.get(src, src)))
 
     def draw(self):
         res = self.res
@@ -407,7 +418,7 @@ class CheckPage:
         for i in range(half):
             a = rows[i]
             b = rows[half + i] if half + i < len(rows) else ("", "")
-            tr.insert("", "end", text=a[0], values=(a[1], b[0], b[1]))
+            tr.insert("", "end", text=a[0], values=(display.temps_in(a[1]), b[0], display.temps_in(b[1])))
         tr.configure(height=min(max(half, 1), STAR_ROWS_MAX))
         self.fit_picture()
 
@@ -437,7 +448,7 @@ class CheckPage:
             set_msg(self.msg_var, self.msg, f"✖ The profile could not be saved ({exc}).")
             return
         settings.log(f"saved starting camera profile {path}")
-        set_msg(self.msg_var, self.msg, f"✔ Saved camera profile {doc['profile_id']}. Its values are labelled "
+        set_msg(self.msg_var, self.msg, f"✔ Saved camera profile {doc['profile_id']}. Its values are labeled "
                                         "header / spec / estimate until bench runs measure them; type your own on "
                                         "the Profiles page.")
         self.check(res.path, keep_msg=True)
@@ -557,6 +568,10 @@ class ProfilesPage:
         self.doc = None
         self.rec_paths: dict[str, tuple] = {}
 
+    def redisplay(self):
+        """1.3.0 (FLUX-15): the Dates or Temperatures choice changed: show the chosen profile again."""
+        self.show()
+
     def refresh(self):
         self.paths = {}
         for kind, word in (("cameras", "Camera"), ("systems", "System"), ("specs", "Spec")):
@@ -592,24 +607,24 @@ class ProfilesPage:
         if doc.get("revision"):
             bits.append(f"revision {doc['revision']}")
         if doc.get("updated"):
-            bits.append(f"updated {doc['updated']}")
+            bits.append(f"updated {display.day(doc['updated'])}")
         if doc.get("written_by"):
             bits.append(f"by {doc['written_by']}")
         rb = doc.get("rolled_back")
         if isinstance(rb, dict) and rb.get("to_revision") is not None and rb.get("as_revision") == doc.get("revision"):
-            bits.append(f"rolled back to revision {rb['to_revision']} on {str(rb.get('on') or '')[:10]}")
+            bits.append(f"rolled back to revision {rb['to_revision']} on {display.day(rb.get('on'))}")
         bits.append(f"{len(hist)} earlier revision{'s' if len(hist) != 1 else ''} kept")
         self.info_var.set(" · ".join(bits) + f"\n{path}")
         if doc.get("format") == sp.SPEC_FORMAT:
             for name, pts in (doc.get("curves") or {}).items():
                 if name == "x":
                     continue
-                tr.insert("", "end", text=name, values=(f"{len(pts)} points", "", "spec", doc.get("entered", ""),
+                tr.insert("", "end", text=name, values=(f"{len(pts)} points", "", "spec", display.day(doc.get("entered", "")),
                                                         doc.get("source", "")))
             dc = (doc.get("dark_current_curve") or {}).get("points")
             if dc:
                 tr.insert("", "end", text="dark current by temperature", values=(
-                    f"{len(dc)} points", "e-/px/s", "spec", doc.get("entered", ""), doc.get("source", "")))
+                    f"{len(dc)} points", "e-/px/s", "spec", display.day(doc.get("entered", "")), doc.get("source", "")))
             return
         import rollback
         parents: dict = {}
@@ -621,10 +636,15 @@ class ProfilesPage:
                     parents[key] = tr.insert(parent, "end", text=str(rpath[i]), open=True)
                 parent = parents[key]
             v = rec.get("value")
+            unit = rec.get("unit") or ""
+            if (unit in ("°C", "C", "degC") and isinstance(v, (int, float)) and not isinstance(v, bool)
+                    and math.isfinite(v)):
+                shown, unit = display.temp(v).rsplit(" ", 1)          # 1.3.0: a temperature value in the chosen unit
+            else:
+                shown = "—" if v is None else (rollback.number_words(v) if isinstance(v, (int, float)) else str(v))
             iid = tr.insert(parent, "end", text=rollback.VALUE_NAMES.get(str(rpath[-1]), str(rpath[-1])), values=(
-                "—" if v is None else (rollback.number_words(v) if isinstance(v, (int, float)) else str(v)),
-                rec.get("unit") or "",
-                SOURCE_TAG.get(rec.get("source"), rec.get("source")), rec.get("date") or "", rec.get("note") or ""))
+                shown, unit, SOURCE_TAG.get(rec.get("source"), rec.get("source")),
+                display.day(rec.get("date")) if rec.get("date") else "", display.text(rec.get("note") or "")))
             self.rec_paths[iid] = rpath
 
     def copy_for_tools(self):
@@ -857,7 +877,7 @@ class RollbackDialog(tk.Toplevel):
         self.now_var.set(f"Now using revision {self.now_revision}" +
                          (f" (revision {rb['to_revision']} put back)" if rb.get("as_revision") == self.now_revision
                           and rb.get("to_revision") is not None else "") +
-                         (f", updated {str(now_doc.get('updated'))[:10]}" if now_doc.get("updated") else "") + "."
+                         (f", updated {display.day(str(now_doc.get('updated'))[:10])}" if now_doc.get("updated") else "") + "."
                          if self.now_revision is not None else "")
         self.rows: dict[str, dict] = {}
         try:
@@ -937,7 +957,7 @@ class NewVersionWindow:
         body.pack(fill=tk.BOTH, expand=True)
         when = note.get("published") or ""
         try:
-            when = date.fromisoformat(when).strftime("%d %b %Y") if when else ""
+            when = display.day(date.fromisoformat(when[:10])) if when else ""   # 1.3.0: the Dates choice (was the OS locale)
         except ValueError:
             pass
         ttk.Label(body, text=f"{note.get('app') or settings.APP_NAME} {note.get('version') or note.get('tag')} is "
@@ -994,7 +1014,8 @@ class NewVersionWindow:
 
 class CreditsPage:
     title = "Credits and sources"
-    subtitle = "The methods, designs and libraries this app uses, with the citation each asks for."
+    subtitle = ("How dates and temperatures are shown, and the methods, designs and libraries this app uses, with "
+                "the citation each asks for.")
 
     def __init__(self, app: "App", parent):
         self.app = app
@@ -1013,6 +1034,21 @@ class CreditsPage:
         ttk.Checkbutton(head, text="Check for new versions at start (asks GitHub once a day; never downloads "
                                    "anything)", variable=self.check_var, style="Card.TCheckbutton",
                         command=self.set_check).pack(anchor="w", pady=(px(app, 2), px(app, 2)))
+        # 1.3.0 (Fable FLUX-15, John 12 Dec 2026: "make it like the other apps"): SHOBS-SCHED's display choices.
+        # Display only: what FLUX saves stays ISO dates and °C, for the other apps.
+        self.date_var = tk.StringVar(value=display.date_style(app.prefs.get("date_format") or ""))
+        self.temp_var = tk.StringVar(value=display.temp_unit(app.prefs.get("temp_unit") or ""))
+        for label, var, choices in (("Dates", self.date_var, tuple((v, k) for k, v in display.DATE_STYLES.items())),
+                                    ("Temperatures", self.temp_var, (("°C", "C"), ("°F", "F")))):
+            row = ttk.Frame(head, style="Card.TFrame")
+            row.pack(anchor="w", pady=(0, px(app, 2)))
+            ttk.Label(row, text=label, style="Card.TLabel", width=13).pack(side=tk.LEFT)
+            for text, value in choices:
+                ttk.Radiobutton(row, text=text, value=value, variable=var, style="Card.TRadiobutton",
+                                command=self.set_display).pack(side=tk.LEFT, padx=(0, px(app, 10)))
+        ttk.Label(head, text="Dates and temperatures are shown this way; what SHOBS-FLUX saves stays in ISO dates "
+                             "and °C, so the other SHOBS programs read it unchanged.", style="Hint.TLabel",
+                  justify=tk.LEFT).pack(anchor="w", pady=(0, px(app, 4)))
         lic = ttk.Label(head, text=cr.LICENSE_LINE, style="Card.TLabel", justify=tk.LEFT)
         lic.pack(anchor="w", fill=tk.X)
         follow_wrap(lic, head, px(app, 10))
@@ -1035,6 +1071,15 @@ class CreditsPage:
 
     def refresh(self):
         pass
+
+    def set_display(self):
+        self.app.prefs["date_format"] = display.date_style(self.date_var.get())
+        self.app.prefs["temp_unit"] = display.temp_unit(self.temp_var.get())
+        settings.save(self.app.prefs)
+        display.set_choice(self.app.prefs)
+        self.app.redisplay()
+        set_msg(self.msg_var, self.msg, "✔ Shown from now on as " + display.day(date(2026, 11, 4), weekday=True)
+                + " and " + display.unit_label() + ".")
 
     def set_check(self):
         self.app.prefs["check_updates"] = bool(self.check_var.get())
@@ -1074,6 +1119,7 @@ class App(tk.Tk):
         self._set_window_icon()
         style.setup(self)
         self.prefs = settings.load()
+        display.set_choice(self.prefs)
         self.jobs = Jobs(self)
         self._build()
         self._place_window()
@@ -1197,6 +1243,7 @@ class App(tk.Tk):
         super().destroy()
 
     def set_status(self, text: str):
+        text = display.live(text) if text else text   # 1.3.0: the status strip in the Dates / Temperatures choice
         self.status_var.set(text or "")
         kind = style.kind_of(text or "")
         self.status_label.configure(style={"bad": "StatusBad.TLabel", "warn": "StatusWarn.TLabel"}.get(
@@ -1304,6 +1351,16 @@ class App(tk.Tk):
             b.configure(style="StepOn.TButton" if k == i else "Step.TButton")
         self.credits_button.configure(style="Step.TButton")
         page.refresh()
+
+    def redisplay(self):
+        """1.3.0 (FLUX-15): the Dates or Temperatures choice changed: every page shows what it holds again."""
+        for p in self.pages:
+            fn = getattr(p, "redisplay", None)
+            try:
+                if fn is not None:
+                    fn()
+            except Exception:       # noqa: BLE001 - a page that can't redraw keeps what it shows; never breaks the choice
+                settings.log("redisplay: " + traceback.format_exc())
 
     def show_credits(self):
         self.credits_page.frame.tkraise()

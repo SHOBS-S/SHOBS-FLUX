@@ -17,6 +17,7 @@ from tkinter import filedialog, simpledialog, ttk
 
 import bench
 import darks
+import display      # 1.3.0 (FLUX-15): Dates and Temperatures choices
 import frames
 import history
 import settings
@@ -204,6 +205,11 @@ class CameraPage:
                       + ". Pick it again.")
 
     # ---- inputs
+    def redisplay(self):
+        """1.3.0 (FLUX-15): the Dates or Temperatures choice changed: show the run on screen again."""
+        if self.current is not None:
+            self.show_all()
+
     def refresh(self):
         pass
 
@@ -275,6 +281,7 @@ class CameraPage:
         self.show_all()
 
     def _say(self, text: str):
+        text = display.live(text) if text else text   # 1.3.0 (Fable F130-36): the Dates / Temperatures choice
         self.msg_var.set(text or "")
         try:
             self.msg.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")
@@ -377,7 +384,7 @@ class CameraPage:
         settings.log(f"dark run {res.folder} ({res.status}; run {self.run_keys['dark']}): "
                      f"{darks.rate_text(tr.rate)} e-/px/s{' (at most)' if tr.upper_limit else ''}")
         self._show_new("dark")
-        where = "" if math.isnan(tr.temp_c) else f" at {tr.temp_c:g} °C"
+        where = "" if math.isnan(tr.temp_c) else f" at {display.temp(tr.temp_c)}"
         val = (f"at most {darks.rate_text(tr.rate)}" if tr.upper_limit else
                f"{darks.rate_text(tr.rate)} ± {darks.rate_text(tr.sigma)}")
         self.app.set_status(f"Dark run: dark current{where} {val} e⁻/px/s; {tr.n_darks} darks, {res.n_bias} bias "
@@ -420,7 +427,7 @@ class CameraPage:
         if cur is not None:
             order = {"bad": 0, "warn": 1, "ok": 2, "info": 3}
             for i, (kind, line) in enumerate(sorted(cur.lines, key=lambda kl: order.get(kl[0], 3))):
-                t.insert("end", line + "\n", (kind, "gap") if i else (kind,))
+                t.insert("end", display.text(line) + "\n", (kind, "gap") if i else (kind,))
         t.configure(state="disabled")
 
     def show_values(self):
@@ -474,7 +481,8 @@ class CameraPage:
                 ("  level way", "", per(lambda ch: rt(ch.mean_rate))),
                 ("  noise way", "", per(lambda ch: rt(ch.noise_rate))),
                 ("Spec", rt(tr.spec) if tr.spec else "—", []),
-                ("Sensor (°C)", "—" if math.isnan(tr.temp_c) else f"{tr.temp_c:g}", []),
+                (f"Sensor ({display.unit_label()})", "—" if math.isnan(tr.temp_c) else
+                 display.temp(tr.temp_c).rsplit(" ", 1)[0], []),
                 ("Read noise (e⁻)", _fmt(res.read_noise_e, 2), per(lambda ch: _fmt(ch.read_noise_e, 2))),
                 ("Bias (ADU)", "", [_fmt(res.bias_adu.get(c), 1) for c in chans]),
                 ("Hot pixels / million", _fmt(tr.hot_ppm), []),
@@ -484,9 +492,9 @@ class CameraPage:
         if len(res.temps) > 1:
             for g, t in sorted(res.temps.items()):
                 if g != res.main_temp:
-                    rows.append((f"Dark current at {g:g} °C", ("≤ " if t.upper_limit else "") + rt(t.rate), []))
+                    rows.append((f"Dark current at {display.temp(g)}", ("≤ " if t.upper_limit else "") + rt(t.rate), []))
             if math.isfinite(res.doubling_c):
-                rows.append(("Doubles every (°C)", f"{res.doubling_c:.1f}", []))
+                rows.append((f"Doubles every ({display.unit_label()})", display.tdiff(res.doubling_c, 1).rsplit(" ", 1)[0], []))
         for label, cam, p in rows:
             tree.insert("", "end", text=label, values=(cam, *(p + ["", "", ""])[:3]))
         self.foot.configure(text="Dark current and glow in e⁻/px/s. ≤ = at most: too small to measure (under twice "
@@ -523,6 +531,8 @@ class CameraPage:
     def _columns(self, cols, heads):
         tr = self.pair_tree
         if tuple(tr["columns"]) == tuple(cols):
+            for c, (head, _w) in zip(cols, heads):      # 1.3.0: a heading can change with the Temperatures choice
+                tr.heading(c, text=head)
             return
         tr.configure(columns=cols)
         for c, (head, w) in zip(cols, heads):
@@ -545,7 +555,7 @@ class CameraPage:
         self.nb.tab(self.pairs_tab, text="Exposures")
         self._columns(("exp", "n", "level", "se", "var", "temp", "when"),
                       (("Exposure", 72), ("Frames", 58), ("Level", 70), ("±", 50), ("Var e⁻²", 64),
-                       ("°C", 44), ("Shot", 120)))
+                       (display.unit_label(), 44), ("Shot", 120)))
         self.pair_note.configure(text="Level in ADU; Var from one pair")
         tree = self.pair_tree
         tree.delete(*tree.get_children())
@@ -561,13 +571,14 @@ class CameraPage:
         if c in res.bias_adu:
             tree.insert("", "end", values=("bias", str(res.n_bias), _fmt(res.bias_adu[c], 2),
                                            _fmt(res.bias_se.get(c), 3), _fmt(res.bias_var.get(c, float("nan")) * g2, 3)
-                                           if c in res.bias_var else "—", "", " – ".join(dict.fromkeys(res.bias_dates))))
+                                           if c in res.bias_var else "—", "",
+                                           " – ".join(dict.fromkeys(display.day(d) for d in res.bias_dates))))
         for st in tr.exposures:
             tree.insert("", "end", values=(darks._exp(st.exptime), f"{st.n} of {st.n_found}" if st.n_found > st.n
                                            else str(st.n), _fmt(st.level.get(c), 2), _fmt(st.level_se.get(c), 3),
                                            _fmt(st.var[c] * g2, 3) if c in st.var else "—",
-                                           "" if st.temp is None else f"{st.temp:.1f}",
-                                           " – ".join(dict.fromkeys(st.dates))))
+                                           "" if st.temp is None else display.temp(st.temp, 1).rsplit(" ", 1)[0],
+                                           " – ".join(dict.fromkeys(display.day(d) for d in st.dates))))
 
     def redraw(self):
         cur = self.current
@@ -712,7 +723,7 @@ class SaveDialog(tk.Toplevel):
             if osrc == "user":
                 self.has_user = True
             at_most = "at most " if upper and key == "dark_current_e_per_px_s" else ""
-            tr.insert("", "end", text=label, values=(o, f"{at_most}{num(nv)} {unit}"))
+            tr.insert("", "end", text=label, values=(display.temps_in(o), display.temps_in(f"{at_most}{num(nv)} {unit}")))
         tr.pack(fill=tk.X)
         if upper:
             ttk.Label(body, text="The dark current was too small to measure: the profile gets its upper limit (at "

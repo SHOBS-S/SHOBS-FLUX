@@ -71,7 +71,11 @@ class TestCheck(TempData):
         self.assertIn("over the linear limit", notes)
         self.assertFalse(any("brightest stars" in t or "field star" in t for t in kinds(res, "bad") + kinds(res, "warn")), res.lines)
         self.assertNotEqual(res.status, "bad")
-        self.assertEqual(res.summary["worst"], "⚠ read-noise-limited")      # a ⚠ outranks the notes
+        # 1.3.0 (FLUX-8): read-noise-limited is a plain note (normal for bright stars on short exposures), so no
+        # ⚠ is left and the run is not 'warn'; it is still named as the reason
+        self.assertEqual(res.summary["worst"], "read-noise-limited")
+        self.assertNotIn(res.status, ("warn", "bad"))
+        self.assertTrue(any(t.startswith("Read-noise-limited:") for t in kinds(res, "info")), res.lines)
         mid = by_pos.get((50, 30))
         self.assertIsNotNone(mid)
         self.assertEqual(mid.status, "warn", f"peak {mid.raw_peak:.0f}")
@@ -303,7 +307,7 @@ class TestPolish02(TempData):
         self.assertLess(abs(res.summary["fwhm_px"] - 4.0) / 4.0, 0.15)
         self.assertFalse(any("e⁻" in t for _k, t in res.lines))
         lines = dict(ic.star_detail(res, res.stars[0]))
-        self.assertNotIn("Light in aperture", lines)
+        self.assertNotIn("Star's light (all of it)", lines)
         # float pixels with no exposure time and no keywords at all
         fits.PrimaryHDU(stacked.astype(np.float32)).writeto(p, overwrite=True)
         self.assertTrue(frames.is_processed(frames.read_frame(p))[0])

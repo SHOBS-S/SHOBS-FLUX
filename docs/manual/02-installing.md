@@ -6,11 +6,12 @@ works the same way.
 
 ## What you need
 
-- **Windows 10 or 11, Linux, or a Mac.** SHOBS-FLUX comes with start files for all three. It has been used on
-  Windows; the Linux and Mac start files are the same ones SHOBS-P uses, but SHOBS-FLUX itself has not yet been
-  tried on Linux or a Mac by a user (see "Linux and the Mac" below).
+- **Windows 10 or 11, a Mac (macOS 12 Monterey or newer), or Linux.** SHOBS-FLUX comes with start files for all
+  three. It has been used on Windows; its Linux and Mac start files are the ones every SHOBS program uses, but
+  SHOBS-FLUX itself has not yet been tried on Linux or a Mac by a user (see "Linux and the Mac" below).
 - **Python 3.11 or newer, with Tkinter** (the window toolkit). Python from python.org includes it. On Windows,
-  Anaconda or Miniconda also works.
+  Anaconda or Miniconda also works. On Linux, Python 3.13 is the best choice; on Windows and the Mac, Python 3.14
+  (python.org makes no new 3.13 installers: 3.13.17 was the last).
 - **Room for your frames.** SHOBS-FLUX reads your flats, darks and lights where they are; it never copies them.
 - **An internet connection** for the install, and later for the Sky page's catalog magnitudes. Everything else works
   without one.
@@ -20,8 +21,12 @@ the catalog questions) and **Matplotlib** (every plot). The setup installs them 
 
 ## Install Python (Windows)
 
-1. Go to [python.org/downloads](https://www.python.org/downloads/) and download the latest Python for Windows.
-2. Run the installer. On the first screen, tick **Add python.exe to PATH**.
+1. Go to [python.org/downloads/windows](https://www.python.org/downloads/windows/) and download Python 3.14 for
+   Windows (3.13.17, the last 3.13 with an installer, works too; a Python 3.13 you already have is used first). The
+   very newest Python can be too new: some packages may not have ready-made copies for it yet. SHOBS-FLUX then tries
+   your next Python by itself, and says so.
+2. Run the installer. On the first screen, tick **Add python.exe to PATH**. This matters: the SHOBS-FLUX start files
+   find Python this way.
 3. Click **Install Now** and wait for it to finish.
 
 > **Tip:** If you already have Python 3.11 or newer (for SHOBS-P or SHOBS-SCHED, say), you can skip this.
@@ -57,15 +62,17 @@ If you ever move the SHOBS-FLUX folder, run **Create shortcuts.bat** again so th
 
 1. In the SHOBS-FLUX folder, double-click **Run self-test.bat** (on Linux or a Mac, see below).
 2. Wait for it to finish. A SHOBS-FLUX window may open and close by itself; that is part of the test.
-3. The last result line should read `ALL PASSED`.
+3. The last line of the test should read `RESULT: ALL PASSED`, and below it the window says `Self-test passed.`
+   If checks failed, the line reads `RESULT: N FAILED:` followed by their names, and the window says how many and
+   which log to send. If the test itself stopped with an error, the window shows `CRASHED:` and the error.
 
 The test makes its own synthetic frames (flat ladders, darks, nights of stars) in a temporary folder and measures
 them, so it needs none of your data and changes none of it. Its sections are:
 
 | Section | What it checks |
 |---|---|
-| 1 Environment | Your Python and its packages. |
-| 2 Shared profile code | `shobs_profile.py` (the profile code SHOBS-FLUX shares with SHOBS-P and SHOBS-SCHED) and its example profiles. |
+| 1 Environment | Your Python and its packages, and that the shared files SHOBS-FLUX carries (the update check, the profile code, the SHOBS-DATA link and the start files) are exactly as released. |
+| 2 Shared profile code | `shobs_profile.py` (the profile code every SHOBS program shares) and its example profiles. |
 | 3 Reading frames and Check image | FITS and XISF reading, and the Check image measurements on synthetic frames. |
 | 3b The bench run | Gain, read noise, full well and linear limit from synthetic flat-pair ladders. |
 | 3c The dark run and the spec curves | Dark current from synthetic darks; the maker's spec curves. |
@@ -97,22 +104,33 @@ SHOBS-FLUX comes with start files for Linux and the Mac. They do the same job as
 Python that can run SHOBS-FLUX, give SHOBS-FLUX its own Python environment, install the packages, and start the
 program.
 
-> **Note:** These start files are shared with SHOBS-P, where they have been used on Linux and on a Mac. SHOBS-FLUX
-> itself has not yet been tried on either by a user. If something does not work, please report it (chapter 12).
+> **Note:** These start files are the ones every SHOBS program uses; with SHOBS-P they have been used on Linux and on
+> a Mac. SHOBS-FLUX itself has not yet been tried on either by a user. If something does not work, please report it
+> (chapter 12).
 
 **Install Python.**
 
-- **Mac:** install Python from [python.org/downloads/macos](https://www.python.org/downloads/macos/) (it includes
-  Tk). When it has installed, run **Install Certificates.command** in its folder under Applications (the catalog
-  questions need it).
-- **Linux:** Python 3.11 or newer with Tkinter. If it is missing, the start file names the package for your system
-  (on Debian or Ubuntu, `sudo apt install python3-tk`).
+- **Mac:** install **Python 3.14** from [python.org/downloads/macos](https://www.python.org/downloads/macos/) (it
+  includes Tk). Pick 3.14 even if a newer Python is offered: a brand-new Python often has no ready-made copies of
+  the packages yet. When it has installed, run **Install Certificates.command** in its folder under Applications:
+  the Sky page's catalog questions need it, and python.org's Mac Python does not do it by itself.
+- **Linux:** Python 3.13, 3.12 or 3.11 with Tkinter. Most distributions already have Python; add Tkinter (and, on
+  Debian-based systems, the venv package) with your package manager: `sudo apt install python3-tk python3-venv`
+  (Debian, Ubuntu, Mint), `sudo dnf install python3-tkinter` (Fedora), `sudo pacman -S tk` (Arch).
 
 **Start SHOBS-FLUX.**
 
 - **Mac:** double-click **Start SHOBS-FLUX.command**. The first time, macOS may refuse to open a file from a
-  downloaded zip. Then Control-click (or right-click) it, choose **Open**, and **Open** again. The environment goes in
-  `~/Library/Application Support/SHOBS-FLUX/python-env`. Keep the Terminal window open while SHOBS-FLUX runs.
+  downloaded zip. Then Control-click (or right-click) it, choose **Open**, and **Open** again (on macOS 15 and newer:
+  System Settings > Privacy & Security > **Open Anyway**). The environment goes in
+  `~/Library/Application Support/SHOBS-FLUX/python-env`. Keep the Terminal window open while SHOBS-FLUX runs. If
+  SHOBS-FLUX does not start, the window says `SHOBS-FLUX did not start, or stopped with an error. Copy the message
+  above.` and names the package install log (`pip_log.txt` in that same folder) and the program's own log
+  (`~/.shobs/flux.log`).
+- **Mac, an app for the Dock:** double-click **Create shortcut.command** (the Mac twin of **Create shortcuts.bat**).
+  It makes a **SHOBS-FLUX** app with the SHOBS-FLUX logo in Applications and puts SHOBS-FLUX on your Desktop; drag it
+  to the Dock to keep it there. The app starts SHOBS-FLUX from this folder, so run **Create shortcut.command** again
+  if you move or rename the folder, or after unzipping a new version somewhere else.
 - **Linux:** in a terminal, in the SHOBS-FLUX folder, type `./run_linux.sh`. The environment goes in
   `~/.local/share/SHOBS-FLUX/python-env`. `./run_linux.sh --desktop` adds SHOBS-FLUX to your applications menu, with
   its icon (no sudo needed).
@@ -122,13 +140,13 @@ Windows; later starts reuse the environment. If it ends with `SHOBS-FLUX could n
 lines above say why each one failed.
 
 **The self-test.** On a Mac, double-click **Run self-test.command**. On Linux, type `./run_linux.sh --selftest` (or
-`./run_selftest.sh`). The log goes to the same two places as on Windows.
+`./run_selftest.sh`). The last line reads `RESULT: …` as on Windows, and the log goes to the same two places.
 
 ## Where SHOBS-FLUX keeps your things
 
 Everything SHOBS-FLUX measures is kept in the **SHOBS data folder**, `.shobs` in your user folder
-(`C:\Users\<you>\.shobs` on Windows, `~/.shobs` elsewhere). SHOBS-P and SHOBS-SCHED read from the same folder. An
-update never touches it.
+(`C:\Users\<you>\.shobs` on Windows, `~/.shobs` elsewhere). SHOBS-P, SHOBS-SCHED and SHOBS-DATA use the same
+folder. An update never touches it.
 
 | Folder or file | What it holds |
 |---|---|
@@ -137,6 +155,7 @@ update never touches it.
 | `specs\` | The makers' camera curves (gain, read noise and full well against the gain setting; dark current against temperature), your own copies of them. |
 | `history\` | Every earlier revision of every profile (Roll back… uses these). |
 | `onsky\` | The on-sky logs: one file per SHOBS-P reduction, and those of folder runs on the Sky page. |
+| `data_quality\` | SHOBS-DATA's quality-check results for folders of lights outside its library. SHOBS-DATA writes them; SHOBS-FLUX only reads them (chapter 7). Not there if you do not use SHOBS-DATA. |
 | `cache\` | Saved catalog answers from VizieR (kept 30 days), so a field asked for once works offline. |
 | `flux_runs.sqlite` | The run history: every bench run, dark run and Check image, and each Sky night you save, for the History page. |
 | `flux_settings.json` | SHOBS-FLUX's own settings: the last folders used, your answers to header questions, the new-version check. |

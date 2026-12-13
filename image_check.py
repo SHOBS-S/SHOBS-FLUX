@@ -4,17 +4,17 @@ For one FITS/XISF frame it works out, with the camera values in use (instrument.
   * the sky in each color: ADU, electrons per pixel, electrons per pixel per second, and how much of the linear
     range it uses; whether the exposure is sky-limited or read-noise-limited;
   * saturated pixels, and stars whose brightest raw pixel is over the linear limit or saturated;
-  * for the brightest stars: the light in a 95 %-light aperture (electrons), SNR, FWHM (or the size of a defocused
-    "donut"), the brightest raw pixel against the linear limit and full well, and the exposure at which the star
-    would reach the linear limit;
+  * for the brightest stars: the star's whole light (electrons) and its 95 %-light radius, SNR, FWHM (or the
+    size of a defocused "donut"), the brightest raw pixel against the linear limit and full well, and the
+    exposure at which the star would reach the linear limit;
   * a noise check (measured sky noise against what the gain and read noise predict) when the bias level is known.
 Each finding is a line with ✔ / ⚠ / ✖ (always the icon AND the color: red–green color blindness), or a plain note
 with no icon. ✖ is kept for problems with the frame itself (the sky over half the linear range, nothing to measure),
-⚠ for serious things that need action (a guessed gain, a read-noise-limited sky); routine things, such as a few
-saturated field stars, are plain notes. The run's status follows the icons: 'bad' only with a ✖ line, 'warn' only
+⚠ for serious things that need action (a guessed gain, sky noise that does not match the gain); routine things,
+such as a few saturated field stars or a read-noise-limited sky (1.3.0, FLUX-8), are plain notes. The run's status follows the icons: 'bad' only with a ✖ line, 'warn' only
 with a ⚠ line.
 
-A processed image (stacked, calibrated or stretched by other software) is recognised (frames.is_processed): its stars
+A processed image (stacked, calibrated or stretched by other software) is recognized (frames.is_processed): its stars
 and their sizes are still measured, but electron counts, saturation and the linear limit are not judged on it.
 
 Stars are found and measured on the frame as it comes from the camera: one-shot-color frames on 2×2 superpixels
@@ -135,7 +135,7 @@ def clipped_median(a: np.ndarray, iters: int = 3) -> float:
 
 
 def pixel_noise(plane: np.ndarray) -> float:
-    """The noise of one pixel (ADU) from differences of neighbours of the same color: gradients, vignetting and the
+    """The noise of one pixel (ADU) from differences of neighbors of the same color: gradients, vignetting and the
     flat-field pattern cancel; stars are clipped by the robust estimate."""
     d = (plane[:, 1:] - plane[:, :-1]).ravel()
     if d.size > 4_000_000:
@@ -194,7 +194,7 @@ def _window(img, x, y, r):
 
 
 def measure_star(img: np.ndarray, x: float, y: float, max_r: float = 40.0) -> dict:
-    """Light-weighted centre, sky (median of a ring outside the star), the growth curve, and the radius holding
+    """Light-weighted center, sky (median of a ring outside the star), the growth curve, and the radius holding
     95 % of the light; works for sharp stars and defocused donuts alike. {} when there is no star."""
     r_out = 10.0
     out = {}
@@ -211,7 +211,7 @@ def measure_star(img: np.ndarray, x: float, y: float, max_r: float = 40.0) -> di
             return {}
         sky = clipped_median(ring)
         noise = robust_sigma(ring)
-        # light-weighted centre inside r_out (twice, moving the centre)
+        # light-weighted center inside r_out (twice, moving the center)
         for _k in range(2):
             m = rr < r_out
             wts = np.clip(win - sky, 0, None) * m
@@ -233,7 +233,7 @@ def measure_star(img: np.ndarray, x: float, y: float, max_r: float = 40.0) -> di
             continue
         idx = int(np.searchsorted(grow, 0.95 * total))
         r95 = float(radii[min(idx, len(radii) - 1)])
-        # radial profile: a donut's brightest ring sits off the centre
+        # radial profile: a donut's brightest ring sits off the center
         prof = [float(np.mean(sub[(rr >= a) & (rr < a + 1)])) if np.any((rr >= a) & (rr < a + 1)) else 0.0
                 for a in np.arange(0, max(3.0, r95), 1.0)]
         donut = len(prof) >= 3 and int(np.argmax(prof)) >= 2 and prof[0] < 0.8 * max(prof)
@@ -303,7 +303,7 @@ def display_stretch(img: np.ndarray, read_noise_limited: bool = False) -> np.nda
 
     Black point 2σ below the sky (σ = the robust sky noise), white point at the brightest stars (but never closer
     than 25σ to the sky, so noise alone can never fill the range), and an asinh stretch whose softness is chosen so
-    the sky sits at a quiet dark grey (SKY_GREY): the noise stays small and smooth and faint stars still show. When
+    the sky sits at a quiet dark gray (SKY_GREY): the noise stays small and smooth and faint stars still show. When
     the frame is noise-limited (a read-noise-limited sky, or no star far above the noise) the sky is set darker
     (a softer stretch) and a light 3×3 smoothing is applied."""
     from scipy import ndimage
@@ -331,7 +331,7 @@ def display_stretch(img: np.ndarray, read_noise_limited: bool = False) -> np.nda
     def sky_grey(b: float) -> float:
         return math.asinh(2.0 * sig / b) / math.asinh(span / b)
 
-    # sky_grey falls as b grows: bisect (in log b) for the softness that puts the sky at the target grey
+    # sky_grey falls as b grows: bisect (in log b) for the softness that puts the sky at the target gray
     b_lo, b_hi = 0.02 * sig, 50.0 * sig
     for _ in range(40):
         b = math.sqrt(b_lo * b_hi)
@@ -426,10 +426,11 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
         raise fr.FrameError("the frame holds no numbers (every pixel is blank or NaN)")
     mx = float(np.max(data[finite])) if not finite.all() else float(data.max())
     file_max = 65535.0 - (frame.adu_step - 1) if mx <= 65535 else mx
-    temp = fr.hfloat(hdr, "CCD-TEMP", "CCD_TEMP", "SENSOR-TEMP", "TEMPERAT")
+    temp = fr.hfloat(hdr, *fr.TEMP_KEYS)
     processed, why_processed = fr.is_processed(frame)
     hsat = None if processed else header_saturation(hdr, mx)
-    cam = instrument.camera_in_use(frame.setup, file_max_adu=file_max, temp_c=temp, header_saturation=hsat)
+    cam = instrument.camera_in_use(frame.setup, file_max_adu=file_max, temp_c=temp, header_saturation=hsat,
+                                   adu_step=frame.adu_step)      # 1.3.0 (FLUX-1)
     res = CheckResult(path=path, frame=frame, cam=cam, processed=why_processed if processed else "")
     if cam.source("saturation_adu") == "header" and cam.source("linear_limit_adu") == "estimate":
         cam.records["linear_limit_adu"] = sp.record(
@@ -516,8 +517,8 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
     # ---- sky and noise per color, in the middle of the frame
     say("Measuring the sky")
     cy, cx = fr.central_region(data.shape, 0.5)
-    centre = data[cy, cx]
-    pl = fr.planes(centre, pattern)
+    center = data[cy, cx]
+    pl = fr.planes(center, pattern)
     for ch, plane in pl.items():
         res.channels[ch] = {"sky_adu": clipped_median(plane), "noise_adu": pixel_noise(plane)}
     if frame.kind in ("bias", "dark", "flat"):
@@ -588,11 +589,99 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
             res.add("ok", f"✔ Mostly sky-limited (sky noise² {ratio:.1f}× the read noise²).")
         else:
             res.read_noise_limited = True
-            res.add("warn", f"⚠ Read-noise-limited: the sky gives only {min_sky_e:.0f} e⁻/px against a read noise "
-                            f"of {rn:.2g} e⁻ ({ratio:.1f}×). For faint stars, longer exposures (or binning) help.",
+            # 1.3.0 (Fable FLUX-8, house rule 6): a plain note, not a ⚠. It is the normal, right exposure for a
+            # bright transit host or variable (short exposures, dark sky, an OSC's blue); nothing needs doing.
+            res.add("info", f"Read-noise-limited: the sky gives only {min_sky_e:.0f} e⁻/px against a read noise "
+                            f"of {rn:.2g} e⁻ ({ratio:.1f}×). Normal for short exposures on bright stars; for faint "
+                            "stars, longer exposures (or binning) would help.",
                     why="read-noise-limited")
+    # 1.3.0 (Fable F130-9, F130-11): a 12- or 14-bit camera's EGAIN (or chart gain) is taken as per the camera's own
+    # ADU and divided by the file's step. Say so in a line, and where the bias is known, test it against the sky
+    # noise: a capture program that writes EGAIN per 16-bit FILE ADU fits the undivided gain better.
+    g_rec = cam.records.get("gain_e_per_adu") or {}
+    f_step = int(frame.adu_step or 1)
+    egain_fits_raw = None
+    agreed = False
+    # on a stepped file the pixel noise is coarse while it is under ~3 steps (Fable F130-16): no noise test there
+    quiet = f_step > 1 and any(c["noise_adu"] < 3 * f_step for c in res.channels.values())
+    if f_step > 1 and g_rec.get("source") in ("header", "spec") and gain > 0:
+        what = "EGAIN" if g_rec.get("source") == "header" else "the maker's chart"
+        raw = gain * f_step
+        hg = sp._finite(frame.setup.get("e_per_adu"))
+        if g_rec.get("source") == "header" and hg and abs(hg / f_step / gain - 1) < 1e-3:
+            raw = hg                                   # the header's own figure, not gain × f_step re-rounded
+        bits = fr.native_bits(f_step)
+        line = (f"Gain: {what} {raw:.4g} ÷ {f_step} = {gain:.4g} e⁻ per file ADU ({bits}-bit camera, the file "
+                f"steps by {f_step}; {what} is taken as per the camera's own ADU, as ZWO and most drivers write it).")
+        # 1.3.0 (Fable F130-13, F130-16): on a stepped file the pixel noise is coarse (it can only take a few values
+        # while it is under ~3 steps), so the test runs only where every color's noise is 3 steps or more
+        if res.bias[1] not in ("derived", "none", "estimate") and not quiet:
+            def ratios(g):
+                out = []
+                for c in res.channels.values():
+                    se = max(0.0, (c["sky_adu"] - bias) * g)
+                    pred = math.sqrt(se + rn * rn + dark * (t_exp or 0)) / g
+                    out.append(c["noise_adu"] / pred if pred > 0 else float("nan"))
+                return out
+            r_div, r_raw = ratios(gain), ratios(raw)
+            ok = all(math.isfinite(r) and r > 0 for r in r_div + r_raw)
+            within = (lambda rs: all(0.75 <= r <= 1.33 for r in rs))
+            if ok and within(r_raw) and not within(r_div):
+                egain_fits_raw = True
+                res.add("warn", f"⚠ The sky noise fits {what} {raw:.4g} per FILE ADU, not ÷ {f_step} "
+                                f"(measured / predicted {', '.join(f'{r:.2f}' for r in r_raw)} against "
+                                f"{', '.join(f'{r:.2f}' for r in r_div)}): this capture program may write "
+                                "EGAIN per 16-bit file ADU. A bench run (Camera page) measures the gain.",
+                        why="EGAIN may already be per file ADU")
+            elif ok and within(r_div):
+                agreed = True
+                res.add("info", line[:-1] + "; the sky noise agrees.")
+            else:
+                res.add("info", line)
+        elif res.bias[1] not in ("derived", "none", "estimate"):
+            # 1.3.0 (Fable F130-25): say why the cross-check is not there
+            res.add("info", line[:-1] + f"; the sky noise is under 3 steps of {f_step} ADU here, too coarse to "
+                                        "check it against.")
+        else:
+            res.add("info", line)
+        # 1.3.0 (Fable F130-15, F130-22): an older starting profile's undivided EGAIN is saved again per file ADU,
+        # after the check above and never when the sky noise says the undivided gain is the right one
+        # 1.3.0 (Fable F130-27): only when the sky noise has confirmed the division; else it is divided as it is read
+        old_prof = "older SHOBS-FLUX" in str(g_rec.get("note") or "")
+        if old_prof and instrument.kept_as_chosen(frame.setup.get("camera_id") or ""):
+            cam.notes.append(f"Your camera profile holds the gain per the camera's own ADU, as you put it back (Roll "
+                             f"back): FLUX divides it by {f_step} as it reads it, and leaves the profile as it is.")
+        elif old_prof and agreed and not processed:
+            try:
+                import settings
+                fixed = instrument.repair_old_profile(frame.setup.get("camera_id") or "", f_step,
+                                                      settings.WRITTEN_BY)
+            except Exception:
+                fixed = None
+            if fixed:
+                cam.notes.append(f"Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's "
+                                 f"own ADU ({fixed[1]:g}); it now holds {fixed[2]:g} e⁻ per file ADU, so SHOBS-P and "
+                                 "SHOBS-SCHED read it right too. Roll back (Profiles page) puts the old one back, and "
+                                 "it is then left as you chose.")
+        elif old_prof and not egain_fits_raw:
+            # 1.3.0 (Fable F130-30, F130-32): divided as it is read, the profile not saved yet: say so, and what would
+            # let Check image confirm it (no note beside the ⚠ that says the undivided gain fits)
+            raw = sp._finite((((sp.find_camera_profile(frame.setup.get("camera_id") or "") or {}).get("values")
+                               or {}).get("gain_e_per_adu") or {}).get("value"))
+            if res.bias[1] in ("derived", "none", "estimate"):
+                how = ("With a measured bias level (bias frames in a dark run) Check image can confirm the division "
+                       "against the sky noise and save the profile per file ADU")
+            elif quiet:
+                how = ("A frame with more sky (a longer exposure) lets Check image confirm the division against the sky "
+                       "noise and save the profile per file ADU")
+            else:
+                how = "The sky noise did not confirm the division here, so the profile is left as it is"
+            cam.notes.append("Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own "
+                             "ADU" + (f" ({raw:g})" if raw else "") + f": FLUX divides it by {f_step} as it reads it, "
+                             "but SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is. " + how +
+                             "; a bench run measures the gain itself.")
     # the noise check needs a known bias (else the bias came from the noise itself)
-    if res.bias[1] not in ("derived", "none", "estimate"):
+    if res.bias[1] not in ("derived", "none", "estimate") and not egain_fits_raw and not quiet:
         bad = [(ch, c["noise_adu"] / c["pred_noise_adu"]) for ch, c in res.channels.items()
                if c["pred_noise_adu"] > 0]
         off = [(ch, r) for ch, r in bad if not (0.75 <= r <= 1.33)]
@@ -811,7 +900,7 @@ def star_detail(res: CheckResult, st: StarResult) -> list[tuple[str, str]]:
     out = [("Position", f"x {st.x * (2 if k == 4 else 1):.0f}, y {st.y * (2 if k == 4 else 1):.0f}")]
     if res.processed:
         out.append(("Brightest pixel", f"{st.raw_peak:.4g} (processed image: no limits)"))
-        out.append(("Aperture radius", f"{st.r95:.1f} px" + (f" = {st.r95 * sc:.1f}″" if sc else "") + " (95 %)"))
+        out.append(("95 %-light radius", f"{st.r95:.1f} px" + (f" = {st.r95 * sc:.1f}″" if sc else "")))
         if st.donut:
             out.append(("Shape", "defocused (donut)"))
         elif math.isfinite(st.fwhm_px):
@@ -825,8 +914,8 @@ def star_detail(res: CheckResult, st: StarResult) -> list[tuple[str, str]]:
         out.append(("Of linear range", f"{(st.raw_peak - bias) / (lin - bias):.0%}"))
     if fw:
         out.append(("Of full well", f"{(st.raw_peak - bias) * gain / fw:.0%}"))
-    out.append(("Light in aperture", f"{fmt_e(st.flux_e)} e⁻"))
-    out.append(("Aperture radius", f"{st.r95:.1f} px" + (f" = {st.r95 * sc:.1f}″" if sc else "") + " (95 %)"))
+    out.append(("Star's light (all of it)", f"{fmt_e(st.flux_e)} e⁻"))   # FLUX-7 (1.3.0): the growth curve's total
+    out.append(("95 %-light radius", f"{st.r95:.1f} px" + (f" = {st.r95 * sc:.1f}″" if sc else "")))
     if st.donut:
         out.append(("Shape", "defocused (donut)"))
     elif math.isfinite(st.fwhm_px):

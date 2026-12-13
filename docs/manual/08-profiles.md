@@ -23,7 +23,7 @@ earlier revisions are kept, and its file's place on disk. The table lists every 
 | **Unit** | e⁻/ADU, e⁻, ADU, mag for 1 e⁻/s, mag/airmass, arcsec… |
 | **Source** | *measured*, *header*, *spec*, *estimate*, *you* or *worked out* (chapter 1). |
 | **Date** | When it was measured or typed. |
-| **Note** | How it was measured, and from what: *photon transfer curve, flat pairs*; *colour ratio (light-free), one curve for the sensor …*; *10 nights (2026-09-25 to 2026-11-08)*. |
+| **Note** | How it was measured, and from what: *photon transfer curve, flat pairs*; *color ratio (light-free), one curve for the sensor …*; *10 nights (2026-09-25 to 2026-11-08)*. |
 
 Nothing on this page changes a profile unless you press **Set a value…** or **Put it back** (and **Save** in
 **Spec curves…** changes only spec files).

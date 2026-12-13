@@ -1,6 +1,7 @@
-"""Is a newer release out? One small module shared by every SHOBS app (SHOBS-P, SHOBS-SCHED, SHOBS-FLUX): keep the
-copies identical, like shobs_profile.py. GitHub cannot tell someone who downloaded a release zip that a new one is
-out, so each app asks for itself (GitHub SHOBS-FLUX #2, SHOBS-P #57; John, 8 Nov 2026).
+"""Is a newer release out? One small module shared by every SHOBS app (SHOBS-P, SHOBS-SCHED, SHOBS-FLUX,
+SHOBS-DATA). Maintained centrally for all SHOBS apps: do not edit an app's copy (the next build replaces it).
+GitHub cannot tell someone who downloaded a release zip that a new one is out, so each app asks for itself (GitHub
+SHOBS-FLUX #2, SHOBS-P #57; John, 8 Nov 2026).
 
 What it does, and what it never does:
   - at start, in the background (never slows the start, never blocks the window), asks GitHub's public API for the

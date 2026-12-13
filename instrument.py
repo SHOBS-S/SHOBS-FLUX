@@ -8,6 +8,7 @@ can save."""
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 
 import shobs_profile as sp
@@ -40,6 +41,7 @@ class CameraInUse:
     profile_path: str | None = None
     spec_model: str | None = None
     notes: list = field(default_factory=list)
+    adu_step: int = 1                                  # the frame's file step (16: 12-bit camera); see frames.adu_step
 
     def value(self, key: str, default=None):
         return sp.value_of(self.records.get(key), default)
@@ -53,8 +55,138 @@ def _set(cam: CameraInUse, key: str, rec: dict) -> None:
     cam.records[key] = rec
 
 
+GAIN_FROM_HEADER = ("header", "spec")
+
+
+def profile_gain_per_file(value, rec, profile, file_step):
+    """A camera profile's gain made per FILE ADU for a file that steps by file_step (16 for a 12-bit camera).
+    1.3.0 (Fable F130-1): only a gain the profile took from EGAIN or a maker's chart (source header / spec) can be
+    per the camera's own ADU: a starting profile saved by FLUX 1.2.0 or earlier holds the raw EGAIN with adu_step 1,
+    one saved by 1.3.0 holds EGAIN ÷ step with that step in camera.adu_step. Either way value × the profile's step is
+    the gain per camera ADU, and ÷ file_step is per file ADU here. A measured or typed gain is used as it is.
+    Returns (value, note): note says what was done, None when the value is unchanged."""
+    if value is None or not isinstance(rec, dict) or rec.get("source") not in GAIN_FROM_HEADER:
+        return value, None
+    fs = _step_of(file_step)
+    # 1.3.0 (Fable F130-14): a file step of 1 can mean "not seen" (a quiet 12-bit bias has too few distinct values
+    # for frames.adu_step), so a gain is only ever divided here, never multiplied back up
+    if fs is None or fs == 1:
+        return value, None
+    ps = profile_step(profile)
+    m = re.search(r"per file ADU \(÷ (\d+)", str(rec.get("note") or ""))
+    if ps == 1 and m:                                  # the note says it was divided already
+        if not _step_of(m.group(1)):
+            return value, None                         # a note edited by hand: leave the value as it is
+        ps = _step_of(m.group(1))
+    if ps == fs:
+        return value, None
+    new = float(value) * ps / fs
+    if ps == 1:
+        how = (f"the profile holds {float(value):g} per the camera's own ADU (saved by an older SHOBS-FLUX); "
+               f"÷ {fs} per file ADU ({fr_bits(fs)}-bit camera)")
+    else:
+        how = f"the profile's {float(value):g} is per a file stepping by {ps}; this file steps by {fs}: × {ps} ÷ {fs}"
+    return round(new, 6), how
+
+
+STEPS = (1, 2, 4, 8, 16, 32, 64)                   # the steps frames.adu_step can find (16-bit down to 10-bit)
+
+
+def _step_of(v):
+    """v as a file ADU step (1, 2, 4 … 64), or None when it is not one (Infinity, 3, text)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    if not (f == f and abs(f) < 1e6) or f != int(f) or int(f) not in STEPS:
+        return None
+    return int(f)
+
+
+def profile_step(profile) -> int:
+    """The file ADU step a camera profile's numbers are in (camera.adu_step; 1 when not said)."""
+    cam = (profile or {}).get("camera") if isinstance((profile or {}).get("camera"), dict) else {}
+    return _step_of(cam.get("adu_step") or 1) or 1
+
+
+def _repaired_before(cam_id: str) -> bool:
+    """Has an earlier revision of this profile already been saved per file ADU by repair_old_profile (then rolled
+    back by hand, perhaps several saves ago)? Then it is left as you chose."""
+    for p in sp.history_of("cameras", cam_id):
+        try:
+            with open(p, encoding="utf-8") as fh:
+                if "(saved by an older SHOBS-FLUX); ÷" in fh.read():
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def kept_as_chosen(cam_id: str, prof: dict | None = None) -> bool:
+    """You rolled this profile back past a repair_old_profile save: it is left alone from then on."""
+    prof = prof if prof is not None else sp.find_camera_profile(cam_id)
+    return bool(prof) and _repaired_before(cam_id)    # a roll back past the repair (Fable F130-31: any other roll
+                                                      # back is no answer to this)
+
+
+def repair_old_profile(cam_id: str, file_step, written_by: str):
+    """1.3.0 (Fable F130-15): a starting profile saved by FLUX 1.2.0 or earlier for a 12- or 14-bit camera holds the
+    undivided EGAIN (or chart gain) with adu_step 1, and SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is.
+    Once a frame shows the camera's step, the profile is saved again per file ADU (a new revision: Roll back on the
+    Profiles page puts the old one back). Returns (path, old gain, new gain) or None when nothing needed doing."""
+    import copy
+    fs = _step_of(file_step)
+    if not fs or fs == 1:
+        return None
+    prof = sp.find_camera_profile(cam_id)
+    if not prof or profile_step(prof) != 1:
+        return None
+    if kept_as_chosen(cam_id, prof):
+        return None                     # you rolled back (Fable F130-22): leave it as you chose
+    doc = copy.deepcopy(prof)
+    changed = None
+    recs = [(doc.get("values") or {}, "gain_e_per_adu")]
+    recs += [(slot, "gain_e_per_adu") for slot in (doc.get("per_channel") or {}).values() if isinstance(slot, dict)]
+    for holder, key in recs:
+        rec = holder.get(key)
+        if not (isinstance(rec, dict) and rec.get("value") is not None):
+            continue
+        new, how = profile_gain_per_file(rec["value"], rec, doc, fs)
+        if how:
+            note = str(rec.get("note") or "")
+            holder[key] = dict(rec, value=new, note=(note + "; " if note else "") +
+                               f"was {float(rec['value']):g} per the camera's own ADU (saved by an older SHOBS-FLUX); "
+                               f"÷ {fs} per file ADU ({fr_bits(fs)}-bit camera)")
+            if holder is doc.get("values"):
+                changed = (float(rec["value"]), new)
+    if changed is None:
+        return None
+    cam = doc.get("camera") if isinstance(doc.get("camera"), dict) else {}
+    cam["adu_step"], cam["adc_bits"] = fs, fr_bits(fs)
+    doc["camera"] = cam
+    try:
+        path = sp.save_profile(doc, written_by)
+    except (sp.ProfileError, OSError):
+        return None
+    return path, changed[0], changed[1]
+
+
+def spec_gain_per_file(value, profile):
+    """1.3.0 (Fable F130-3): a maker's chart gives the gain per the camera's own ADU; beside a measured gain (per
+    file ADU) it is divided by the profile's step (16 for a 12-bit camera). None stays None."""
+    if value is None:
+        return None
+    return float(value) / profile_step(profile)
+
+
+def fr_bits(step: int) -> int:
+    """The camera's own bit depth for a file that steps by `step` (16 → 12-bit, 4 → 14-bit)."""
+    import frames
+    return frames.native_bits(step)
+
+
 def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
-                  header_saturation: tuple | None = None) -> CameraInUse:
+                  header_saturation: tuple | None = None, adu_step: int = 1) -> CameraInUse:
     """The camera values for a frame with this setup key (shobs_profile.setup_key). file_max_adu = the largest value
     the file can hold (65535 for 16-bit files, less for a scaled 12/14-bit camera); temp_c = the sensor temperature
     of the frame (CCD-TEMP) for the dark-current estimate; header_saturation = (ADU, keyword) when the frame's header
@@ -77,14 +209,29 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
         return rec if v is not None else None
 
     # gain
+    # 1.3.0 (Fable FLUX-1): EGAIN and a maker's chart give e⁻ per the camera's OWN ADU; a 12- or 14-bit camera's
+    # file steps by 16 or 4 (frames.adu_step), so per FILE ADU it is that divided by the step (as the bench run
+    # says, bench._findings). A measured profile gain is per file ADU already and is used as it is.
+    step = int(adu_step) if isinstance(adu_step, (int, float)) and adu_step and adu_step > 1 else 1
+    per_file = (f"; per file ADU (÷ {step}: {fr_bits(step)}-bit camera, file in steps of {step})" if step > 1 else "")
+    cam.adu_step = step
+    g_factor = 1.0                                     # how much an older profile's gain was scaled by here
     rec = from_profile("gain_e_per_adu")
+    if rec is not None:
+        v, how = profile_gain_per_file(rec.get("value"), rec, prof, step)
+        if how:                                        # 1.3.0 (Fable F130-1): an older starting profile's raw EGAIN
+            note = str(rec.get("note") or "")
+            g_factor = float(v) / float(rec["value"]) if rec.get("value") else 1.0
+            rec = dict(rec, value=v, note=(note + "; " if note else "") + how)
     if rec is None and setup.get("e_per_adu"):
-        rec = sp.record(round(float(setup["e_per_adu"]), 4), "e-/ADU", "header", date=today,
-                        conditions=f"EGAIN keyword, gain {g_set:g}" if g_set is not None else "EGAIN keyword")
+        rec = sp.record(round(float(setup["e_per_adu"]) / step, 5 if step > 1 else 4), "e-/ADU", "header", date=today,
+                        conditions=f"EGAIN keyword, gain {g_set:g}" if g_set is not None else "EGAIN keyword",
+                        note=("EGAIN " + f"{float(setup['e_per_adu']):g}" + per_file) if step > 1 else None)
     if rec is None:
         v = sp.spec_at(spec, "gain_e_per_adu", g_set)
         if v is not None:
-            rec = sp.record(v, "e-/ADU", "spec", note=f"{spec.get('model')} at gain {g_set:g}")
+            rec = sp.record(round(v / step, 6) if step > 1 else v, "e-/ADU", "spec",
+                            note=f"{spec.get('model')} at gain {g_set:g}" + per_file)
     if rec is None:
         rec = sp.record(DEFAULT_GAIN, "e-/ADU", "estimate",
                         note="no EGAIN in the header and no spec for this camera: 1 e-/ADU assumed")
@@ -115,6 +262,11 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
 
     # full well
     rec = from_profile("full_well_e")
+    if rec is not None and g_factor != 1.0 and rec.get("source") == "derived" and rec.get("value") is not None:
+        # 1.3.0 (Fable F130-28): worked out from the older profile's undivided gain, so scaled with it
+        note = str(rec.get("note") or "")
+        rec = dict(rec, value=round(float(rec["value"]) * g_factor), note=(note + "; " if note else "") +
+                   "with the gain per file ADU")
     if rec is None:
         v = sp.spec_at(spec, "full_well_e", g_set)
         if v is not None:
@@ -194,7 +346,8 @@ def dark_at_temp(profile: dict | None, spec: dict | None, temp_c: float) -> dict
     if len(firm) >= 2 and max(temps) - min(temps) >= 4.0:
         v = dark_from_curve([[p["temp_c"], p["value"]] for p in firm], temp_c)
         outside = temp_c < min(temps) or temp_c > max(temps)
-        how = ("measured at " + " and ".join(f"{t:g}" for t in sorted(temps)) + " °C" +
+        how = ("measured at " + " and ".join(f"{t:g} °C" for t in sorted(temps)) +   # 1.3.0 (F130-12): each with
+                                                                                     # its unit, so °F converts all
                (", carried on past them" if outside else ""))
     else:
         p0 = near
@@ -236,11 +389,12 @@ def dark_from_curve(points, temp_c: float):
 
 
 def starting_camera_profile(cam: CameraInUse, frame_header: dict, written_by: str) -> dict:
-    """A camera profile in format v1 holding the values in use now (header, spec and estimates, labelled as such).
+    """A camera profile in format v1 holding the values in use now (header, spec and estimates, labeled as such).
     Saving it gives SHOBS-P and SHOBS-SCHED something to read, and the bench run replaces each value as it measures
     it. The bias level the page estimated is not stored (an estimate from a light frame is too rough)."""
     s = cam.setup
     now = sp.now_iso()
+    step = int(getattr(cam, "adu_step", 1) or 1)
     values = {}
     for key, (_label, unit) in CAMERA_KEYS.items():
         rec = cam.records.get(key)
@@ -259,9 +413,9 @@ def starting_camera_profile(cam: CameraInUse, frame_header: dict, written_by: st
         "pixel_um": s.get("pixel_um"),
         "width_px": sp._finite(h.get("NAXIS1")),
         "height_px": sp._finite(h.get("NAXIS2")),
-        "adc_bits": None,
-        "file_bits": 16,
-        "adu_step": 1,
+        "adc_bits": fr_bits(step) if step > 1 else None,     # 1.3.0 (Fable F130-1): the gain stored is per file
+        "file_bits": 16,                                   # ADU, so a reader must know the step
+        "adu_step": step,
     }
     for k in ("width_px", "height_px"):
         if camera[k] is not None:

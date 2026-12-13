@@ -1,4 +1,13 @@
-# Screenshots (SHOBS-FLUX manual, 1.2.0 edition)
+# Screenshots (SHOBS-FLUX manual, 1.3.0 edition)
+
+**1.3.0 (13 Dec 2026):** every shot retaken from 1.3.0 (`Retake 1.3.0 shots.bat` = Take FLUX shots.bat, all steps;
+drive_shots.py with the History event typed as *20 Oct 2026*) on the same COPY of `.shobs`, Dates and Temperatures
+at their defaults (Wed 04 Nov, °C): every sidebar says Version 1.3.0; the Credits page shows the Dates and
+Temperatures rows; dates on every page are day-month; Check image's Star box says *Star's light (all of it)* and
+*95 %-light radius*; Spec curves' gain axis is *e⁻ per camera ADU*. Scaling and crops as 1.2.0. Headlines: bench
+unchanged (gain 0.2571 e⁻/ADU, read noise 1.12 e⁻, 31 flat pairs, 50 bias pairs); dark now 0.00045 ± 0.000024
+e⁻/px/s at -10 °C (80 darks, 16 bias; the library grew to 493 darks on 6 days, was 463 on 5; ch 6 updated); on-sky unchanged (33 nights, 29 photometric, ZP TG 20.589 ±
+0.003, k 0.190, seeing 4.4″). The 1.2.0 shots are kept in Downloads\flux_shots\img_120.
 
 **1.2.0 (5 Dec 2026):** every shot retaken from 1.2.0 (`Take FLUX shots.bat` with no steps named = all, drive_shots.py)
 on the same COPY of `.shobs` as 1.1.0, so every sidebar says Version 1.2.0 and the Credits page shows 1.2.0; the 3840 x 2088

@@ -107,7 +107,7 @@ def bayer_of(header: dict):
 
 
 def kind_of(header: dict, path: str = "") -> str:
-    """light / flat / bias / dark from IMAGETYP or FRAME (any capitalisation, 'Light Frame', 'Flat Field'…), else
+    """light / flat / bias / dark from IMAGETYP or FRAME (any capitalization, 'Light Frame', 'Flat Field'…), else
     from the file name, else 'unknown'."""
     for key in ("IMAGETYP", "FRAME", "FRAMETYP", "IMAGETYPE"):
         v = header.get(key)
@@ -362,6 +362,9 @@ def read_frame(path: str) -> Frame:
 
 
 # ---- processed images -----------------------------------------------------------------------------------------------
+
+# FLUX-13 (1.3.0): every header key a capture program writes the sensor temperature under, for all readers
+TEMP_KEYS = ("CCD-TEMP", "CCD_TEMP", "SENSOR-TEMP", "TEMPERAT")
 
 STACK_KEYS = ("NCOMBINE", "STACKCNT", "NSTACK", "NSUBS", "NUMSTACK", "STACKED", "NFRAMES", "SNAPSHOT")
 _PROCESSING_WORDS = ("integration", "imageintegration", "processinghistory", "histogramtransformation", "stack",

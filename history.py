@@ -192,7 +192,7 @@ STATUS_ICON = {"bad": "✖", "warn": "⚠", "ok": "✔"}
 
 def status_text(row: dict) -> str:
     """The History list's Status column for one run: the worst finding in a few words ("✖ sky over half the linear
-    range", "⚠ read-noise-limited", "3 field stars saturated": notes carry no icon), or for older runs without it
+    range", "⚠ gain is a guess", "read-noise-limited": notes carry no icon), or for older runs without it
     the status word with its icon."""
     status = row.get("status") or ""
     try:
@@ -201,6 +201,8 @@ def status_text(row: dict) -> str:
         summary = {}
     worst = summary.get("worst") if isinstance(summary, dict) else None
     if isinstance(worst, str) and worst.strip():
+        if worst.strip() == "⚠ read-noise-limited":     # 1.3.0 (FLUX-8): logged by an older FLUX, a plain note now
+            return "read-noise-limited"
         return worst.strip()
     if (row.get("kind") == "check" and isinstance(summary, dict) and "worst" not in summary and "sky" in summary
             and "kind" not in summary):
@@ -288,7 +290,7 @@ def axis_label(key: str, unit: str | None) -> str:
 def unify_units(points: list[dict]) -> tuple[list[dict], str, str]:
     """(points, unit, note): every point in one unit. Points written in an alias of the most common unit are taken
     as they are; ones in a unit that converts (ms → s) are converted; any other is left out, and note says so (the
-    axis is never labelled with a unit some points are not in)."""
+    axis is never labeled with a unit some points are not in)."""
     if not points:
         return [], "", ""
     from collections import Counter
@@ -332,7 +334,8 @@ def value_words(key: str, channel: str | None = None) -> str:
         return words
     ch = str(channel)
     if ch.endswith("C") and ch[:-1].lstrip("-").replace(".", "", 1).isdigit():
-        return f"{words} ({ch[:-1]} °C)"
+        import display                 # 1.3.0 (FLUX-15): shown in the Temperatures choice (the key stays '-10C')
+        return f"{words} ({display.temp(float(ch[:-1]))})"
     return f"{words} ({onsky.BAND_WORDS.get(ch, ch)})"
 
 
@@ -736,7 +739,7 @@ def _check_verdict(s: dict, camera_id: str | None) -> tuple[str, str]:
         rn, _rec = sp.camera_value(cam, "read_noise_e") if cam else (None, None)
         rn = sp._finite(rn)
     if rn and es and min(es) / (rn * rn) < 3:
-        found.append(("warn", "read-noise-limited"))
+        found.append(("info", "read-noise-limited"))      # 1.3.0 (FLUX-8): a plain note, not a ⚠
     n_sat, n_lin = s.get("n_saturated_stars") or 0, s.get("n_over_linear") or 0
     if n_sat:
         found.append(("warn", f"{n_sat} field star{'s' if n_sat != 1 else ''} saturated"))
@@ -772,14 +775,9 @@ def _tel_numbers(cam: str, focal, profile: dict | None) -> tuple:
 
 
 def _night_status(r) -> str:
-    """ok / warn / bad for one night, as the Sky page records it."""
-    try:
-        import sky_page
-        return sky_page.night_status(r)
-    except Exception:
-        if not r.usable or any(k == "bad" for k, _t in r.lines):
-            return "bad"
-        return "warn" if any(k == "warn" for k, _t in r.lines) else "ok"
+    """ok / warn / bad for one night, as the Sky page records it (1.3.0, FLUX-11: from onsky.py, no Tk)."""
+    import onsky
+    return onsky.night_status(r)
 
 
 def _ds_focal(ds):
@@ -1060,11 +1058,11 @@ def relearn_profiles(step=None) -> list[dict]:
             new = sp.load(path)
             if mine:
                 try:
-                    import sky_page
-                    record_run("sky", sp.onsky_dir(make=False), sky_page.sky_summary(summ), camera_id=cam,
+                    import onsky as _onsky              # 1.3.0 (FLUX-11): no Tk page module here
+                    record_run("sky", sp.onsky_dir(make=False), _onsky.sky_summary(summ), camera_id=cam,
                                system_id=pid, n_frames=sum(r.n_frames for r in summ.nights),
-                               status=sky_page.sky_status(summ), app=written_by,
-                               values=sky_page.sky_values(summ, pid), run_key=run_key)
+                               status=_onsky.sky_status(summ), app=written_by,
+                               values=_onsky.sky_values(summ, pid), run_key=run_key)
                 except Exception as exc:             # the profile is saved; only its history line is missing
                     try:
                         import settings

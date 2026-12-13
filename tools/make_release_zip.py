@@ -12,6 +12,10 @@ CITATION.cff, and run-time leftovers (__pycache__, *.pyc, selftest_log.txt, self
 The list of files is printed, so check it against the previous release before attaching the zip. It refuses to build
 when an app file (*.py, *.sh, *.command, *.ps1, *.bat, requirements.txt) in the top folder is not tracked by git: a new
 module left out of the zip would stop the shipped app with ModuleNotFoundError. Commit (or delete) it first.
+Kit 1.0.4: shared_manifest.json is an app file too, a file the manifest lists that is untracked or has uncommitted
+changes is refused (the zip would not carry the bytes the commit says), and after writing, the zip's own copies of
+the shared files are checked against the zip's manifest with shared_check (the self-test does the same on the user's
+PC). A failed gate deletes the zip. Fix a shared file by running the kit's sync_shared.py, never by editing it here.
 """
 from __future__ import annotations
 
@@ -29,7 +33,57 @@ PATTERNS_OUT = ("*.pyc", "*.log", "*.zip", "*~", ".DS_Store")
 EXECUTABLE = ("*.sh", "*.command")
 
 
-APP_PATTERNS = ("*.py", "*.sh", "*.command", "*.ps1", "*.bat", "requirements.txt")
+APP_PATTERNS = ("*.py", "*.sh", "*.command", "*.ps1", "*.bat", "requirements.txt", "shared_manifest.json")
+MANIFEST = "shared_manifest.json"
+
+
+def manifest_names(src: str) -> list[str]:
+    """The files shared_manifest.json lists (plus the manifest itself); [] when there is none or it can't be read."""
+    import json
+    try:
+        with open(os.path.join(src, MANIFEST), encoding="utf-8") as fh:
+            rows = json.load(fh).get("files") or []
+        return [MANIFEST] + [str(r["file"]) for r in rows if isinstance(r, dict) and r.get("file")]
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        return []
+
+
+def uncommitted_shared(src: str) -> list[str]:
+    """Carried (kit) files and the manifest that are missing from git or differ from the commit."""
+    names = manifest_names(src)
+    if not names:
+        return [MANIFEST + " is missing or unreadable"]
+    tracked = set(git_files(src) or [])
+    try:
+        out = subprocess.run(["git", "-C", src, "status", "--porcelain", "-z", "--"] + names,
+                             capture_output=True, check=True).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        out = ""
+    changed = {e[3:] for e in out.split("\0") if len(e) > 3}
+    return sorted(n + (" is not tracked by git" if n not in tracked else " has uncommitted changes")
+                  for n in names if n not in tracked or n in changed)
+
+
+def zip_shared_problems(zip_path: str, top: str) -> list[str]:
+    """Unpack the zip to a temporary folder and run its own shared_check against its own manifest."""
+    import importlib.util
+    import shutil
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="flux_zip_gate_")
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            zf.extractall(tmp)
+        app = os.path.join(tmp, top)
+        spec = importlib.util.spec_from_file_location("_zip_shared_check", os.path.join(app, "shared_check.py"))
+        if spec is None or spec.loader is None:
+            return ["shared_check.py is not in the zip"]
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return list(mod.check(app))
+    except Exception as exc:   # noqa: BLE001 - any failure here means the zip can't be trusted
+        return [f"the shared-file check could not run on the zip ({exc})"]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def git_files(src: str, *extra: str) -> list[str] | None:
@@ -75,6 +129,12 @@ def main() -> int:
         for n in missing:
             print("PROBLEM: %s is not tracked by git, so it would be left out of the zip. Commit it (or delete it)." % n)
         return 1
+    stale = uncommitted_shared(src)
+    if stale:
+        for n in stale:
+            print("PROBLEM: %s: commit it first (the zip is built from the files on disk, checked against the "
+                  "commit). A shared file that differs from the kit: run the kit's sync_shared.py." % n)
+        return 1
     names = sorted(n for n in tracked if wanted(n) and os.path.isfile(os.path.join(src, n)))
     if "flux_app.py" not in names:
         print("flux_app.py is not in %s: is --src the SHOBS-FLUX folder?" % src)
@@ -99,8 +159,16 @@ def main() -> int:
             zf.writestr(info, data)
             print("  %s %s" % ("0755" if executable else "0644", rel))
     print("%d files -> %s (top folder %s/)" % (len(names), os.path.abspath(args.out), args.top))
+    for p in zip_shared_problems(args.out, args.top):
+        problems.append("shared files in the zip: " + p + " (run the kit's sync_shared.py and commit)")
     for p in problems:
         print("PROBLEM: " + p)
+    if problems:
+        try:
+            os.remove(args.out)
+            print("The zip was deleted: do not release it.")
+        except OSError:
+            print("DO NOT RELEASE %s: delete it." % os.path.abspath(args.out))
     return 1 if problems else 0
 
 

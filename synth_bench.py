@@ -73,8 +73,8 @@ def make_ladder(folder: str, shape=(256, 320), gain=0.25, read_noise=1.4, bias=5
     panel's fractional change per frame shot (0.001 = 0.1 % per frame). lit_bias: e⁻/s/px of panel light leaking
     into the 'bias' frames (shot at 1 ms with the panel on), as on 27 Oct: in the flats' colors (the panel), or the same
     in every color (lit_white=True: room light). 1.0.0, an unsteady panel like 9 Nov 2026's: color_drift {color: extra
-    fractional change per frame} (the panel's colour drifting as it warms); jumps {index in exposures: factor} (the
-    light stepping at one rung, in every colour alike); frame_jitter: the light's random change from one frame to
+    fractional change per frame} (the panel's color drifting as it warms); jumps {index in exposures: factor} (the
+    light stepping at one rung, in every color alike); frame_jitter: the light's random change from one frame to
     the next (fraction, Gaussian). An exposure listed more than once is a reference (drift) exposure."""
     os.makedirs(folder, exist_ok=True)
     rng = np.random.default_rng(seed)

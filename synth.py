@@ -13,7 +13,8 @@ def make_star_frame(shape=(600, 800), gain=0.25, read_noise=1.5, bias=500.0, sky
                     stars=None, fwhm_px=4.0, donut=False, bayer="RGGB", sat_adu=65535.0, adu_step=1, seed=1,
                     channel_sky=None):
     """stars: list of (x, y, electrons) in real (unbinned) pixels. channel_sky: {'R': f, 'G': f, 'B': f} sky
-    multipliers per Bayer color (default 1). Returns (float32 ADU image, header dict)."""
+    multipliers per Bayer color (default 1). gain is e⁻ per FILE ADU; EGAIN is written as a camera driver writes
+    it, per the camera's own ADU (gain × adu_step; 1.3.0, FLUX-1). Returns (float32 ADU image, header dict)."""
     rng = np.random.default_rng(seed)
     h, w = shape
     e = np.full(shape, float(sky_e))
@@ -41,7 +42,7 @@ def make_star_frame(shape=(600, 800), gain=0.25, read_noise=1.5, bias=500.0, sky
     if adu_step > 1:
         adu = np.floor(adu / adu_step) * adu_step
     hdr = {"SIMPLE": True, "INSTRUME": "Synthetic Cam", "TELESCOP": "Synthetic Mount", "GAIN": 100, "OFFSET": 50,
-           "EGAIN": gain, "XBINNING": 1, "YBINNING": 1, "XPIXSZ": 3.76, "FOCALLEN": 2900.0, "EXPTIME": exptime,
+           "EGAIN": gain * adu_step, "XBINNING": 1, "YBINNING": 1, "XPIXSZ": 3.76, "FOCALLEN": 2900.0, "EXPTIME": exptime,
            "CCD-TEMP": -10.0, "SET-TEMP": -10.0, "IMAGETYP": "Light", "FILTER": "CV",
            "DATE-OBS": "2026-10-27T03:00:00.000"}
     if bayer:

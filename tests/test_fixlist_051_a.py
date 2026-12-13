@@ -258,7 +258,7 @@ class TestSkyPageFolder(TempData):
             calls.setdefault("saved", []).append(synth_sky.write_log(doc))
             return calls["saved"][-1]
 
-        def scan(folder):
+        def scan(folder, **_kw):
             return {"n_lights": 60, "osc": True, "band": None, "solved": True, "n_wcs": 60,
                     "projection": "TAN-SIP", "night": night_, "target": "M 45_1-1",
                     "camera_id": synth_sky.ZWO["camera_id"], "focal": 2900.0}
@@ -295,7 +295,8 @@ class TestSkyPageFolder(TempData):
             self.assertIsNotNone(new)
             self.assertEqual(new.ds.night, "2026-10-06")
             self.assertEqual(page.rows[page.tree.selection()[0]], new)
-            self.assertIn("2026-10-06", page.fig.axes[0].get_title(loc="left"))
+            import display          # 1.3.0 (Fable F130-6): the title follows the Dates choice
+            self.assertIn(display.day("2026-10-06"), page.fig.axes[0].get_title(loc="left"))
             text = page.text.get("1.0", "end")
             self.assertIn("The folder of lights", text)
             self.assertIn("imaging focus", text)

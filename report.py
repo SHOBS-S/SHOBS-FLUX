@@ -21,6 +21,7 @@ import tempfile
 import textwrap
 from datetime import datetime, timezone
 
+import display      # 1.3.0 (FLUX-15)
 import history
 import onsky
 import shobs_profile as sp
@@ -36,7 +37,7 @@ JY = 1e-26                  # W m⁻² Hz⁻¹
 _VEGA = {"U": (756.0, 680.0), "B": (1392.0, 980.0), "V": (995.5, 890.0), "R": (702.0, 1380.0), "I": (452.0, 1490.0)}
 _SLOAN = {"SU": (355.7, 59.9), "SG": (482.5, 137.9), "SR": (626.1, 138.2), "SI": (767.2, 153.5), "SZ": (909.7, 137.0)}
 PHOTONS_MAG0 = {b: f * w * 1e4 for b, (f, w) in _VEGA.items()}
-# Each catalog band's span in nm, for reading the maker's QE curve over the band (a top-hat, centre ± width / 2):
+# Each catalog band's span in nm, for reading the maker's QE curve over the band (a top-hat, center ± width / 2):
 # Johnson–Cousins from Bessell 1990/1998's effective wavelength and the width above (Å → nm); Sloan as above.
 _VEGA_CENTRE = {"U": 366.0, "B": 438.0, "V": 545.0, "R": 641.0, "I": 798.0}
 BAND_RANGE_NM = {b: (_VEGA_CENTRE[b] - w / 20.0, _VEGA_CENTRE[b] + w / 20.0) for b, (_f, w) in _VEGA.items()}
@@ -50,7 +51,7 @@ OPTICS = (
     ("central_obstruction_fraction", "Central obstruction (diameter fraction)", 0.40,
      "typical of a Ritchey–Chrétien or corrected Dall–Kirkham"),
     ("mirrors", "Mirrors in the light path", 2, "primary and secondary"),
-    ("mirror_reflectivity", "Reflectivity of each mirror", 0.90, "aluminium a few years old"),
+    ("mirror_reflectivity", "Reflectivity of each mirror", 0.90, "aluminum a few years old"),
     ("corrector_transmission", "Corrector / reducer transmission", 1.0, "none"),
     ("filter_transmission", "Filter transmission in the band", 0.90, "a good interference filter"),
     ("qe_in_band", "Camera QE in the band", None, "the camera's peak QE"),
@@ -389,6 +390,9 @@ def gather(system_path: str, prefs: dict | None = None, event: str = "", optics_
         if rec is None and key not in ("dark_current_e_per_px_s",):
             continue
         spec_v = sp.spec_at(spec, SPEC_CURVE[key], gain_set) if key in SPEC_CURVE else None
+        if key == "gain_e_per_adu":
+            import instrument                  # 1.3.0 (Fable F130-3): per file ADU, as the measured value beside it
+            spec_v = instrument.spec_gain_per_file(spec_v, cam)
         cam_rows.append({"key": key, "words": words, "rec": rec, "value": rec_words(rec), "source": source_words(rec),
                          "conditions": (rec or {}).get("conditions") or "", "note": (rec or {}).get("note") or "",
                          "spec": spec_v, "earlier": earlier_values(cam_path, key, rec)})
@@ -540,14 +544,17 @@ class Page:
             text = scrub(text)
         return self.fig.text(x_in / PAGE_W, y_in / PAGE_H, text, **kw)
 
+    # 1.3.0 (FLUX-15): every heading, paragraph, bullet and table cell shows its dates and temperatures in the
+    # Dates and Temperatures choices (display.text), before wrapping; the DTG footer stays the suite's fixed stamp
     def heading(self, text, size=12):
+        text = display.text(text)
         self.y -= size / 72 * 1.5
         self._t(MARGIN, self.y, text, fontsize=size, color=INK, fontweight="bold", va="baseline")
         self.y -= 0.12
 
     def para(self, text, size=9, color=INK, width_chars=None, indent=0.0, gap=0.06):
         width_chars = width_chars or int((PAGE_W - 2 * MARGIN - indent) * 72 / (size * 0.52))
-        for line in textwrap.wrap(text, width_chars) or [""]:
+        for line in textwrap.wrap(display.text(text), width_chars) or [""]:
             self.y -= size / 72 * 1.35
             self._t(MARGIN + indent, self.y, line, fontsize=size, color=color, va="baseline")
         self.y -= gap
@@ -555,7 +562,7 @@ class Page:
     def bullets(self, items, size=9):
         for it in items:
             width = int((PAGE_W - 2 * MARGIN - 0.2) * 72 / (size * 0.52))
-            lines = textwrap.wrap(it, width) or [""]
+            lines = textwrap.wrap(display.text(it), width) or [""]
             for i, line in enumerate(lines):
                 self.y -= size / 72 * 1.35
                 if i == 0:
@@ -572,7 +579,7 @@ class Page:
         lh = size / 72 * 1.3
 
         def wrap_row(cells):
-            return [textwrap.wrap(str(c), max(4, int((w - 0.1) * 72 / (size * 0.55)))) or [""]
+            return [textwrap.wrap(display.text(str(c)), max(4, int((w - 0.1) * 72 / (size * 0.55)))) or [""]
                     for c, w in zip(cells, widths)]
         if any(str(h).strip() for h in header):
             hdr = wrap_row(header)
@@ -865,7 +872,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             frac = _f(lin.get("measured_to_fraction_of_full_scale"))
             p.para(f"Linearity: within {lin['max_deviation_pct']:g} %"
                    + (f" up to {frac * 100:.0f} % of full scale" if frac is not None else "")
-                   + f" ({lin.get('source')}" + (f", {lin['method']}" if lin.get("method") else "")
+                   + f" ({lin.get('source')}" + (f", {str(lin['method']).replace('colour', 'color')}" if lin.get("method") else "")
                    + f", {lin.get('date')}).")
         p.done()
 
@@ -1002,7 +1009,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             "noise from the bias pairs, full well, and the linear limit: the last flat pair still within ±0.5 % of the straight line (never interpolated past it).",
             "Dark current: from the darks' level against exposure and, independently, from their noise; a rate too "
             "small to measure is given as an upper limit.",
-            "Zero point: every catalogued field star (APASS DR9, Gaia DR3 synthetic photometry for z′) measured in "
+            "Zero point: every cataloged field star (APASS DR9, Gaia DR3 synthetic photometry for z′) measured in "
             "electrons per second with the camera's gain; saturated stars, stars over the linear limit, crowded "
             "stars, known variables (VSX) and stars whose catalog value disagrees with the rest are left out. "
             "Magnitude for 1 e⁻/s at airmass 1.",
@@ -1016,7 +1023,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             "Sloan), on the full aperture, times each part's throughput; the measured zero point is moved above the "
             "atmosphere with the extinction before comparing.",
             "Camera QE in the band, unless typed in: the maker's QE curve from the camera's spec (relative curves "
-            "times the peak QE), averaged over the band as a top-hat: the catalog band's centre ± half its width "
+            "times the peak QE), averaged over the band as a top-hat: the catalog band's center ± half its width "
             "(V 500–590 nm, B 389–487 nm, R 572–710 nm; Sloan bands likewise). A one-shot-color band (TG, TR, TB) "
             "uses its own color's curve, a filter band on a one-shot-color camera the RGGB mix. With no curve on "
             "file the peak QE (or 0.6) is used and marked assumed.",

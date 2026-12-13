@@ -23,6 +23,7 @@ from tkinter import filedialog, simpledialog, ttk
 
 import numpy as np
 
+import display      # 1.3.0 (FLUX-15): Dates and Temperatures choices
 import frames
 import history
 import onsky
@@ -204,7 +205,7 @@ def setup_key(info: dict) -> tuple:
 def setups_of(infos: list) -> list:
     """[(key, label, newest night, paths)] for each distinct camera + focal length in the logs, the setup with the
     newest night first. Focal lengths within 3 % are one setup (ASIAIR's FOCALLEN moves a few mm with each plate
-    solve), labelled with their median."""
+    solve), labeled with their median."""
     by_cam: dict = {}
     for i in infos:
         if i.get("why"):
@@ -469,7 +470,7 @@ class SkyPage:
                  "the seeing in focus and defocused, the sky brightness, scintillation (C_Y) and the time lost "
                  "between frames. Nights with clouds or haze are judged, listed and set aside, not averaged in.\n\n"
                  "No logs yet? Choose Source → A folder of lights and point FLUX at one night's lights of a field "
-                 "with catalogued stars.\n\nPick a night in the list to see what it says and its pictures.")
+                 "with cataloged stars.\n\nPick a night in the list to see what it says and its pictures.")
         self.hint.pack(anchor="nw", pady=px(app, 8), fill=tk.X)
         self.pic.bind("<Configure>", lambda e: self.hint.configure(wraplength=max(200, e.width - px(app, 10))),
                       add="+")
@@ -579,7 +580,7 @@ class SkyPage:
             self._tel_switch(key[0], key[1] or None, from_logs=True)
 
     def _set_mono(self, mono: bool, band=None):
-        """A mono folder measures the band its FILTER says: the Color choice is shown greyed with that band."""
+        """A mono folder measures the band its FILTER says: the Color choice is shown grayed with that band."""
         if mono:
             if self.color_var.get() in dict(COLORS):
                 self._color_keep = self.color_var.get()
@@ -610,6 +611,11 @@ class SkyPage:
     @property
     def summary(self):
         return self.run_res.summary if self.run_res is not None else None
+
+    def redisplay(self):
+        """1.3.0 (FLUX-15): the Dates or Temperatures choice changed: the nights, findings and plots again."""
+        if self.run_res is not None:
+            self.show_all()
 
     def refresh(self):
         self.scan_logs()
@@ -678,7 +684,7 @@ class SkyPage:
     def pick_folder(self):
         start = next((d for d in (self.folder_var.get(), self.app.prefs.get("last_folder")) if d and os.path.isdir(d)),
                      None) or data_link.library() or None   # 1.2.0 (DATA M6): a folder that is gone falls through
-        d = filedialog.askdirectory(parent=self.app, title="One night's lights (a field with catalogued stars)",
+        d = filedialog.askdirectory(parent=self.app, title="One night's lights (a field with cataloged stars)",
                                     initialdir=start)
         if d:
             self.set_folder(os.path.normpath(d))
@@ -711,10 +717,12 @@ class SkyPage:
         self._scanning = folder
         self._scan_failed = None
 
+        site = self._site()                # read here, on the window's thread (1.3.0, Fable F130-10)
+
         def work(step):
             step(f"Looking at {os.path.basename(folder)}")
             import sky_folder
-            info = sky_folder.scan(folder)
+            info = sky_folder.scan(folder, site=site)
             try:   # 1.2.0 (SHOBS-DATA M6): SHOBS-DATA's quality check of these lights, said as a plain note
                 words = quality_words(data_link.find_quality(folder))
             except Exception:
@@ -730,7 +738,7 @@ class SkyPage:
                 if folder == self.folder_var.get():
                     self._scan_failed = folder
                 return
-            self.scan_var.set(scan_line(info) + (f"\n{q}" if q else ""))
+            self.scan_var.set(display.live(scan_line(info)) + (f"\n{q}" if q else ""))   # 1.3.0 (Fable F130-36)
             if folder != self.folder_var.get():
                 return                                   # another folder was picked meanwhile
             self._folder_info = info
@@ -740,6 +748,7 @@ class SkyPage:
         self.app.jobs.run(work, done, "Looking at the folder of lights")
 
     def _say(self, text: str):
+        text = display.live(text) if text else text   # 1.3.0 (Fable F130-36): the Dates / Temperatures choice
         self.msg_var.set(text or "")
         try:
             self.msg.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")
@@ -1183,7 +1192,7 @@ class SkyPage:
                 iid = tr.insert("", "end", values=night_row(r, s), tags=("bad",) if not r.usable else ())
                 self.rows[iid] = r
             for d in sorted(s.replaced, key=lambda d: (d.night, d.written), reverse=True):
-                tr.insert("", "end", values=(d.night, d.target, d.band, len(d.jd), _from(d), "", "", "", "", "", "",
+                tr.insert("", "end", values=(display.day(d.night), d.target, d.band, len(d.jd), _from(d), "", "", "", "", "", "",
                                              "", OLD_RUN), tags=("old",))
         for path, why in res.bad:
             newer = str(why).startswith(onsky.NEWER_WORDS)
@@ -1221,7 +1230,7 @@ class SkyPage:
 
         def put(kind, line):
             nonlocal n
-            t.insert("end", line + "\n", (kind, "gap") if n else (kind,))
+            t.insert("end", display.text(line) + "\n", (kind, "gap") if n else (kind,))
             n += 1
         if res is not None:
             if self.selected is not None:
@@ -1259,7 +1268,7 @@ class SkyPage:
             if group not in parents:
                 parents[group] = tr.insert("", "end", text=group, open=True)
             o = "—" if ov is None else f"{_fmt(ov, nd)} ({'typed by you' if osrc == 'user' else osrc})"
-            tr.insert(parents[group], "end", text=what, values=(o, f"{_fmt(nv, nd)} {unit}".strip()))
+            tr.insert(parents[group], "end", text=what, values=(display.text(o), display.text(f"{_fmt(nv, nd)} {unit}".strip())))
         pid = old.get("profile_id") if old else None
         self.foot.configure(text=(f"Now = in the system profile {pid}" if pid else
                                   "Now = in the system profile (there is none for this setup yet)") +
@@ -1335,16 +1344,6 @@ def camera_of(res: SkyRun) -> str:
     return Counter(ids).most_common(1)[0][0] if ids else ""
 
 
-def night_status(r) -> str:
-    """ok / warn / bad for one night (the run history's status)."""
-    if not r.usable:
-        return "bad"
-    if any(k == "bad" for k, _t in r.lines):
-        return "bad"
-    if any(k == "warn" for k, _t in r.lines):
-        return "warn"
-    return "ok"                                       # 1.1.0: a cloudy night is a plain note (clouds are what they are)
-
 
 def night_row(r, s) -> tuple:
     ds = r.ds
@@ -1366,10 +1365,10 @@ def night_row(r, s) -> tuple:
     why = (bs.zp_out.get(f"{ds.night} {ds.target}") or bs.zp_out.get(ds.night)) if bs else None
     if not status and why and r.photometric:
         status = f"⚠ set aside: {why}"
-    return (ds.night + (" imaging" if r.imaging else ""), ds.target, ds.band, r.n_frames or len(ds.jd), _from(ds),
+    return (display.day(ds.night) + (" imaging" if r.imaging else ""), ds.target, ds.band, r.n_frames or len(ds.jd), _from(ds),
             _fmt(r.zp1, 3), k,
             phot_words(r), see, _fmt(r.sky_mag, 2), _fmt(r.cy, 2), _fmt(r.overhead_s, 1),
-            status or "used")
+            display.text(status) or "used")
 
 
 def phot_words(r) -> str:
@@ -1469,10 +1468,6 @@ def run_lines(res: SkyRun) -> list:
     return out
 
 
-def onsky_nights(results) -> list:
-    """The distinct nights of some night runs (several runs of one night, e.g. mosaic panels, are one night)."""
-    return sorted({r.ds.night for r in results}, reverse=True)
-
 
 def status_text(s) -> str:
     """The status line after a run: 'On-sky run: 3 nights (2 photometric); zero point TG 20.18 ± 0.02, k 0.194,
@@ -1495,34 +1490,6 @@ def status_text(s) -> str:
     return head + ("; " + "; ".join(parts) if parts else "") + "."
 
 
-def sky_summary(s) -> dict:
-    """The sky run's summary for the run history: each band's combined values."""
-    def n(v, nd=4):
-        return round(v, nd) if v is not None and math.isfinite(v) else None
-    bands = {}
-    for band, b in s.bands.items():
-        bands[band] = {"zp1": n(b.zp1), "zp1_sigma": n(b.zp1_sigma), "zp_nights": b.zp_nights, "zp_out": b.zp_out,
-                       "k": n(b.k), "k_sigma": n(b.k_sigma), "k_nights": b.k_nights,
-                       "fwhm_in_focus": n(b.fwhm_in_focus, 3),
-                       "fwhm_defocus": {k: n(v[0], 3) for k, v in b.fwhm_defocus.items()},
-                       "fwhm_imaging": n(b.fwhm_imaging, 3),
-                       "sky": n(b.sky, 3), "cy": n(b.cy, 3)}
-    worst = next((f"⚠ {night} set aside: {why}" for b in s.bands.values() for night, why in b.zp_out.items()
-                  if why.startswith("disagrees")), "")
-    if not worst and not any(math.isfinite(b.zp1) for b in s.bands.values()):
-        worst = "⚠ no photometric night yet"
-    newest = sorted(s.nights, key=lambda r: (r.ds.night, r.ds.written), reverse=True)
-    logs = []
-    for r in newest:                                 # the logs it read, newest first (the History page names them)
-        b = os.path.basename(r.ds.path or "")
-        if b and b not in logs:
-            logs.append(b)
-    return {"nights": len(onsky_nights(s.nights)), "runs": len(s.nights),
-            "logs": logs, "night_list": sorted(onsky_nights(s.nights)),
-            "photometric": len(onsky_nights([r for r in s.nights if r.photometric])),
-            "imaging_nights": len(onsky_nights([r for r in s.nights if r.imaging])),
-            "replaced": len(s.replaced), "bands": bands, "overhead_s": n(s.overhead_s, 3), "worst": worst}
-
 
 def saved_source(res: SkyRun) -> str:
     """What a saved run read, for the run history's source: a folder run's folder of lights; a logs run's NEWEST
@@ -1535,31 +1502,15 @@ def saved_source(res: SkyRun) -> str:
     return best.ds.path if best is not None else sp.onsky_dir(make=False)
 
 
-def sky_status(s) -> str:
-    return "warn" if sky_summary(s)["worst"] else "ok"
 
 
-def sky_values(s, pid: str) -> list:
-    """The combined values as run-history rows (key bands.<key>, channel = the band, dated today)."""
-    bands, cad = onsky.measured_records(s)
-    today = sp.now_iso()[:10]
-    rows = []
-
-    def add(key, rec, channel):
-        if rec.get("value") is not None:
-            rows.append({"key": key, "value": rec["value"], "sigma": rec.get("sigma"), "unit": rec.get("unit"),
-                         "source": "measured", "channel": channel, "profile_id": pid, "date": today})
-    for band, recs in bands.items():
-        for key, rec in recs.items():
-            if key == "fwhm_defocus":
-                for _dk, dr in rec.items():
-                    add("bands.fwhm_defocus", dr, band)
-            else:
-                add(f"bands.{key}", rec, band)
-    for key, rec in cad.items():
-        add(f"cadence.{key}", rec, None)
-    return rows
-
+# 1.3.0 (Fable FLUX-11): the run-history summary of a sky run lives in onsky.py (no Tk), so history.py
+# never imports this page; the old names stay here for the page and the tests
+onsky_nights = onsky.onsky_nights
+sky_summary = onsky.sky_summary
+sky_status = onsky.sky_status
+sky_values = onsky.sky_values
+night_status = onsky.night_status
 
 
 QUALITY_PLAIN = {"ok": "worth reducing", "marginal": "marginal", "bad": "not worth reducing"}
@@ -1661,7 +1612,7 @@ class SaveDialog(tk.Toplevel):
             o = "—" if ov is None else f"{_fmt(ov, nd)} ({'typed by you' if osrc == 'user' else osrc})"
             if osrc == "user":
                 self.has_user = True
-            tr.insert("", "end", text=label, values=(o, f"{_fmt(nv, nd)} {unit}".strip()))
+            tr.insert("", "end", text=label, values=(display.text(o), display.text(f"{_fmt(nv, nd)} {unit}".strip())))
         tr.pack(fill=tk.X)
         ttk.Label(body, text="The site is never stored in a profile: each app keeps its own.", style="Hint.TLabel",
                   wraplength=px(app, 560), justify=tk.LEFT).pack(anchor="w", pady=(px(app, 6), 0))

@@ -38,7 +38,7 @@ MATCH_ARCSEC = 2.0            # an APASS and a Gaia star this close are the same
 BANDS = ("V", "B", "R", "SG", "SR", "SI", "SZ")
 CATALOG_NAMES = {APASS: "APASS DR9", GAIA: "Gaia DR3", VSX: "VSX"}
 
-# Gaia DR3 documentation, Table 5.8: G − x = Σ c_k C^k (C = BP − RP), SDSS bands, with the colour range each holds in
+# Gaia DR3 documentation, Table 5.8: G − x = Σ c_k C^k (C = BP − RP), SDSS bands, with the color range each holds in
 SLOAN_COEF = {"SG": ((0.2199, -0.6365, -0.1548, 0.0064), (0.3, 2.0)),
               "SR": ((-0.09837, 0.08592, 0.1907, -0.1701, 0.02263), (0.0, 2.0)),
               "SI": ((-0.293, 0.6404, -0.09609, -0.002104), (0.5, 2.0)),
@@ -106,7 +106,7 @@ def gaia_r(g, c):
 
 
 def gaia_sdss(g, c) -> dict:
-    """SDSS g r i z from Gaia G and BP − RP (Gaia DR3 documentation Table 5.8), each only inside its colour range."""
+    """SDSS g r i z from Gaia G and BP − RP (Gaia DR3 documentation Table 5.8), each only inside its color range."""
     out = {}
     if g is None or c is None:
         return out
@@ -118,7 +118,7 @@ def gaia_sdss(g, c) -> dict:
 
 def sdss_to_primed(m: dict) -> dict:
     """SDSS g r i z → the primed (USNO) system: g′ = g − 0.060((g−r) − 0.53), r′ = r − 0.035((r−i) − 0.21),
-    i′ = i − 0.041((r−i) − 0.21), z′ = z + 0.030((i−z) − 0.09). A band whose partner colour is missing stays as is."""
+    i′ = i − 0.041((r−i) − 0.21), z′ = z + 0.030((i−z) − 0.09). A band whose partner color is missing stays as is."""
     g, r, i, z = (m.get(b) for b in ("SG", "SR", "SI", "SZ"))
     out = dict(m)
     if g is not None and r is not None:
@@ -402,7 +402,7 @@ def merge_field(apass: list, gaia: list, cat_band: str) -> dict:
 
 def fetch_field(ra_deg: float, dec_deg: float, radius_deg: float, cat_band: str, timeout: float = 25,
                 fetcher=None, gaia_limit: float = GAIA_LIMIT) -> dict:
-    """The catalogued stars of a field: {"stars": [{name, ra, dec, mag, catalog, bright}] (only stars with a
+    """The cataloged stars of a field: {"stars": [{name, ra, dec, mag, catalog, bright}] (only stars with a
     magnitude in cat_band), "all": [{ra, dec, bright}] (every star, for crowding), "service": where the answer came
     from, "incomplete": why it may be incomplete, or ""}. CatalogError when no catalog answers.
     fetcher(url, timeout) → bytes replaces the network (tests)."""

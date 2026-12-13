@@ -2,12 +2,12 @@ cff-version: 1.2.0
 message: "If you use SHOBS-FLUX in your work, please cite it as below."
 title: "SHOBS-FLUX: Shiloh Hill Observatory Optical System Characterization"
 type: software
-version: 1.2.0
-date-released: 2026-12-05
+version: 1.3.0
+date-released: 2026-12-13
 doi: 10.5281/zenodo.24115980
 authors:
   - family-names: Armbrust
-    given-names: John William
+    given-names: John W.
   - name: Shiloh Hill Observatory
 license: GPL-3.0-or-later
 repository-code: "https://github.com/SHOBS-S/SHOBS-FLUX"

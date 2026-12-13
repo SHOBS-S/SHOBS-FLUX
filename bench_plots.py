@@ -5,8 +5,8 @@ draw(fig, res) fills a matplotlib Figure (no Tk needed, so the tests and the sel
   top     the photon transfer curve: temporal variance against signal (ADU², ADU; log–log) per color, the fitted
           line (shot noise + read noise) through the points it rests on, saturated pairs as hollow marks;
   bottom  linearity: each pair's deviation from the straight line (%) against its raw level (ADU), the ±LIN_TOL_PCT band,
-          and the linear limit; on a colour camera also the colour-ratio curve (dark line, light-free), and the time
-          ladder's points faded when the colour ratio set the limit.
+          and the linear limit; on a color camera also the color-ratio curve (dark line, light-free), and the time
+          ladder's points faded when the color ratio set the limit.
 Filled marks = used in the fit; hollow = shown, not used (saturated, or past the straight part)."""
 from __future__ import annotations
 
@@ -100,8 +100,8 @@ def _linearity(ax, res):
     ax.axhspan(-tol, tol, color="#eaf2f8", zorder=0)
     ax.axhline(0, color="#9aa7b0", linewidth=0.8)
     ymax = 2.5 * tol
-    by_ratio = res.lin_method == "colour ratio"
-    fade = 0.35 if by_ratio else 1.0               # the time ladder only shown when the colour ratio decided
+    by_ratio = res.lin_method == "color ratio"
+    fade = 0.35 if by_ratio else 1.0               # the time ladder only shown when the color ratio decided
     for c, ch in res.channels.items():
         col = COLORS.get(c, INK)
         pts = sorted([p for p in ch.pairs if p.exptime > 0 and math.isfinite(p.deviation_pct) and not p.saturated],
@@ -121,7 +121,7 @@ def _linearity(ax, res):
     if res.ratio_curve:
         q = sorted(res.ratio_curve, key=lambda r: r["level"])
         ax.plot([r["level"] for r in q], [r["dev_pct"] for r in q], color=INK, linewidth=1.8, marker="D",
-                markersize=4.5, zorder=4, label="sensor (colour ratio, light-free)")
+                markersize=4.5, zorder=4, label="sensor (color ratio, light-free)")
         ymax = max(ymax, min(12.0, 1.15 * max(abs(r["dev_pct"]) for r in q)))
     if math.isfinite(res.linear_limit_adu):
         ax.axvline(res.linear_limit_adu, color="#8a5a00", linewidth=1.2, linestyle="--")

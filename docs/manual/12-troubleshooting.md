@@ -4,8 +4,11 @@
 
 If something seems wrong with SHOBS-FLUX itself, run **Run self-test.bat** (chapter 2). It checks your Python, the
 packages, and every measurement on synthetic frames whose answers are known, and lists what is in your data folder.
-`ALL PASSED` means the program is sound, and the question is about your frames. The log goes to
-`selftest_log.txt` in the SHOBS-FLUX folder and `SHOBS-FLUX_selftest_log.txt` in your Downloads folder.
+Its last line is the result: `RESULT: ALL PASSED` means the program is sound, and the question is about your frames.
+`RESULT: N FAILED:` names the checks that failed; `CRASHED:` means the test itself stopped with an error. The log goes
+to `selftest_log.txt` in the SHOBS-FLUX folder and `SHOBS-FLUX_selftest_log.txt` in your Downloads folder (if you
+moved your Downloads folder, to wherever it is now). If the shared-files check fails (*shared files match
+shared_manifest.json*), a file of the release was changed or damaged: unzip the release again.
 
 ## The program's log
 
@@ -24,6 +27,10 @@ When you report a problem, attach the self-test log and `flux.log`, and say what
   python.exe to PATH**) and run **Create shortcuts.bat** again.
 - After moving the SHOBS-FLUX folder, run **Create shortcuts.bat** again.
 - On Linux, a Python without Tkinter: the start file names the package to install.
+- On a Mac, *SHOBS-FLUX did not start, or stopped with an error*: the Terminal window names the package install log
+  (`~/Library/Application Support/SHOBS-FLUX/pip_log.txt`) and the program's own log (`~/.shobs/flux.log`). Attach
+  both when you report it.
+- On a Mac, after moving the SHOBS-FLUX folder, run **Create shortcut.command** again.
 
 ## A frame will not open, or looks wrong
 
@@ -55,7 +62,7 @@ Chapters 5 and 6 list the findings that ask you to shoot again, and what to chan
 | *No on-sky log files yet in …* | SHOBS-P 2.2.19.1 or later writes them after each reduction. Older SHOBS-P versions do not. |
 | A log listed with ✖ *cannot be read* | The file is damaged; reduce that night again in SHOBS-P. |
 | *update SHOBS-FLUX; the file is fine* | The log is from a newer SHOBS-P than this SHOBS-FLUX reads. |
-| No zero point | No photometric night in that band yet, or too few catalogued stars (a night needs at least two). |
+| No zero point | No photometric night in that band yet, or too few cataloged stars (a night needs at least two). |
 | A catalog failure (folder of lights) | VizieR did not answer. SHOBS-FLUX asks CDS first, then the Harvard (CfA) and Cape Town (IDIA) mirrors. Answers are kept for 30 days in the data folder's `cache` folder, so a field asked for once works offline. Try again later. |
 
 ## The other SHOBS programs do not see a profile

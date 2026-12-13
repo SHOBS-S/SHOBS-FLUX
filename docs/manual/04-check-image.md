@@ -1,7 +1,7 @@
 # 4. Check image
 
 The Check image page looks at **one frame** and tells you what it holds in the units that matter for photometry:
-electrons, not grey levels. Use it on the first frame of a new setup, on a frame from a night that went oddly, or
+electrons, not gray levels. Use it on the first frame of a new setup, on a frame from a night that went oddly, or
 whenever you want to know whether an exposure was right.
 
 It needs no calibration frames. It works on the frame as the camera wrote it.
@@ -39,8 +39,8 @@ Click a star (or near it) and the **Star** box under the picture fills in:
 | **Brightest pixel** | Its brightest raw pixel in ADU (bias included, as SHOBS-P counts raw peaks), with ✔ *linear*, ⚠ *over linear* or ✖ *saturated*, and which color it was in. |
 | **Of linear range** | How far that pixel is from the bias to the linear limit. 80 % is getting close. |
 | **Of full well** | The same as a share of the full well. |
-| **Light in aperture** | The star's light in electrons, in an aperture that holds 95 % of it. |
-| **Aperture radius** | That aperture's radius, in pixels and arcseconds. |
+| **Star's light (all of it)** | All of the star's light in electrons, less the sky (an aperture photometry program set to the 95 %-light radius below would get 5 % less). |
+| **95 %-light radius** | The radius that holds 95 % of the star's light, in pixels and arcseconds. The SNR uses the noise inside it. |
 | **FWHM** or **Shape** | The star's size, or *defocused (donut)* for a defocused star. |
 | **SNR (this frame)** | The star's signal-to-noise in this one frame. |
 | **Sky under it** | The sky in electrons per pixel around it. |
@@ -66,8 +66,9 @@ electrons per pixel and in electrons per pixel per second. Then:
 - **How much of the linear range the sky uses.** Under a quarter is ✔. A quarter to a half is a plain note
   (shorter exposures leave the stars more room). Over half is ✖: there is little room left for the stars.
 - **Sky- or read-noise-limited.** When the sky's own noise swamps the read noise (*✔ Sky-limited: sky noise² is
-  …× the read noise²*), a longer exposure would not lower the noise per hour. When it does not (*⚠
-  Read-noise-limited*), faint stars gain from longer exposures or binning. The faintest color decides.
+  …× the read noise²*), a longer exposure would not lower the noise per hour. When it does not, a plain note
+  says *Read-noise-limited*: faint stars would gain from longer exposures or binning, but for a bright transit host
+  or variable star on short exposures it is normal and nothing needs doing. The faintest color decides.
 - **The noise check.** When the bias level is known, SHOBS-FLUX compares the sky's measured noise with what the gain
   and read noise in use predict. *✔ Sky noise matches the gain and read noise in use* is a good sign the gain is
   right; *⚠ Sky noise does not match …* means the gain (e⁻/ADU) in use is probably wrong.
@@ -94,7 +95,18 @@ limit: noisy*). For a bias or dark, its levels. Bias and darks are measured prop
 Under the Findings, **Camera values in use** lists the values the page judged the frame with: gain, read noise,
 bias level, saturation, linear limit, full well, dark current and the others, each with its **Source** (*measured*,
 *header*, *spec*, *estimate*, *you*, *worked out*; chapter 1). When a camera profile matches the frame's camera, gain,
-offset and binning, its values are used. Otherwise they come from the header and the maker's spec.
+offset and binning, its values are used. Otherwise they come from the header and the maker's spec. The header's
+**EGAIN** and the maker's charts give the gain per the camera's own ADU; a 12- or 14-bit camera's file counts in
+steps of 16 or 4, so SHOBS-FLUX divides them by that step to get the gain per file ADU, as the bench run measures
+it. A line in the Findings says so, for example *Gain: EGAIN 4 ÷ 16 = 0.25 e⁻ per file ADU*. Once bias frames have
+measured the bias level, the line also checks the division against the sky noise (*the sky noise agrees*); if the
+noise fits the undivided gain better, a ⚠ says your capture program may write EGAIN per file ADU already, and a
+bench run settles it. A starting profile saved by an older SHOBS-FLUX holds the undivided EGAIN: it is divided
+wherever it is read, and the first time Check image confirms the division against the sky noise (a measured bias
+level is needed) it saves the profile again per file ADU, so SHOBS-P and SHOBS-SCHED read it right too, and says so under
+the Findings. Roll back on the Profiles page puts the old one back, and it is then left as you chose. The coarse
+steps also make the pixel noise rough while it is under about three steps; the Gain line then says the sky noise is
+too coarse to check against.
 
 If the frame's sensor temperature differs from the one the dark current was measured at, the dark current is read
 at the frame's own temperature from the dark run's curve (chapter 6).
@@ -103,7 +115,7 @@ at the frame's own temperature from the dark run's curve (chapter 6).
 
 When no camera profile matches the frame, a green **Save as starting camera profile** button appears at the top
 right. It makes a profile for this camera, gain, offset and binning from the header and spec values, so SHOBS-SCHED
-has something to work with. The message says *✔ Saved camera profile … Its values are labelled header / spec /
+has something to work with. The message says *✔ Saved camera profile … Its values are labeled header / spec /
 estimate until bench runs measure them; type your own on the Profiles page.*
 
 If the frame's header does not name the camera (no INSTRUME), SHOBS-FLUX asks what it is called, once, and uses
@@ -111,7 +123,7 @@ your answer for every frame without one.
 
 ## Stacked and stretched images
 
-A **processed image** (stacked, calibrated or stretched by other software) is recognised. The Findings open with
+A **processed image** (stacked, calibrated or stretched by other software) is recognized. The Findings open with
 *This is a processed image (…), not a frame as the camera wrote it*. Its stars and their sizes are still measured,
 but electrons, saturation and the linear limit are not judged on it, since the numbers no longer mean what the
 camera's did. For photometry questions, open a single raw light.
@@ -121,7 +133,8 @@ camera's did. For photometry questions, open a single raw light.
 - One-shot-color frames are measured on **superpixels**: each the sum of one 2×2 Bayer cell, four real pixels.
   Brightest pixels are read on the real pixels, per color.
 - The sky is a clipped median (so the stars do not count) of the middle of the frame, half its width and half its height, for each color.
-- Each star's light is the sum in an aperture holding 95 % of a star of its measured size, less the sky around it.
+- Each star's light is all of its light (the total of its growth curve), less the sky around it; its 95 %-light
+  radius is where that curve reaches 95 %, and the SNR counts the sky and read noise inside that radius.
 - Nothing is changed on disk. Each check is kept in the run history (the History page lists it).
 
 ---

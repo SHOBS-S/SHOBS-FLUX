@@ -49,11 +49,13 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
                 n_stars: int = 70, mag_range=(10.0, 15.0), n_faint: int = 40, bright_mag: float | None = None,
                 crowded_pair: bool = False, read_noise: float = 1.5, bias: float = 500.0, dither_px: float = 6.0,
                 cadence_s: float = 150.0, airmass_header: bool = True, target: str = "Synthetic Field",
-                pointing_error_arcsec: float = 20.0, extra_files: bool = True, stale_wcs: bool = False) -> dict:
+                pointing_error_arcsec: float = 20.0, extra_files: bool = True, stale_wcs: bool = False,
+                adu_step: int = 1) -> dict:
     """Write n_frames light frames (and, with extra_files, a flat and a dark that must be skipped) into folder.
     size = (width, height) in camera pixels. stale_wcs: every header carries the FIRST frame's plate solution while
     the field dithers (as capture software that does not re-solve each frame). Returns the truth (see the module
-    text)."""
+    text). adu_step: a 12- (16) or 14-bit (4) camera scaled to 16 bits: the file steps by adu_step and EGAIN is per the
+    camera's own ADU (gain x adu_step); truth["gain"] stays per file ADU."""
     os.makedirs(folder, exist_ok=True)
     rng = np.random.default_rng(seed)
     focal_mm = focal_mm or (2900.0 if osc else 4250.0)
@@ -64,8 +66,8 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
     raw_arcsec = 206.264806 * pixel_um / focal_mm
     meas_arcsec = raw_arcsec * (2 if osc else 1)
     cd = _cd(raw_arcsec / 3600.0, rotation_deg, flip)
-    centre = ((w - 1) / 2.0, (h - 1) / 2.0)                       # 0-based raw pixel of the field centre
-    base = _wcs((ra, dec), (centre[0] + 1, centre[1] + 1), cd)
+    center = ((w - 1) / 2.0, (h - 1) / 2.0)                       # 0-based raw pixel of the field center
+    base = _wcs((ra, dec), (center[0] + 1, center[1] + 1), cd)
 
     # the synthetic catalog: stars over the circle a catalog query of the field would cover
     r_px = 0.5 * math.hypot(w, h) * 1.05
@@ -78,12 +80,12 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
 
     truth_extra = {}
     if bright_mag is not None:
-        add("Synth Bright", centre[0] - 0.22 * w, centre[1] + 0.18 * h, bright_mag)
+        add("Synth Bright", center[0] - 0.22 * w, center[1] + 0.18 * h, bright_mag)
         truth_extra["saturated"] = "Synth Bright"
     if crowded_pair:
         sep = 12.0 if osc else 6.0
-        add("Synth Pair A", centre[0] + 0.2 * w, centre[1] - 0.2 * h, 11.0)
-        add("Synth Pair B", centre[0] + 0.2 * w + sep, centre[1] - 0.2 * h + 0.3 * sep, 11.3)
+        add("Synth Pair A", center[0] + 0.2 * w, center[1] - 0.2 * h, 11.0)
+        add("Synth Pair B", center[0] + 0.2 * w + sep, center[1] - 0.2 * h + 0.3 * sep, 11.3)
         truth_extra["pair"] = ["Synth Pair A", "Synth Pair B"]
     # the field stars keep apart (6 FWHM), so that only the pair is crowded
     min_sep = 6.0 * seeing_arcsec / raw_arcsec
@@ -94,7 +96,7 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
     while i < len(mags) and tries < 200 * len(mags):
         tries += 1
         rr, th = r_px * math.sqrt(rng.uniform(0, 1)), rng.uniform(0, 2 * math.pi)
-        x, y = centre[0] + rr * math.cos(th), centre[1] + rr * math.sin(th)
+        x, y = center[0] + rr * math.cos(th), center[1] + rr * math.sin(th)
         if any((x - a) ** 2 + (y - b) ** 2 < min_sep ** 2 for a, b in placed):
             continue
         placed.append((x, y))
@@ -145,11 +147,12 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
             psf = np.outer(gy, gx) / (2 * math.pi * sigma * sigma)
             e[y0:y1, x0:x1] += tot * psf * weight[y0:y1, x0:x1]
         adu = bias + rng.poisson(e) / gain + rng.normal(0.0, read_noise / gain, (h, w))
-        data = np.clip(np.round(adu), 0, 65535)
+        step = max(1, int(adu_step))
+        data = np.clip(np.round(adu / step) * step, 0, 65535 - (step - 1))
         t = t0 + timedelta(seconds=f * cadence_s)
         hdr = {"IMAGETYP": "Light", "EXPTIME": float(exptime), "DATE-OBS": t.strftime("%Y-%m-%dT%H:%M:%S.%f"),
                "XBINNING": 1, "YBINNING": 1, "XPIXSZ": pixel_um, "YPIXSZ": pixel_um, "FOCALLEN": focal_mm,
-               "EGAIN": gain, "OBJECT": target, "CCD-TEMP": -10.0, "FOCUSPOS": 6400,
+               "EGAIN": gain * max(1, int(adu_step)), "OBJECT": target, "CCD-TEMP": -10.0, "FOCUSPOS": 6400,
                "RA": ra + pointing_error_arcsec / 3600.0 / math.cos(math.radians(dec)),
                "DEC": dec - pointing_error_arcsec / 3600.0, "SITELAT": 35.36, "SITELONG": -81.96}
         if osc:
@@ -161,8 +164,8 @@ def make_folder(folder: str, n_frames: int = 12, osc: bool = True, wcs: bool = T
             hdr["AIRMASS"] = round(x_air, 5)
         if wcs:
             hdr.update({"CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN", "CRVAL1": ra, "CRVAL2": dec,
-                        "CRPIX1": centre[0] + 1 + (0.0 if stale_wcs else dx),
-                        "CRPIX2": centre[1] + 1 + (0.0 if stale_wcs else dy), "CD1_1": cd[0, 0],
+                        "CRPIX1": center[0] + 1 + (0.0 if stale_wcs else dx),
+                        "CRPIX2": center[1] + 1 + (0.0 if stale_wcs else dy), "CD1_1": cd[0, 0],
                         "CD1_2": cd[0, 1], "CD2_1": cd[1, 0], "CD2_2": cd[1, 1], "EQUINOX": 2000.0,
                         "RADESYS": "ICRS"})
         name = f"Light_{target.replace(' ', '_')}_{exptime:g}.0s_Bin1_{f + 1:04d}.fit"

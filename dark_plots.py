@@ -5,7 +5,7 @@ run's main temperature:
   left    the longest darks minus the bias frames (or the shortest darks), whole frame, shrunk: edge glow and hot
           pixels show; the central region the dark current is measured in is outlined;
   top     the dark signal: each exposure's level above the bias, in electrons, per color, with the fitted line
-          (slope = dark current) and the manufacturer's spec as a dashed grey line;
+          (slope = dark current) and the manufacturer's spec as a dashed gray line;
   bottom  the noise: each exposure's temporal variance in e⁻² (the difference of two darks), per color, with the
           line read noise² + dark current × t and the spec's line dashed."""
 from __future__ import annotations
@@ -87,7 +87,8 @@ def _signal(ax, res, tr):
     ax.set_xlim(left=0)
     ax.set_xlabel("Exposure (s)", fontsize=9)
     ax.set_ylabel("Level above bias (e⁻)", fontsize=9)
-    where = "" if math.isnan(tr.temp_c) else f" at {tr.temp_c:g} °C"
+    import display
+    where = "" if math.isnan(tr.temp_c) else f" at {display.temp(tr.temp_c)}"
     ax.set_title(f"Dark signal{where}: slope = dark current", fontsize=10, color=bp.INK, loc="left")
     ax.legend(fontsize=8, frameon=False, loc="upper left")
 

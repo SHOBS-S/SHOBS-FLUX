@@ -159,7 +159,18 @@ class TestDateAxis(unittest.TestCase):
         sky_plots._date_axis(ax, [d])
         fig.canvas.draw()
         labels = [t.get_text() for t in ax.get_xticklabels() if t.get_text()]
-        self.assertIn("Oct 30", labels)
+        self.assertIn("30 Oct", labels)            # 1.3.0 (FLUX-15): the Dates choice, default day-month as SCHED's
+        import display
+        try:
+            display.set_choice({"date_format": "mdy"})
+            fig2, ax2 = plt.subplots()
+            ax2.scatter([d], [20.1])
+            sky_plots._date_axis(ax2, [d])
+            fig2.canvas.draw()
+            self.assertIn("Oct 30", [t.get_text() for t in ax2.get_xticklabels()])
+            plt.close(fig2)
+        finally:
+            display.set_choice({})
         self.assertEqual(len(labels), len(set(labels)))
         lo, hi = ax.get_xlim()
         self.assertAlmostEqual(hi - lo, 3.0)
@@ -212,7 +223,7 @@ class TestTelescopePerSetup(_AppCase):
         self.assertEqual(page._tel_owner[0], key[0])
         folder = self.path("moeller")
         os.makedirs(folder)
-        fake = types.SimpleNamespace(scan=lambda f: {"n_lights": 128, "osc": False, "band": "SI",
+        fake = types.SimpleNamespace(scan=lambda f, **_kw: {"n_lights": 128, "osc": False, "band": "SI",
                                                      "camera_id": "andor-ikon", "focal": 4250.0})
         with mock.patch.dict(sys.modules, {"sky_folder": fake}):
             page.source_var.set(sky_page.SOURCES[1][0])
@@ -249,7 +260,7 @@ class TestTelescopePerSetup(_AppCase):
     def test_failed_scan_refuses_the_run(self):
         import sky_page
 
-        def scan(_f):
+        def scan(_f, **_kw):
             raise RuntimeError("unreadable")
         folder = self.path("odd")
         os.makedirs(folder)
