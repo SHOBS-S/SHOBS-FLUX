@@ -19,7 +19,7 @@ own system's numbers instead of guesses.
   saturated, each star's light in electrons, SNR and FWHM (or the size of a defocused "donut"), and the exposure at
   which the brightest star would reach the linear limit. Click a star for its numbers. Every number says where it
   came from: **measured**, **header**, **spec**, **estimate**, **user** (typed by you) or **worked out**. Stacked or
-  stretched (processed) images are recognised and judged on their stars only.
+  stretched (processed) images are recognized and judged on their stars only.
 - **Camera: gain and linearity (bench run).** Point FLUX at a folder of flat pairs (two flats at each of 10–20
   exposures, very short to past saturation) and bias pairs (here or in a folder of their own). In a central region,
   per color for one-shot-color cameras, it measures the **gain** (photon transfer curve), **read noise** and **bias
@@ -42,18 +42,18 @@ own system's numbers instead of guesses.
   kept). The Check image page reads a measured dark current at the frame's own temperature.
 - **Sky: on-sky runs.** FLUX learns what your telescope, camera and sky do from ordinary nights. Two sources:
   **SHOBS-P's on-sky logs** (SHOBS-P 2.2.19.1 and later writes one after every reduction, so every night you reduce
-  counts) or **a folder of lights** (one night's lights of a field with catalogued stars: FLUX measures them itself and
+  counts) or **a folder of lights** (one night's lights of a field with cataloged stars: FLUX measures them itself and
   writes the same kind of log). Pick the **setup** (camera setting and focal length) when the logs hold more than one,
   type the telescope's name, aperture and site elevation (aperture and elevation are for scintillation; the site is
   never stored in a profile), and Run. For each band it measures the **zero point** at airmass 1 (against APASS DR9 and
-  Gaia DR3 magnitudes of every catalogued field star; saturated stars, stars whose catalog value disagrees with the
+  Gaia DR3 magnitudes of every cataloged field star; saturated stars, stars whose catalog value disagrees with the
   rest and stars that vary are left out, each with the reason), the **extinction**, the **seeing** in focus and per
   defocus, the **sky brightness** (dark-Moon nights first), **scintillation** (Young's C_Y) and the **time between
   frames**.
 - **How nights are judged.** A night is **photometric** when its zero point holds steady in 10-minute bins (thin
   cloud or haze moves it); only photometric nights set the zero point and the extinction, each night once, and a night
   that disagrees with the others is set aside, not averaged in. Seeing, sky, scintillation and cadence count from
-  every usable night. A re-run of a night in SHOBS-P replaces the earlier one (it is listed in grey, not counted); a log
+  every usable night. A re-run of a night in SHOBS-P replaces the earlier one (it is listed in gray, not counted); a log
   that cannot be read is listed with ✖ and why. Pick a night in the list for its findings and pictures: its zero point
   against airmass and through the night, and every night's zero point and seeing.
 - **Save to system profile** writes the nights' values into the system profile for that telescope and camera
@@ -94,7 +94,7 @@ Highlights:
   stopped early no longer gets a low limit that SHOBS-P and SHOBS-SCHED then cut exposures by.
 - **Full well** from a ladder whose brightest pair only grazes the ADC's top now reads the top, not 1–2 % low.
 - **Read-noise-limited** is a plain note, not a ⚠: it is normal for bright stars on short exposures.
-- **Buttons** darken and look pushed in while pressed, and look greyed when disabled, as in the other SHOBS apps.
+- **Buttons** darken and look pushed in while pressed, and look grayed when disabled, as in the other SHOBS apps.
 - Check image's Star box says what it measures: **Star's light (all of it)** and its **95 %-light radius**.
 - Clearer bench-run words (a mono camera's linear limit, a tiny exposure-timing offset); "color" spelled one way;
   the gain's count is the pairs used in its fit; a camera that writes only SENSOR-TEMP gets its temperature recorded.
@@ -220,7 +220,7 @@ Highlights:
   moves it ±8 % across a field). A frame with no sky known is left out of them. The zero point is not changed.
 - Folder of lights: every frame is measured (0.5 measured at most 150, every Nth). Only a folder of more than 600
   lights is cut down, to runs of consecutive frames spread through the night, so scintillation (C_Y) still compares
-  each frame with its true neighbour; C_Y never compares across a gap in the frames (a flip, clouds, or between two
+  each frame with its true neighbor; C_Y never compares across a gap in the frames (a flip, clouds, or between two
   runs). The Findings say when a folder was cut down.
 - Star names match whatever the spacing or case: "HD219134" and "HD 219134" are one star (a hyphen or space
   between two digits still counts: TYC 123-4567-1 is not TYC 1234-567-1) (a re-run of a night
