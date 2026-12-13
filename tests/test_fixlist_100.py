@@ -2,12 +2,12 @@
 
  1 GitHub #1: folder runs carry the raw pixels summed per measured pixel (a TG pixel = 2 greens), so the read noise in
    the noise terms is right; older folder logs get the count from their band.
- 2 Bench: colour-ratio linearity (R/G, G/B in the same frame) chained into one curve for the sensor; light-free, so a
+ 2 Bench: color-ratio linearity (R/G, G/B in the same frame) chained into one curve for the sensor; light-free, so a
    drifting or stepping panel no longer sets the linear limit. Drift corrected from repeated (reference) exposures.
- 3 Bench: a pair off the line by the same % in every colour is the light at that exposure ("repeat it"), not the end
+ 3 Bench: a pair off the line by the same % in every color is the light at that exposure ("repeat it"), not the end
    of the linear range.
  4 Bench: unsteady light flagged (pair mismatch, drift between repeated exposures); no timing offset saved from it.
- 5 Profile: a re-run that cannot find a colour's linear limit clears that colour's old measured limit.
+ 5 Profile: a re-run that cannot find a color's linear limit clears that color's old measured limit.
  6 GitHub #2: a check for a new version at start (status strip note; never blocks, never downloads).
  7 History: the Status column is not cut off."""
 from __future__ import annotations
@@ -40,7 +40,7 @@ class TestFolderRunReadNoise(TempData):
     def test_old_folder_log_tg_counts_two_greens(self):
         self.assertEqual(self._ds("TG").raw_sum_px, 2.0)
 
-    def test_old_folder_log_single_colour_counts_one(self):
+    def test_old_folder_log_single_color_counts_one(self):
         self.assertEqual(self._ds("TR").raw_sum_px, 1.0)
 
     def test_new_folder_log_uses_its_own_count(self):
@@ -48,7 +48,7 @@ class TestFolderRunReadNoise(TempData):
         self.assertEqual(self._ds("TG", summed=1).raw_sum_px, 1.0)
 
     def test_shobs_p_log_unchanged(self):
-        """SHOBS-P averages the colour's pixels; in electrons that is the same sum as before."""
+        """SHOBS-P averages the color's pixels; in electrons that is the same sum as before."""
         self.assertEqual(self._ds("TG", adu_sum=False).raw_sum_px, 2.0)
         self.assertEqual(self._ds("CV", adu_sum=False).raw_sum_px, 4.0)
         self.assertEqual(self._ds("TG", adu_sum=False, soft_bin=2).raw_sum_px, 8.0)
@@ -100,7 +100,7 @@ class BenchCase(TempData):
         return res
 
 
-class TestColourRatio(BenchCase):
+class TestColorRatio(BenchCase):
     def test_steady_light_both_methods_agree(self):
         r = self.run_ladder("steady")
         self.assertTrue(r.light_steady)
@@ -119,7 +119,7 @@ class TestColourRatio(BenchCase):
         steady = self.run_ladder("steady")
         r = self.run_ladder("unsteady", **UNSTEADY)
         self.assertIs(r.light_steady, False)
-        self.assertEqual(r.lin_method, "colour ratio")
+        self.assertEqual(r.lin_method, "color ratio")
         truth = steady.channels["G"].ladder_limit_adu
         self.assertAlmostEqual(r.linear_limit_adu, truth, delta=3500)                 # within a rung of the truth
         self.assertLess(r.channels["G"].ladder_limit_adu, truth - 3000)               # the light fooled the ladder
@@ -128,18 +128,18 @@ class TestColourRatio(BenchCase):
         self.assertFalse(r.offset_trusted)
         text = " ".join(t for _k, t in r.lines)
         self.assertIn("The light was not steady", text)
-        self.assertIn("from the colour ratio" if r.linear_is_bound else "colour ratio:", text)
+        self.assertIn("from the color ratio" if r.linear_is_bound else "color ratio:", text)
         self.assertFalse(any(k == "warn" and "light" in t.lower() for k, t in r.lines))   # plain note: result fine
         vals, _per, lin = bench.measured_records(r)
         self.assertNotIn("exposure_offset_s", vals)
-        self.assertEqual(lin["method"], "colour ratio")
+        self.assertEqual(lin["method"], "colour ratio")   # the saved value is unchanged (1.3.0)
         self.assertIn("time_ladder_curve_adu", lin)
-        self.assertIn("colour ratio", vals["linear_limit_adu"]["note"])
+        self.assertIn("color ratio", vals["linear_limit_adu"]["note"])
 
     def test_linear_sensor_in_unsteady_light_is_linear_to_the_top(self):
         r = self.run_ladder("unsteady_linear", nonlin=0.0, drift_per_frame=0.002, color_drift={"R": 0.0005},
                             jumps={8: 0.985}, frame_jitter=0.002)
-        self.assertEqual(r.lin_method, "colour ratio")
+        self.assertEqual(r.lin_method, "color ratio")
         self.assertTrue(r.linear_is_bound)
         self.assertGreater(r.linear_limit_adu, 55000)
 
@@ -148,7 +148,7 @@ class TestColourRatio(BenchCase):
         self.assertTrue(math.isnan(r.ratio_limit_adu))
         self.assertIn("too alike", r.ratio_why_not)
         self.assertEqual(r.lin_method, "time ladder")
-        self.assertTrue(any("Colour-ratio check: not possible" in t for _k, t in r.lines))
+        self.assertTrue(any("Color-ratio check: not possible" in t for _k, t in r.lines))
 
     def test_mono_unsteady_warns(self):
         r = self.run_ladder("mono", bayer=None, rates={"L": 4000.0}, drift_per_frame=0.002, jumps={8: 0.985})
@@ -156,7 +156,7 @@ class TestColourRatio(BenchCase):
         self.assertIs(r.light_steady, False)
         self.assertTrue(any(k == "warn" and "light was not steady" in t for k, t in r.lines))
         self.assertIn("light not steady", r.worst)
-        self.assertFalse(any("Colour-ratio check" in t for _k, t in r.lines))      # nothing to say on mono
+        self.assertFalse(any("Color-ratio check" in t for _k, t in r.lines))      # nothing to say on mono
 
     def test_no_reference_exposure_says_so(self):
         r = self.run_ladder("norefs", exposures=[t for t in LADDER if t != REF])
@@ -173,13 +173,13 @@ class TestColourRatio(BenchCase):
         fig = plt.figure(figsize=(10, 6))
         bench_plots.draw(fig, r)
         labels = [t.get_text() for ax in fig.axes for t in (ax.get_legend().get_texts() if ax.get_legend() else [])]
-        self.assertTrue(any("colour ratio" in x for x in labels))
+        self.assertTrue(any("color ratio" in x for x in labels))
         plt.close(fig)
 
 
 class TestCommonMode(BenchCase):
-    def test_one_rung_dip_in_every_colour_is_stepped_over(self):
-        """8 Nov 2026 (Ladder 27Oct26): one exposure off by the same % in every colour = the light, not the end of
+    def test_one_rung_dip_in_every_color_is_stepped_over(self):
+        """8 Nov 2026 (Ladder 27Oct26): one exposure off by the same % in every color = the light, not the end of
         the linear range."""
         ex = [0.1, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.2, 2.6, 3.0]
         r = self.run_ladder("dip", exposures=ex, nonlin=0.0, jumps={6: 0.99})
@@ -194,7 +194,7 @@ class TestCommonMode(BenchCase):
         self.assertEqual(r.common_mode, [])
 
 
-# ---- 5: a re-run's missing colour limit ---------------------------------------------------------------------------
+# ---- 5: a re-run's missing color limit ---------------------------------------------------------------------------
 
 class TestPerChannelNone(BenchCase):
     def test_missing_limit_clears_the_old_measured_one_but_keeps_a_typed_one(self):
@@ -217,8 +217,8 @@ class TestShootingPlan(unittest.TestCase):
         self.assertEqual(text.count("Reference"), 3)
         self.assertIn("30 minutes", text)
         self.assertIn("off the panel", text)
-        self.assertIn("colours' ratio", text)
-        self.assertNotIn("colours' ratio", bench.plan_text(plan, 100, 50, -10, color=False))
+        self.assertIn("colors' ratio", text)
+        self.assertNotIn("colors' ratio", bench.plan_text(plan, 100, 50, -10, color=False))
         self.assertIn("panel OFF", text)
 
 
@@ -385,8 +385,8 @@ class TestReviewFixes(BenchCase):
         r = self.run_ladder("noshort", exposures=ex)
         self.assertTrue(math.isfinite(r.gain))
 
-    def test_derived_bias_no_colour_ratio(self):
-        """MUST 2: a bias worked out from the flats is a few ADU off; the colour ratio is not made from it."""
+    def test_derived_bias_no_color_ratio(self):
+        """MUST 2: a bias worked out from the flats is a few ADU off; the color ratio is not made from it."""
         r = self.run_ladder("nobias", bias_pairs=0, nonlin=0.0, **UNSTEADY)
         self.assertTrue(math.isnan(r.ratio_limit_adu))
         self.assertIn("not measured", r.ratio_why_not)
@@ -407,7 +407,7 @@ class TestReviewFixes(BenchCase):
     def test_measured_bend_beats_a_lower_at_least(self):
         """SHOULD 5: ratio 'at least 40k' with a ladder bend measured at 50k (steady light) → 50k."""
         r = copy.deepcopy(self.run_ladder("steady"))
-        r.ratio_limit_adu, r.ratio_is_bound, r.ratio_how = 40000.0, True, "colour ratio: within ±0.5 % up to …"
+        r.ratio_limit_adu, r.ratio_is_bound, r.ratio_how = 40000.0, True, "color ratio: within ±0.5 % up to …"
         for ch in r.channels.values():
             ch.ladder_limit_adu, ch.ladder_is_bound, ch.ladder_how = 50000.0, False, "the last pair within …"
         bench._choose_limit(r)

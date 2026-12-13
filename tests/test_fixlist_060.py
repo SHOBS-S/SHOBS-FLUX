@@ -86,7 +86,7 @@ class TestToolExport(TempData):
         self.assertTrue(field(t, "Camera gain in e/ADU").startswith("0.2429"))
         self.assertTrue(field(t, "Saturation limit, relatively to the full-well depth").startswith("0.49"))
         self.assertIn("÷ 65535, HOPS's limit for 16-bit files", t)
-        self.assertTrue(field(t, "Binning (use 2 for coloured cameras)").startswith("2 "))   # OSC
+        self.assertTrue(field(t, "Binning (use 2 for colored cameras)").startswith("2 "))   # OSC
         self.assertIn("HOPS's binning of the frames", t)
         self.assertTrue(field(t, '"Demosaic Output"').startswith("green"))
         self.assertTrue(field(t, "Telescope Name").startswith("14in RC"))
@@ -119,7 +119,7 @@ class TestToolExport(TempData):
         t = tool_export.text(sysd)
         self.assertTrue(field(t, '"Demosaic Format"').startswith("null"))
         self.assertNotIn('"Demosaic Output"', t)
-        self.assertTrue(field(t, "Binning (use 2 for coloured cameras)").startswith("1 "))
+        self.assertTrue(field(t, "Binning (use 2 for colored cameras)").startswith("1 "))
         self.assertIn("1 for a mono camera", t)
 
     def test_names_not_set_and_columns_line_up(self):

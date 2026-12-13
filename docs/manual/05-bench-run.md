@@ -74,7 +74,7 @@ With **Picture** at **This run**, the left side shows three panels:
   straight line whose **slope is 1 / gain**. At the top the line turns over, or stops at the ADC's top: that is the
   full well.
 - **The linearity curve:** each pair's signal, as a percent off a straight line, with the **±0.5 %** band, the
-  linear limit dashed and the saturation level dotted. The title names the method used (the colour ratio or the
+  linear limit dashed and the saturation level dotted. The title names the method used (the color ratio or the
   time ladder).
 
 **Against the spec** draws the maker's curves for your camera (gain, read noise and full well against the gain
@@ -120,14 +120,14 @@ keeps every target's and comp's peak under it; SHOBS-P will from 2.4.0.
 
 SHOBS-FLUX has two ways of finding it.
 
-**The colour ratio (one-shot-color cameras).** In every frame the three colors see the same light. The ratio of a
+**The color ratio (one-shot-color cameras).** In every frame the three colors see the same light. The ratio of a
 dimmer color to a brighter one therefore does not care how bright the panel was, or how it drifted or stepped
 during the ladder: only the sensor's response is left in it. One sensor and one ADC read every color, so SHOBS-FLUX
 chains those ratios into one response curve for the sensor and takes the limit from it. The ratio is anchored on the
 dimmest 12 % of the range (20 % for a ladder too bright to have two pairs there; a line says so).
 
 It needs one color clearly dimmer than another, below 90 % of the brighter. With all three colors alike a bend
-would show in both and cancel, so the colour ratio cannot be used, and the Findings say *Colour-ratio check: not
+would show in both and cancel, so the color ratio cannot be used, and the Findings say *Color-ratio check: not
 possible (…)*. A warm (yellowish) panel, or paper over it, does it.
 
 **The time ladder.** Each pair's signal against its exposure, a straight line fitted on the low part of the ladder,
@@ -140,13 +140,13 @@ it"), not the end of the linear range.
 giving the other. Two exceptions: when one answer is a bend and the other only an *at least* below it, the bend is
 used; and when **both** are *at least* levels (neither saw a bend), the **higher** one is used, because the color
 stayed straight at least that far. A dim color whose own pairs stopped short of the top so keeps the sensor's level
-rather than its own lower one. With an unsteady light the colour ratio alone is used (it is not fooled), and the
+rather than its own lower one. With an unsteady light the color ratio alone is used (it is not fooled), and the
 exposure-timing offset from that run is not saved.
 
 **"At least".** When the sensor stays straight right up to the brightest pair that is not saturated, the limit is
 given as *at least* that level:
 
-> *✔ Linear limit at least 60,931 ADU, from the colour ratio: the sensor stays within ±0.5 % (largest 0.36 %) right
+> *✔ Linear limit at least 60,931 ADU, from the color ratio: the sensor stays within ±0.5 % (largest 0.36 %) right
 > up to the brightest unsaturated level. … A few pairs between 60,931 and 65,535 ADU would find where it bends.*
 
 That is a true lower limit, safe to use. If you want to know exactly where the camera bends, shoot a few more pairs
@@ -154,7 +154,7 @@ between that level and saturation next time (**Shooting plan… → From this be
 
 > **Example.** The Shiloh Hill Observatory's ladder of 9 November 2026 was shot with a panel that drifted 6.9 % and
 > stepped at several rungs. The time ladder alone put the limit at 2,175 ADU, a false answer caused by the light.
-> The colour ratio found the camera straight within ±0.5 % to at least 60,931 ADU, and that is what was saved.
+> The color ratio found the camera straight within ±0.5 % to at least 60,931 ADU, and that is what was saved.
 
 ## The gain in your FITS header (EGAIN)
 
@@ -196,8 +196,8 @@ A re-run that cannot find a color's linear limit clears that color's old measure
 | *✖ The bias frames saw light* | Cap the scope and switch the panel off for the bias frames. |
 | *⚠ The bias level … is above what OFFSET … gives* | Light leak, or the bias frames were not at the shortest exposure. |
 | *⚠ The colors disagree on the gain by …%* | The panel drifted; shoot again after a 30-minute warm-up, with the reference exposures. |
-| *⚠ The light was not steady (…)* | Let the panel warm up, keep the camera off it, and shoot the references. On a color camera the colour ratio still gives a good linear limit. |
-| *Colour-ratio check: not possible (…)* | The colors are too alike: a warmer panel, or paper over it. |
+| *⚠ The light was not steady (…)* | Let the panel warm up, keep the camera off it, and shoot the references. On a color camera the color ratio still gives a good linear limit. |
+| *Color-ratio check: not possible (…)* | The colors are too alike: a warmer panel, or paper over it. |
 | *⚠ The linear limit could not be found* | Too few unsaturated pairs: use the Shooting plan. |
 | *⚠ … of the … flat pairs are saturated* | The panel is brighter than planned: Shooting plan → From this bench run. |
 | *Full well: not reached* | Add a few longer exposures past saturation. |

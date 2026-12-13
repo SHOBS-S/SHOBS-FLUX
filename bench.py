@@ -38,9 +38,9 @@ LIN_TOL_PCT = 0.5            # the linear limit: the brightest pair still within
                              # (0.5 % from FLUX 0.6.1, John 8 Nov 2026; was 1 % and interpolated past the last good pair)
 STEADY_PCT = 0.2             # the light counts as steady when repeated exposures agree, and each pair's two frames
                              # agree, to this many percent (1.0.0); beyond it the time ladder cannot judge ±0.5 %
-RATIO_MAX_K = 0.9            # colour-ratio check: the dimmer colour must sit below this fraction of the brighter one,
+RATIO_MAX_K = 0.9            # color-ratio check: the dimmer color must sit below this fraction of the brighter one,
                              # or a bend at one level shows in both and cancels (blue and green alike, 9 Nov 2026)
-RATIO_MIN_POINTS = 3         # colour-ratio points above the straight base needed to judge the linear limit
+RATIO_MIN_POINTS = 3         # color-ratio points above the straight base needed to judge the linear limit
 SAT_FRACTION = 0.001         # a pair with more than this fraction of region pixels at saturation is saturated
 PAIR_RATIO_TOL = 0.01        # the two frames of a pair must agree to 1 % (panel flicker / drift)
 REGIONS = {"Central 25 %": 0.25, "Central 50 %": 0.5, "Central 10 %": 0.10}
@@ -334,8 +334,8 @@ class PairStat:
     used_lin: bool = False
     deviation_pct: float = float("nan")  # off the time ladder's straight line (light drift taken out when it can be)
     t_mid: float = float("nan")          # when the pair was shot (s after the first flat)
-    common_mode: bool = False            # off the line by the same % in every colour: the light, not the sensor
-    sensor_dev_pct: float = float("nan")  # the colour-ratio curve at this pair's level (light-free)
+    common_mode: bool = False            # off the line by the same % in every color: the light, not the sensor
+    sensor_dev_pct: float = float("nan")  # the color-ratio curve at this pair's level (light-free)
 
 
 @dataclass
@@ -359,7 +359,7 @@ class ChannelResult:
     linear_limit_adu: float = float("nan")
     linear_limit_how: str = ""
     max_dev_pct: float = float("nan")  # largest |deviation| below the linear limit
-    ladder_limit_adu: float = float("nan")  # the time ladder's own answer (kept when the colour ratio decides)
+    ladder_limit_adu: float = float("nan")  # the time ladder's own answer (kept when the color ratio decides)
     ladder_is_bound: bool = False
     ladder_how: str = ""
     drift_corrected: bool = False      # the time ladder had its light drift taken out (repeated exposures)
@@ -402,19 +402,19 @@ class BenchResult:
     thumb_scale: int = 1
     summary: dict = field(default_factory=dict)
     shorts: dict = field(default_factory=dict)          # line index → the few words the History list shows
-    # 1.0.0: the light and the colour-ratio check
-    lin_method: str = "time ladder"                     # what set the linear limit: colour ratio / time ladder
+    # 1.0.0: the light and the color-ratio check
+    lin_method: str = "time ladder"                     # what set the linear limit: color ratio / time ladder
     ratio_curve: list = field(default_factory=list)     # [{level, dev_pct, direct_pct, hi, lo, exptime, t}] by level
     ratio_limit_adu: float = float("nan")
     ratio_is_bound: bool = False
     ratio_how: str = ""
-    ratio_why_not: str = ""                             # why the colour-ratio check could not be made
+    ratio_why_not: str = ""                             # why the color-ratio check could not be made
     ratio_noise_pct: float = float("nan")               # scatter of the ratio on the straight base (one pair)
     ratio_anchor_pct: float = 12.0                      # the dimmest part of the range the ratio is anchored on
     light_steady: bool | None = None                    # None: no repeated exposure to tell
     worst_pair_pct: float = float("nan")                # the two frames of a pair: the largest disagreement, %
     unsteady_pairs: list = field(default_factory=list)  # exposures whose two frames disagree by > STEADY_PCT
-    common_mode: list = field(default_factory=list)     # exposures off the line alike in every colour
+    common_mode: list = field(default_factory=list)     # exposures off the line alike in every color
     ref_exptime: float = float("nan")                   # the repeated (reference) exposure
     ref_n: int = 0
     offset_trusted: bool = True                          # the timing offset is saved only from steady light
@@ -645,8 +645,8 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
             ch.bias_adu = common
             _channel(ch, raw, c, q, sat_level, res.adu_step, derive=False, rn_hint_e=rn_hint)
             ch.bias_source = "derived"
-    # 1.0.0: pairs off the line alike in every colour (the light), the colour-ratio curve, the light's steadiness,
-    # and which of the two answers sets each colour's linear limit; then the gain on the straight part, and full well
+    # 1.0.0: pairs off the line alike in every color (the light), the color-ratio curve, the light's steadiness,
+    # and which of the two answers sets each color's linear limit; then the gain on the straight part, and full well
     _common_mode(res)
     for c in chans:
         _walk(res.channels[c], res.channels[c].pairs)
@@ -685,13 +685,13 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
     elif bounds:
         res.linear_limit_adu = float(max(bounds))
         res.linear_is_bound = True
-        # 1.3.0 (Fable FLUX-3): no colour bent, and one ADC reads them all: a colour whose own "at least" is lower
+        # 1.3.0 (Fable FLUX-3): no color bent, and one ADC reads them all: a color whose own "at least" is lower
         # (its ladder stopped before it got that bright) gets the camera's level, so SHOBS-P and SHOBS-SCHED, which
-        # read a colour's own limit first, do not cut exposures or set stars aside below where the sensor is linear
+        # read a color's own limit first, do not cut exposures or set stars aside below where the sensor is linear
         for ch in good:
             if (math.isfinite(ch.linear_limit_adu) and ch.linear_is_bound
                     and ch.linear_limit_adu < res.linear_limit_adu - 0.5):      # rounding is no difference
-                ch.linear_limit_how = (f"the camera's level (one ADC reads every colour; this colour's own pairs "
+                ch.linear_limit_how = (f"the camera's level (one ADC reads every color; this color's own pairs "
                                        f"reached {ch.linear_limit_adu:,.0f} ADU)")
                 ch.linear_limit_adu = res.linear_limit_adu
     off = [(ch.t_offset, ch.t_offset_sigma) for ch in good if math.isfinite(ch.t_offset)]
@@ -828,7 +828,7 @@ def _channel(ch: ChannelResult, raw: list, c: str, q: float, sat_level: float, s
 
 
 def _finish_channel(ch: ChannelResult, sat_level: float) -> None:
-    """Once the linear limit is settled (time ladder or colour ratio): the gain again on the straight part only (a
+    """Once the linear limit is settled (time ladder or color ratio): the gain again on the straight part only (a
     bending response bends the variance three times as fast), and the full well."""
     pts = ch.pairs
     if not math.isfinite(ch.bias_adu):
@@ -973,7 +973,7 @@ def _fit_linearity(ch: ChannelResult, pts: list, sat_level: float) -> None:
 def _walk(ch: ChannelResult, pts: list) -> None:
     """The time ladder's linear limit: walk up the ladder; the last pair within ±LIN_TOL_PCT before the first one
     outside it (0.6.1, #3: the measured pair itself, never interpolated toward the first bad one). A pair off the line
-    by the same amount in every colour (common_mode, 1.0.0) is the light at that exposure, not the sensor: stepped
+    by the same amount in every color (common_mode, 1.0.0) is the light at that exposure, not the sensor: stepped
     over, and named. Fills ch.linear_limit_* and ch.ladder_* (the time ladder's own answer)."""
     ch.linear_limit_adu, ch.linear_limit_how, ch.linear_is_bound = float("nan"), "", False
     ch.max_dev_pct = float("nan")
@@ -994,7 +994,7 @@ def _walk(ch: ChannelResult, pts: list) -> None:
     note = ""
     if skipped:
         note = ("; stepped over " + ", ".join(f"{q.exptime:g} s ({q.deviation_pct:+.2f} %)" for q in skipped) +
-                ": off by the same amount in every colour, so the light changed at that exposure, not the sensor "
+                ": off by the same amount in every color, so the light changed at that exposure, not the sensor "
                 "(repeat it to check)")
     if last_ok is None:
         ch.ladder_limit_adu, ch.ladder_is_bound, ch.ladder_how = float("nan"), False, ""
@@ -1083,9 +1083,9 @@ def _by_order(res: BenchResult) -> list:
 
 
 def _common_mode(res: BenchResult) -> None:
-    """A pair off the time ladder's line by the same amount in every colour, while the colours sit at clearly different
+    """A pair off the time ladder's line by the same amount in every color, while the colors sit at clearly different
     levels, is the light at that exposure (flicker, a step in the panel's power): a sensor bend depends on the level, so
-    it would hit the colours differently. Marked common_mode in every colour (1.0.0; 8 Nov 2026, Ladder 27Oct26)."""
+    it would hit the colors differently. Marked common_mode in every color (1.0.0; 8 Nov 2026, Ladder 27Oct26)."""
     res.common_mode = []
     if len(res.channels) < 2:
         return
@@ -1095,7 +1095,7 @@ def _common_mode(res: BenchResult) -> None:
             continue
         lv = [p.signal for p in ps]
         if min(lv) / max(lv) > RATIO_MAX_K:
-            continue                                    # colours too alike in level to tell light from a bend
+            continue                                    # colors too alike in level to tell light from a bend
         d = [p.deviation_pct for p in ps]
         if min(abs(x) for x in d) <= LIN_TOL_PCT or not (all(x > 0 for x in d) or all(x < 0 for x in d)):
             continue
@@ -1107,18 +1107,18 @@ def _common_mode(res: BenchResult) -> None:
 
 
 def _ratio_linearity(res: BenchResult) -> None:
-    """The colour-ratio check (one-shot-colour cameras): in every frame the colours see the SAME light, so the ratio of
-    a dimmer colour to a brighter one cancels the panel's brightness, its drift and its steps. One sensor and one ADC
-    read every colour, so the response f(level) is one curve: the ratio (dim/bright, over its value on the straight
-    base) is f(dim level) / f(bright level). Walking up the brighter colour's level and taking f at the dimmer level
+    """The color-ratio check (one-shot-color cameras): in every frame the colors see the SAME light, so the ratio of
+    a dimmer color to a brighter one cancels the panel's brightness, its drift and its steps. One sensor and one ADC
+    read every color, so the response f(level) is one curve: the ratio (dim/bright, over its value on the straight
+    base) is f(dim level) / f(bright level). Walking up the brighter color's level and taking f at the dimmer level
     from the points already found (f = 1 on the base, 2–30 % of the range, as the time ladder assumes) chains the
-    ratios into the whole curve, a gentle bend included. A colour drift in time (the panel's colour changes as it
+    ratios into the whole curve, a gentle bend included. A color drift in time (the panel's color changes as it
     warms) is taken out from the repeated (reference) exposure, like the time ladder's brightness drift."""
     res.ratio_curve, res.ratio_limit_adu, res.ratio_is_bound, res.ratio_how = [], float("nan"), False, ""
     res.ratio_why_not, res.ratio_noise_pct = "", float("nan")
     chans = list(res.channels)
     if len(chans) < 3:
-        res.ratio_why_not = "a mono camera has no colours to compare"
+        res.ratio_why_not = "a mono camera has no colors to compare"
         return
     if not all(math.isfinite(res.channels[c].bias_adu) for c in chans):
         res.ratio_why_not = "the bias level is not known"
@@ -1127,7 +1127,7 @@ def _ratio_linearity(res: BenchResult) -> None:
         # a bias error δ puts δ(1 − k)/S into the ratio, largest on the dim pairs the curve is anchored on: a linear
         # sensor could come out "bending" (Fable review 1.0.0, MUST 2)
         res.ratio_why_not = ("the bias level was worked out from the flats, not measured from clean bias frames; the "
-                             "colour ratio needs it to a few ADU")
+                             "color ratio needs it to a few ADU")
         return
     sat = res.saturation_adu
     rng = {c: sat - res.channels[c].bias_adu for c in chans}
@@ -1146,16 +1146,16 @@ def _ratio_linearity(res: BenchResult) -> None:
         lo = min(lows, key=lambda c: ok[c].signal)                  # the most contrast: the fewest chain steps
         rows.append((ok[hi], ok[lo], hi, lo))
     if not allok:
-        res.ratio_why_not = "no pair had two unsaturated colours above 2 % of the range"
+        res.ratio_why_not = "no pair had two unsaturated colors above 2 % of the range"
         return
     if not rows:
-        res.ratio_why_not = (f"the colours were too alike in brightness (within {100 * (1 - RATIO_MAX_K):.0f} % of "
-                             "each other): a bend would show in both and cancel. A light with a colour cast (a warm "
+        res.ratio_why_not = (f"the colors were too alike in brightness (within {100 * (1 - RATIO_MAX_K):.0f} % of "
+                             "each other): a bend would show in both and cancel. A light with a color cast (a warm "
                              "panel, or paper over it) makes the check work")
         return
     combos = {(h, l) for _a, _b, h, l in rows}
     # the anchor zone: the dimmest 12 % of the range, where the response is surely straight; a ladder too bright for
-    # two pairs there in every colour pairing (27 Oct 2026) is anchored on 20 % (a bend there is ~0.1 %), and says so.
+    # two pairs there in every color pairing (27 Oct 2026) is anchored on 20 % (a bend there is ~0.1 %), and says so.
     # Never further up: a base that has begun to bend makes the whole curve soft (Fable review 1.0.0)
     def n_dim(hc, lc, z):
         return sum(1 for ok in allok if hc in ok and lc in ok and ok[hc].signal <= z * rng[hc])
@@ -1164,10 +1164,10 @@ def _ratio_linearity(res: BenchResult) -> None:
     rho0, refs = {}, {}
     noise = []
     for hc, lc in combos:
-        # every pair where both colours were measured (not only those where this pairing was picked): a pairing taken
-        # up once the brightest colour saturates still has its own straight base and reference exposures
+        # every pair where both colors were measured (not only those where this pairing was picked): a pairing taken
+        # up once the brightest color saturates still has its own straight base and reference exposures
         these = [(ok[hc], ok[lc]) for ok in allok if hc in ok and lc in ok]
-        # the colour drift: the ratio at the reference exposure, through time
+        # the color drift: the ratio at the reference exposure, through time
         _t, rp = _reference([a for a, _b in these])
         rb = {a.order: b for a, b in these}
         rp = [q for q in rp if q.order in rb]
@@ -1191,7 +1191,7 @@ def _ratio_linearity(res: BenchResult) -> None:
         res.ratio_noise_pct = float(np.median(noise))
     rows = [r for r in rows if (r[2], r[3]) in rho0]
     if not rows:
-        res.ratio_why_not = (f"fewer than 2 pairs in the dimmest {100 * zone:.0f} % of the range to anchor the colour "
+        res.ratio_why_not = (f"fewer than 2 pairs in the dimmest {100 * zone:.0f} % of the range to anchor the color "
                              "ratio on (shoot a few shorter exposures)")
         return
     rows.sort(key=lambda r: r[0].mean_raw)
@@ -1227,13 +1227,13 @@ def _ratio_linearity(res: BenchResult) -> None:
         devs = [d - shift for d in devs]
     res.ratio_curve = curve
     if not curve:
-        res.ratio_why_not = (f"the dimmest pairs start above {100 * zone:.0f} % of the range, so the colour ratio has "
+        res.ratio_why_not = (f"the dimmest pairs start above {100 * zone:.0f} % of the range, so the color ratio has "
                              "nothing straight to anchor on (shoot a few shorter exposures)")
         return
     above = [p for p in curve if not p["base"]]
     if len(above) < RATIO_MIN_POINTS:
         res.ratio_why_not = (f"only {len(above)} pair{'s' if len(above) != 1 else ''} above the straight base with "
-                             "colours far enough apart in brightness")
+                             "colors far enough apart in brightness")
         return
     # the limit: the last level within ±LIN_TOL_PCT before the first outside it
     last_ok, first_bad = None, None
@@ -1244,19 +1244,19 @@ def _ratio_linearity(res: BenchResult) -> None:
             first_bad = pt
             break
     if last_ok is None:
-        res.ratio_why_not = "no level on the colour-ratio curve was within tolerance"
+        res.ratio_why_not = "no level on the color-ratio curve was within tolerance"
         return
     res.ratio_limit_adu = float(last_ok["level"])
     if first_bad is not None:
         res.ratio_is_bound = False
-        res.ratio_how = (f"colour ratio: the last level within ±{LIN_TOL_PCT:g} % ({last_ok['level']:,.0f} ADU, "
+        res.ratio_how = (f"color ratio: the last level within ±{LIN_TOL_PCT:g} % ({last_ok['level']:,.0f} ADU, "
                          f"{last_ok['dev_pct']:+.2f} %); at {first_bad['level']:,.0f} ADU the sensor is off by "
                          f"{first_bad['dev_pct']:+.2f} %")
     else:
         res.ratio_is_bound = True
         top_sat = any(p.saturated for ch in res.channels.values() for p in ch.pairs
                       if p.exptime > 0 and p.mean_raw > last_ok["level"])
-        res.ratio_how = (f"colour ratio: within ±{LIN_TOL_PCT:g} % up to the brightest unsaturated level "
+        res.ratio_how = (f"color ratio: within ±{LIN_TOL_PCT:g} % up to the brightest unsaturated level "
                          f"({last_ok['level']:,.0f} ADU)" + ("; the next pair saturated, so the limit is at least that"
                                                             if top_sat else "; the limit may be higher"))
     # the light-free curve at every pair's own level (the gain refit and the plot use it)
@@ -1269,7 +1269,7 @@ def _ratio_linearity(res: BenchResult) -> None:
 
 def _light(res: BenchResult) -> None:
     """Was the light steady? The repeated (reference) exposures, each pair's two frames, and pairs off the line alike in
-    every colour. None when nothing was repeated and nothing else gave it away."""
+    every color. None when nothing was repeated and nothing else gave it away."""
     lead = max(res.channels.values(), key=lambda ch: ch.rate if math.isfinite(ch.rate) else -1)
     t_ref, refs = _reference(lead.pairs)
     res.ref_exptime, res.ref_n = t_ref, len(refs)
@@ -1286,9 +1286,9 @@ def _light(res: BenchResult) -> None:
 
 
 def _choose_limit(res: BenchResult) -> None:
-    """Which answer sets each colour's linear limit. The colour-ratio curve is light-free: with unsteady light it alone
+    """Which answer sets each color's linear limit. The color-ratio curve is light-free: with unsteady light it alone
     decides (the time ladder cannot judge ±0.5 % then); otherwise the lower of the two, since the time ladder also
-    sees a bend the ratio might soften. A mono camera, or no colour-ratio curve: the time ladder."""
+    sees a bend the ratio might soften. A mono camera, or no color-ratio curve: the time ladder."""
     has_ratio = math.isfinite(res.ratio_limit_adu)
     res.lin_method = "time ladder"
     if not has_ratio:
@@ -1302,7 +1302,7 @@ def _choose_limit(res: BenchResult) -> None:
         else:
             # the lower answer, except that an "at least" level at or below a measured bend does not contradict it:
             # the measured one is then the information (Fable 1.0.0); at equal levels the measured one wins too.
-            # 1.3.0 (Fable FLUX-3): when BOTH are "at least" levels, the higher one is the information (the colour
+            # 1.3.0 (Fable FLUX-3): when BOTH are "at least" levels, the higher one is the information (the color
             # stayed linear at least that far), so it is taken, not the lower.
             lo, hi = sorted((ratio, ladder), key=lambda x: (x[0], not x[1]))
             pick = hi if lo[1] else lo
@@ -1310,10 +1310,10 @@ def _choose_limit(res: BenchResult) -> None:
         if pick is ratio:
             below = [abs(d) for lv, d in curve_lv if lv <= pick[0]]
             ch.max_dev_pct = float(max(below)) if below else float("nan")
-    picks = {("colour ratio" if ch.linear_limit_how.startswith("colour ratio") else "time ladder")
+    picks = {("color ratio" if ch.linear_limit_how.startswith("color ratio") else "time ladder")
              for ch in res.channels.values()}
-    res.lin_method = "colour ratio" if picks == {"colour ratio"} else (
-        "time ladder" if picks == {"time ladder"} else "colour ratio and time ladder")
+    res.lin_method = "color ratio" if picks == {"color ratio"} else (
+        "time ladder" if picks == {"time ladder"} else "color ratio and time ladder")
 
 
 def _exps(ts: list) -> str:
@@ -1331,7 +1331,7 @@ def _light_findings(res: BenchResult) -> None:
         why.append(f"the two frames of {n} pair{'s' if n != 1 else ''} differ by up to {res.worst_pair_pct:.2f} % "
                    f"({_exps(res.unsteady_pairs)})")
     if res.common_mode:
-        why.append(f"pairs at {_exps(res.common_mode)} are off the line by the same amount in every colour")
+        why.append(f"pairs at {_exps(res.common_mode)} are off the line by the same amount in every color")
     if res.light_steady:
         res.add("ok", f"✔ Light steady: repeated exposures ({res.ref_exptime:g} s × {res.ref_n}) agree to "
                       f"{res.drift_pct:+.2f} %, and each pair's two frames to {res.worst_pair_pct:.2f} % or better.")
@@ -1339,14 +1339,14 @@ def _light_findings(res: BenchResult) -> None:
         res.add("info", "No exposure was repeated, so the light's drift during the ladder cannot be measured or taken "
                         "out. Shoot one exposure (the Shooting plan's reference, e.g. 8 s) at the start, the middle "
                         "and the end of the ladder.")
-    elif res.lin_method == "colour ratio":
+    elif res.lin_method == "color ratio":
         res.add("info", "The light was not steady (" + "; ".join(why) + "), so the time ladder cannot judge "
-                        f"±{LIN_TOL_PCT:g} %; the colour ratio, which the light's brightness cancels out of, sets the "
+                        f"±{LIN_TOL_PCT:g} %; the color ratio, which the light's brightness cancels out of, sets the "
                         "linear limit instead. The gain is not affected (each pair's two frames are scaled to each "
                         "other).")
     else:
         res.add("warn", "⚠ The light was not steady (" + "; ".join(why) + "): the linear limit from the time ladder "
-                        "carries that doubt" + (" (no colours to compare on a mono camera)" if len(res.channels) == 1
+                        "carries that doubt" + (" (no colors to compare on a mono camera)" if len(res.channels) == 1
                                                 else "") + ". Let the panel run 30 minutes first, keep the camera off "
                         "it, and shoot the reference exposure at the start, middle and end.",
                 short="light not steady")
@@ -1400,21 +1400,21 @@ def _findings(res: BenchResult, sc: Scan) -> None:
     if math.isfinite(res.linear_limit_adu):
         per = ", ".join(f"{c} {res.channels[c].linear_limit_adu:,.0f}" + ("+" if res.channels[c].linear_is_bound else "")
                         for c in chans if math.isfinite(res.channels[c].linear_limit_adu))
-        if res.lin_method == "colour ratio":
+        if res.lin_method == "color ratio":
             mx = max((ch.max_dev_pct for ch in res.channels.values() if math.isfinite(ch.max_dev_pct)), default=None)
             big = f" (largest {mx:.2f} %)" if mx is not None else ""
             if res.linear_is_bound:
-                res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU, from the colour ratio: the "
+                res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU, from the color ratio: the "
                               f"sensor stays within ±{LIN_TOL_PCT:g} %{big} right up to the brightest unsaturated level. "
-                              "The colours share each frame's light, so their ratio does not care how bright or steady the "
-                              "light was; one ADC reads them all, so it is one curve for every colour. A few pairs between "
+                              "The colors share each frame's light, so their ratio does not care how bright or steady the "
+                              "light was; one ADC reads them all, so it is one curve for every color. A few pairs between "
                               f"{res.linear_limit_adu:,.0f} and {res.saturation_adu:,.0f} ADU would find where it bends.")
             else:
                 res.add("ok", f"✔ Linear limit {res.linear_limit_adu:,.0f} ADU (±{LIN_TOL_PCT:g} %"
                               + (f", largest {mx:.2f} % below it" if mx is not None else "") + f"), {res.ratio_how}. "
-                              "The colours share each frame's light, so their ratio does not care how bright or steady "
-                              "the light was; one ADC reads them all, so it is one curve for every colour.")
-        elif res.linear_is_bound and len(chans) == 1:     # FLUX-9 (1.3.0): mono, no colour wording
+                              "The colors share each frame's light, so their ratio does not care how bright or steady "
+                              "the light was; one ADC reads them all, so it is one curve for every color.")
+        elif res.linear_is_bound and len(chans) == 1:     # FLUX-9 (1.3.0): mono, no color wording
             res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU: it stayed within "
                           f"±{LIN_TOL_PCT:g} % of a straight line right up to its last unsaturated pair. A few pairs "
                           f"between {res.linear_limit_adu:,.0f} and {res.saturation_adu:,.0f} ADU would find where it "
@@ -1429,19 +1429,19 @@ def _findings(res: BenchResult, sc: Scan) -> None:
                          and not res.channels[c].linear_is_bound), key=lambda c: res.channels[c].linear_limit_adu)
             res.add("ok", f"✔ Linear limit {res.linear_limit_adu:,.0f} ADU (±{LIN_TOL_PCT:g} %; {per}). "
                           f"{worst}: {res.channels[worst].linear_limit_how}.")
-        if res.lin_method != "colour ratio" and math.isfinite(res.ratio_limit_adu):
+        if res.lin_method != "color ratio" and math.isfinite(res.ratio_limit_adu):
             # 1.3.0 (Fable FLUX-3): "the time ladder found the lower limit" only when it really did
             lower = res.linear_limit_adu < res.ratio_limit_adu - 0.5
-            res.add("info", f"Colour-ratio check (light-free): " + ("at least " if res.ratio_is_bound else "") +
+            res.add("info", f"Color-ratio check (light-free): " + ("at least " if res.ratio_is_bound else "") +
                             f"{res.ratio_limit_adu:,.0f} ADU" +
                             ("; the time ladder found the lower limit, which is used." if lower else "."))
     else:
         res.add("warn", "⚠ The linear limit could not be found: too few unsaturated pairs at different exposures.",
                 short="linear limit not found")
     if len(chans) == 3 and res.ratio_why_not:
-        res.add("info", f"Colour-ratio check: not possible ({res.ratio_why_not}).")
+        res.add("info", f"Color-ratio check: not possible ({res.ratio_why_not}).")
     elif res.ratio_curve and res.ratio_anchor_pct > 12.0:
-        res.add("info", f"The colour ratio is anchored on the dimmest {res.ratio_anchor_pct:.0f} % of the range (too few "
+        res.add("info", f"The color ratio is anchored on the dimmest {res.ratio_anchor_pct:.0f} % of the range (too few "
                         "pairs below 12 %); a few shorter exposures would anchor it lower.")
     if math.isfinite(res.t_offset):
         sig = res.t_offset_sigma if math.isfinite(res.t_offset_sigma) else 0.0
@@ -1543,7 +1543,7 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
              else "ADC top: (saturation − bias) × gain"),
             ("saturation_adu", res.saturation_adu, "ADU", None, None, 0, "level the brightest flats pile up at"),
             ("linear_limit_adu", res.linear_limit_adu, "ADU", None, None, 0,
-             (f"colour ratio (light-free), one curve for the sensor: " if res.lin_method == "colour ratio" else "") +
+             (f"color ratio (light-free), one curve for the sensor: " if res.lin_method == "color ratio" else "") +
              (f"at least: straight (±{LIN_TOL_PCT:g} %) to the brightest unsaturated pair" if res.linear_is_bound
               else f"last pair within ±{LIN_TOL_PCT:g} % of the straight line (lowest color)")),
             ("bias_level_adu", res.bias_adu, "ADU", None, res.n_bias_pairs, 1, "bias pairs"),
@@ -1561,10 +1561,12 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
     lead = res.channels.get("G") or next(iter(res.channels.values()))
     ladder = [[round(p.mean_raw, 1), round(p.deviation_pct, 3)] for p in sorted(lead.pairs, key=lambda p: p.signal)
               if math.isfinite(p.deviation_pct) and not p.saturated]
-    by_ratio = lead.linear_limit_how.startswith("colour ratio") and bool(res.ratio_curve)
+    by_ratio = lead.linear_limit_how.startswith("color ratio") and bool(res.ratio_curve)
     curve = ([[q["level"], round(q["dev_pct"], 3)] for q in sorted(res.ratio_curve, key=lambda q: q["level"])]
              if by_ratio else ladder)
     top = res.saturation_adu if math.isfinite(res.saturation_adu) else 65535.0
+    # the SAVED method value stays "colour ratio" (stored data, read back by earlier FLUX versions; 1.3.0 respelled
+    # only what is shown, Fable FLUX-14 / X-22)
     lin = {"curve_adu": curve, "method": "colour ratio" if by_ratio else "time ladder",
            "max_deviation_pct": None if not math.isfinite(lead.max_dev_pct) else
            round(lead.max_dev_pct, 3),
@@ -1579,8 +1581,8 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
 
 
 def _gain_pairs_used(res) -> int:
-    """FLUX-12 (1.3.0): how many flat pairs the camera-wide gain rests on: the pairs inside the fit (every colour
-    uses the same pairs, so the most any colour used), not every pair shot."""
+    """FLUX-12 (1.3.0): how many flat pairs the camera-wide gain rests on: the pairs inside the fit (every color
+    uses the same pairs, so the most any color used), not every pair shot."""
     ns = [ch.n_gain for ch in res.channels.values() if math.isfinite(ch.gain) and ch.n_gain]
     return max(ns) if ns else res.n_flat_pairs
 
@@ -1588,7 +1590,7 @@ def _gain_pairs_used(res) -> int:
 def _limit_note(ch: ChannelResult) -> str:
     if ch.linear_limit_how.startswith("the camera's level"):        # 1.3.0 (FLUX-3)
         return "at least: " + ch.linear_limit_how
-    pre = "colour ratio (light-free), one curve for the sensor: " if ch.linear_limit_how.startswith("colour ratio") \
+    pre = "color ratio (light-free), one curve for the sensor: " if ch.linear_limit_how.startswith("color ratio") \
         else ""
     return pre + (f"at least: straight (±{LIN_TOL_PCT:g} %) to the brightest unsaturated level" if ch.linear_is_bound
                   and pre else f"at least: straight (±{LIN_TOL_PCT:g} %) to this color's brightest unsaturated pair"
@@ -1655,7 +1657,7 @@ def apply_to_profile(res: BenchResult, doc: dict | None, written_by: str, run_ke
                     continue
                 slot[k] = r
             elif k == "linear_limit_adu":
-                # a re-run that could not find this colour's linear limit: its old measured value (an older rule, or
+                # a re-run that could not find this color's linear limit: its old measured value (an older rule, or
                 # a run the light spoiled) must not stand in for it; a value the user typed stays (Fable 0.6.1 note)
                 old = slot.get(k)
                 if not (isinstance(old, dict) and old.get("source") == "user"):
@@ -1739,9 +1741,9 @@ def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs:
               "The reference flats show how the light drifted, and FLUX takes that out. Keep the camera off the panel "
               "(resting on it warms both), and don't touch the panel or the scope during the ladder."]
     if color:
-        lines.append("Colour camera: FLUX also checks linearity from the colours' ratio in each frame, which a "
-                     "drifting light cannot spoil. That needs one colour clearly dimmer than another (a warm panel, or "
-                     "a sheet of paper over it, does it); with all three colours equally bright it cannot be made.")
+        lines.append("Color camera: FLUX also checks linearity from the colors' ratio in each frame, which a "
+                     "drifting light cannot spoil. That needs one color clearly dimmer than another (a warm panel, or "
+                     "a sheet of paper over it, does it); with all three colors equally bright it cannot be made.")
     lines += ["",
               "ASIAIR: use the flat frame type with the exposure typed by hand (not auto-flat), or a Plan with one "
               "line per exposure.",

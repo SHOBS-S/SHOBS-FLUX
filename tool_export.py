@@ -17,7 +17,7 @@ the star size. One block per program, in that program's own field names and orde
                (the color the system profile measures: TG green, TR red, TB blue; none for a mono camera).
   HOPS         "Camera gain in e/ADU" and "Saturation limit, relatively to the full-well depth" (Photometry, advanced
                settings; the share is of HOPS's own limit, min(65535, 2^BITPIX − 1) of the file), "Star FWHM in
-               arcseconds (approximate)", "Binning (use 2 for coloured cameras)" (HOPS's own binning of the frames:
+               arcseconds (approximate)", "Binning (use 2 for colored cameras)" (HOPS's own binning of the frames:
                2 for a color camera, 1 for mono), and "Telescope Name" / "Camera Name" (observer information). HOPS
                asks for no read noise or dark current.
 
@@ -249,7 +249,7 @@ def text(doc: dict) -> str:
              ("Camera gain in e/ADU", g[0], g[1], None),
              ("Saturation limit, relatively to the full-well depth", *v["hops_sat"], lambda x: _num(x, 2)),
              ("Star FWHM in arcseconds (approximate)", *v["fwhm"], lambda x: _num(x, 1)),
-             ("Binning (use 2 for coloured cameras)", hb, "HOPS's binning of the frames: " +
+             ("Binning (use 2 for colored cameras)", hb, "HOPS's binning of the frames: " +
               ("2 for a color camera, as HOPS advises" if osc else "1 for a mono camera") +
               " (HOPS scales its saturation limit by it itself)", None),
              ("Telescope Name", *name_words(v["telescope_name"], "a camera profile has no telescope"

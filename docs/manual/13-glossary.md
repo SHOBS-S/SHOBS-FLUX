@@ -19,7 +19,7 @@ one red, two green and one blue pixel.
 
 **C_Y.** See *scintillation*.
 
-**Colour ratio.** SHOBS-FLUX's way of finding a color camera's linear limit from the ratio of two colors in the same
+**Color ratio.** SHOBS-FLUX's way of finding a color camera's linear limit from the ratio of two colors in the same
 frame, which the light's brightness and drift cancel out of (chapter 5).
 
 **Dark current.** Electrons a pixel collects per second with no light, from the sensor's own heat. It roughly

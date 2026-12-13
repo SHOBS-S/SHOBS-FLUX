@@ -869,7 +869,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             frac = _f(lin.get("measured_to_fraction_of_full_scale"))
             p.para(f"Linearity: within {lin['max_deviation_pct']:g} %"
                    + (f" up to {frac * 100:.0f} % of full scale" if frac is not None else "")
-                   + f" ({lin.get('source')}" + (f", {lin['method']}" if lin.get("method") else "")
+                   + f" ({lin.get('source')}" + (f", {str(lin['method']).replace('colour', 'color')}" if lin.get("method") else "")
                    + f", {lin.get('date')}).")
         p.done()
 

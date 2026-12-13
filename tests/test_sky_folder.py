@@ -213,13 +213,13 @@ class TestCatalogs(TempData):
         sd = catalogs.gaia_sdss(10.0, 1.0)
         self.assertAlmostEqual(sd["SG"], 10.565, places=4)
         self.assertAlmostEqual(sd["SR"], 10.0 - (-0.09837 + 0.08592 + 0.1907 - 0.1701 + 0.02263), places=5)
-        self.assertNotIn("SG", catalogs.gaia_sdss(10.0, 0.2))            # outside g's colour range
+        self.assertNotIn("SG", catalogs.gaia_sdss(10.0, 0.2))            # outside g's color range
         pr = catalogs.sdss_to_primed({"SG": 10.5, "SR": 10.0, "SI": 9.8, "SZ": 9.7})
         self.assertAlmostEqual(pr["SG"], 10.5 - 0.060 * (0.5 - 0.53), places=6)
         self.assertAlmostEqual(pr["SR"], 10.0 - 0.035 * (0.2 - 0.21), places=6)
         self.assertAlmostEqual(pr["SI"], 9.8 - 0.041 * (0.2 - 0.21), places=6)
         self.assertAlmostEqual(pr["SZ"], 9.7 + 0.030 * (0.1 - 0.09), places=6)
-        self.assertEqual(catalogs.sdss_to_primed({"SG": 10.5}), {"SG": 10.5})   # no partner colour: as is
+        self.assertEqual(catalogs.sdss_to_primed({"SG": 10.5}), {"SG": 10.5})   # no partner color: as is
 
     def test_fetch_field_merge_and_cache(self):
         calls = []
@@ -242,7 +242,7 @@ class TestCatalogs(TempData):
         self.assertEqual(names[0], "APASS J202830.0+411500")              # APASS wins for V
         self.assertEqual(out["stars"][0]["mag"], 10.5)
         self.assertIn("Gaia DR3 222", names)                              # Gaia fills in
-        self.assertNotIn("Gaia DR3 333", names)                           # no colour: no V
+        self.assertNotIn("Gaia DR3 333", names)                           # no color: no V
         g222 = next(s for s in out["stars"] if s["name"] == "Gaia DR3 222")
         self.assertAlmostEqual(g222["mag"], catalogs.gaia_v(13.0, 1.0), places=3)
         # the second time it comes from the cache: no new calls

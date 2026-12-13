@@ -2,11 +2,11 @@
 
 FLUX-1  header EGAIN (and a maker's spec gain) is per the camera's own ADU: ÷ the file's ADU step (16 for 12-bit)
 FLUX-2  a FLUX folder run names its night by the site's longitude (one local night, one date, anywhere)
-FLUX-3  when both linear-limit answers are 'at least', the higher one is taken (a dim colour's ladder that
-        stopped early no longer becomes that colour's limit)
+FLUX-3  when both linear-limit answers are 'at least', the higher one is taken (a dim color's ladder that
+        stopped early no longer becomes that color's limit)
 FLUX-6  full well: a pair that only grazes the ADC top no longer reads 1-2 % low and 'the pixels fill first'
 FLUX-7  Check image's Star box: the star's whole light and its 95 %-light radius (labels match what is measured)
-FLUX-9  a mono camera's "at least" linear limit has no colour wording
+FLUX-9  a mono camera's "at least" linear limit has no color wording
 FLUX-10 an exposure-timing offset well above its error is never called "as long as it is told"
 FLUX-11 history.py (no window) no longer imports the Sky page: the sky run's summary lives in onsky.py
 FLUX-12 the camera-wide gain's n is the pairs used in the fit, not the pairs shot
@@ -36,7 +36,7 @@ class TestBenchWords(TempData):
         synth_bench.make_ladder(folder, **kw)
         return bench.run_bench(folder, REGION)
 
-    def test_mono_limit_has_no_colour_words(self):            # FLUX-9
+    def test_mono_limit_has_no_color_words(self):            # FLUX-9
         r = self._run("mono", bayer=None, nonlin=0.0, full_well=60000.0)
         lim = [t for _k, t in r.lines if "Linear limit" in t]
         self.assertTrue(lim, r.lines)
@@ -125,7 +125,7 @@ class TestReadNoiseNote(unittest.TestCase):                    # FLUX-8
 
 
 class TestHigherBoundWins(TempData):                            # FLUX-3
-    def test_dim_colour_gets_the_higher_at_least(self):
+    def test_dim_color_gets_the_higher_at_least(self):
         folder = self.path("lad")
         synth_bench.make_ladder(folder, shape=SHAPE, nonlin=0.0, full_well=16000.0,
                                 rates={"R": 9000.0, "G": 13000.0, "B": 4000.0},

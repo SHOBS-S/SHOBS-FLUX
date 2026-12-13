@@ -86,7 +86,7 @@ Highlights:
   Wed Nov 04 or Wed 2026-11-04) and **Temperatures** (°C or °F). Every date and temperature FLUX shows follows them;
   what FLUX saves stays ISO dates and °C, so the other SHOBS apps read it unchanged.
 - Check image's Star box says what it measures: **Star's light (all of it)** and its **95 %-light radius**.
-- Clearer bench-run words: a mono camera's linear limit without colour words; a real but tiny exposure-timing offset
+- Clearer bench-run words: a mono camera's linear limit without color words; a real but tiny exposure-timing offset
   is no longer called "as long as it is told".
 - The gain's count is the flat pairs used in its fit; a camera that writes only SENSOR-TEMP gets its temperature
   recorded.
@@ -146,19 +146,19 @@ Highlights:
 
 ## New in 1.0.0
 
-- **Linearity from the colours' ratio (one-shot-colour cameras).** In every frame the three colours see the same
-  light, so the ratio of a dimmer colour to a brighter one does not care how bright the panel was, nor how it drifted
-  or stepped during the ladder. One sensor and one ADC read every colour, so FLUX chains those ratios into one
+- **Linearity from the colors' ratio (one-shot-color cameras).** In every frame the three colors see the same
+  light, so the ratio of a dimmer color to a brighter one does not care how bright the panel was, nor how it drifted
+  or stepped during the ladder. One sensor and one ADC read every color, so FLUX chains those ratios into one
   response curve for the sensor and takes the linear limit from it. On 9 Nov 2026 a panel that drifted 6.9 % and
-  stepped at several rungs put the old time ladder's limit at 2,175 ADU; the colour ratio found the camera straight
-  (within ±0.5 %) to at least 60,931 ADU. It needs one colour clearly dimmer than another (a warm panel, or paper over
-  it); when the colours are too alike, or on a mono camera, the time ladder is used as before.
+  stepped at several rungs put the old time ladder's limit at 2,175 ADU; the color ratio found the camera straight
+  (within ±0.5 %) to at least 60,931 ADU. It needs one color clearly dimmer than another (a warm panel, or paper over
+  it); when the colors are too alike, or on a mono camera, the time ladder is used as before.
 - **The time ladder takes out the light's drift** from a repeated (reference) exposure, and a pair off the line by
-  the same amount in every colour is named as the light at that exposure ("repeat it"), not the end of the linear
+  the same amount in every color is named as the light at that exposure ("repeat it"), not the end of the linear
   range (the 1 s pair of the 27 Oct ladder).
 - **Unsteady light is said plainly:** repeated exposures that disagree, a pair whose two frames disagree, pairs off
-  the line alike in every colour. With steady light the lower of the two answers is used; with unsteady light the
-  colour ratio alone, and the exposure-timing offset is not saved from that run. The **Shooting plan** now asks for a
+  the line alike in every color. With steady light the lower of the two answers is used; with unsteady light the
+  color ratio alone, and the exposure-timing offset is not saved from that run. The **Shooting plan** now asks for a
   reference exposure at the start, the middle and the end, a 30-minute warm-up, and the camera off the panel.
 - **Read noise in folder runs** counts every raw pixel in a measured pixel (both greens of a TG pixel; GitHub #1). It
   only moves the noise terms of faint stars on dark skies.
@@ -168,7 +168,7 @@ Highlights:
   Want an email for each release instead? On GitHub: **Watch → Custom → Releases**; or follow the feed
   `https://github.com/SHOBS-S/SHOBS-FLUX/releases.atom`.
 - **History:** the Status column fits its text, and the run you pick is shown in full below the list.
-- A bench re-run that cannot find a colour's linear limit clears that colour's old measured limit (a value you typed
+- A bench re-run that cannot find a color's linear limit clears that color's old measured limit (a value you typed
   stays).
 
 ## New in 0.6.1
