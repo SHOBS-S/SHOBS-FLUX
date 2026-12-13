@@ -516,5 +516,28 @@ class TestR5(TempData):                                                   # Fabl
         self.assertFalse(any("older SHOBS-FLUX" in x for x in r.cam.notes))
 
 
+class TestMessagesFollowTheChoice(TempData):                             # reshoot find: History's before/after line
+    def test_set_msg_and_history_line(self):
+        import tkinter as tk
+        import display
+        import flux_app
+        old = display.date_style
+        display.date_style = lambda v=None: "dmy"
+        try:
+            root = tk.Tk()
+            try:
+                var = tk.StringVar(master=root)
+                lab = tk.Label(root)
+                flux_app.set_msg(var, lab, "Before 2026-10-20: 20.601 (10); read W:/x/2026-10-20/Lights")
+                self.assertEqual(var.get(), "Before 20 Oct 2026: 20.601 (10); read W:/x/2026-10-20/Lights")
+            finally:
+                root.destroy()
+            with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "history_page.py"),
+                      encoding="utf-8") as fh:
+                self.assertIn('f"Before {display.day(event)}', fh.read())
+        finally:
+            display.date_style = old
+
+
 if __name__ == "__main__":
     unittest.main()

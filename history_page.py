@@ -510,12 +510,12 @@ class HistoryPage:
             if ba:
                 e = ba["change_err"]
                 tp = trend_plots
-                notes.insert(0, f"Before {event}: {tp.num(ba['before']['mean'])} ({ba['before']['n']}); from it on: "
+                notes.insert(0, f"Before {display.day(event)}: {tp.num(ba['before']['mean'])} ({ba['before']['n']}); from it on: "
                              f"{tp.num(ba['after']['mean'])} ({ba['after']['n']}); change "
                              f"{tp.num(ba['change'], True)}" + (f" ± {tp.num(e)}" if e == e else "")
                              + (f" {uw}" if uw else "") + ".")
             else:
-                notes.insert(0, f"⚠ No point on one side of {event} in these dates, so there is no before / after "
+                notes.insert(0, f"⚠ No point on one side of {display.day(event)} in these dates, so there is no before / after "
                                 "yet.")
         if notes:
             self.say("  ".join(notes))

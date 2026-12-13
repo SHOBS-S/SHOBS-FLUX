@@ -165,7 +165,7 @@ def temps_in(text) -> str:
     return _T.sub(sub, s)
 
 
-_D = re.compile(r"(?<![\w\\/.:-])(\d{4})-(\d{2})-(\d{2})(?![\w\\/:-]|\.\w|T\d)")
+_D = re.compile(r"(?<![\w\\/.:-])(\d{4})-(\d{2})-(\d{2})(?![\w\\/-]|:(?!\s)|\.\w|T\d)")   # "2026-10-20: …" is a date
 
 
 def dates_in(text) -> str:
