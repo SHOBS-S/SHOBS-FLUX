@@ -49,6 +49,7 @@ import numpy as np
 import catalogs
 import frames as fr
 import image_check as ic
+import lco_header
 import onsky
 import shobs_profile as sp
 
@@ -306,7 +307,8 @@ def scan(folder: str, site: dict | None = None) -> dict:
             "bayer": None if not osc else bayer, "filters": dict(filters), "bands": dict(bands),
             "band": None if osc else bands.most_common(1)[0][0], "n_wcs": n_wcs, "has_wcs": n_wcs == len(heads),
             "solved": n_wcs == len(heads), "projection": projection, "has_pointing": bool(pointing), "target": target, "night": night,
-            "exposures": exps, "camera": cam, "camera_id": cam_id, "focal": focal, "lines": lines}
+            "exposures": exps, "camera": cam, "camera_id": cam_id, "focal": focal, "lines": lines,
+            "telescope": lco_header.telescope_of(heads[0])}   # 1.4.0 (#10): LCO names it and its site ({} for others)
 
 
 # ---- matching -------------------------------------------------------------------------------------------------------

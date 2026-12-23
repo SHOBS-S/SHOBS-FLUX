@@ -26,6 +26,7 @@ import numpy as np
 import display      # 1.3.0 (FLUX-15): Dates and Temperatures choices
 import frames
 import history
+import lco_header   # 1.4.0 (#10)
 import onsky
 import settings
 import shobs_profile as sp
@@ -534,9 +535,11 @@ class SkyPage:
         e["frames_are"] = self.frames_are
         settings.save(self.app.prefs)
 
-    def _tel_switch(self, cam, focal, from_logs: bool) -> tuple | None:
+    def _tel_switch(self, cam, focal, from_logs: bool, known: dict | None = None) -> tuple | None:
         """Show the Telescope boxes of this setup (camera id + focal length). Returns the setup they held before
-        when that was ANOTHER setup (None when nothing changed or they belonged to no setup)."""
+        when that was ANOTHER setup (None when nothing changed or they belonged to no setup).
+        1.4.0 (#10): known = the telescope the frames' header names (LCO's do), for boxes nothing was saved for.
+        A network telescope's logs never take the telescope in SHOBS-P's settings: that one is yours."""
         if not cam:
             return None
         focal = sp._finite(focal) or None
@@ -548,7 +551,8 @@ class SkyPage:
             # (or, on the very first look when no setup has boxes saved yet, whatever setup comes first: older
             # settings had one set and nothing else to say whose it was)
             e = tel_entry(self.app.prefs.get("sky_telescopes"), cam, focal)
-            if e is None and (from_logs or not self.app.prefs.get("sky_telescopes")):
+            if e is None and not lco_header.is_lco_camera_id(cam) and (
+                    from_logs or not self.app.prefs.get("sky_telescopes")):
                 self._tel_owner = (cam, focal)
                 self._tel_store()
                 return None
@@ -562,7 +566,10 @@ class SkyPage:
                 prof = None
             t = (prof or {}).get("telescope") or {}
             vals = {"name": t.get("name") or "", "aperture_mm": t.get("aperture_mm")}
-            if from_logs:                              # SHOBS-P's own settings describe the telescope its logs used
+            for k in TEL_FIELDS:                       # 1.4.0 (#10)
+                if vals.get(k) in (None, "") and (known or {}).get(k) not in (None, ""):
+                    vals[k] = known[k]
+            if from_logs and not lco_header.is_lco_camera_id(cam):   # SHOBS-P's own settings describe the telescope its logs used
                 p = shobs_p_telescope()
                 for k in TEL_FIELDS:
                     if vals.get(k) in (None, "") and p.get(k) not in (None, ""):
@@ -700,7 +707,7 @@ class SkyPage:
         get = info.get if isinstance(info, dict) else (lambda k, d=None: getattr(info, k, d))
         if get("osc") is not None:
             self._set_mono(get("osc") is False, get("band"))
-        was = self._tel_switch(get("camera_id"), get("focal"), from_logs=False)
+        was = self._tel_switch(get("camera_id"), get("focal"), from_logs=False, known=get("telescope"))
         if was is not None:
             f_new, f_old = sp._finite(get("focal")), sp._finite(was[1])
             what = (f"shot at {f_new:,.0f} mm" if f_new else "from a setup with no focal length in its headers")

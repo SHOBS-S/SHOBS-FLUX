@@ -65,3 +65,8 @@ CDK1000 / Andor profile) in a picker or list that shows; the main window maximiz
 - Ch 5: EGAIN line (+5.9 % or +5.8 %?), the per-color gains R 0.2583 G 0.2563 B 0.2578, "largest 0.36 %".
 - Ch 6: dark headline (temperature, rate ± sigma, darks and bias counts).
 - Ch 10: the busy-bar words for each job.
+
+## 1.4.0 reshoot (not done)
+
+The version changed: retake every shot that shows it. Pages themselves did not change. New, optional:
+`img/07-lco-folder.png` (ch 7), the Telescope boxes filled from an LCO ELP folder.

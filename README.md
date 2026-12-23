@@ -8,8 +8,8 @@ It writes the shared instrument profiles that [SHOBS-P](https://github.com/SHOBS
 [SHOBS-SCHED](https://github.com/SHOBS-S/SHOBS-SCHED) read, so their noise models and exposure choices use your
 own system's numbers instead of guesses.
 
-> **Version 1.3.0** (December 2026): dates and temperatures as settings, 12- and 14-bit cameras' gain, the shared
-> files of all SHOBS apps. 1.2.0 read SHOBS-DATA's library and quality check. 1.1.0 judged on-sky nights in clear stretches. 1.0.0 was the first release
+> **Version 1.4.0**: Las Cumbres Observatory (LCO) frames. 1.3.0 (December 2026): dates and temperatures as settings,
+> 12- and 14-bit cameras' gain, the shared files of all SHOBS apps. 1.2.0 read SHOBS-DATA's library and quality check. 1.1.0 judged on-sky nights in clear stretches. 1.0.0 was the first release
 > (9 November 2026). Built in milestones 0.1 to 0.6.1; every milestone's notes are kept below. The user's manual
 > comes with the release.
 
@@ -79,6 +79,12 @@ own system's numbers instead of guesses.
   ones you know, the rest are assumed and the report says so), the zero point and seeing over time with a
   before / after split, and the methods and caveats. A **shared copy** leaves out the site (latitude, longitude,
   elevation) and the file locations on your computer.
+
+## New in 1.4.0
+
+- **Las Cumbres Observatory (LCO) frames** (#10): compressed `.fits.fz` files, LCO's own names for the frame type,
+  site, gain and plate scale, and one setup and profile per site, telescope and camera (LCO moves cameras between
+  sites). The Telescope boxes fill themselves from the frames.
 
 ## New in 1.3.0
 

@@ -256,7 +256,7 @@ def region_of(shape: tuple, fraction: float) -> tuple:
 def read_region(path: str, region: tuple) -> np.ndarray:
     """The pixels of one region of a frame (float32, file ADU), reading only that part of a FITS file."""
     ys, xs = region
-    if not path.lower().endswith(".xisf"):
+    if not path.lower().endswith((".xisf", ".fz")):   # 1.4.0 (#10): a compressed file is read whole
         try:
             import warnings
             from astropy.io import fits

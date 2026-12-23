@@ -1,4 +1,4 @@
-# SHOBS-FLUX User's Manual (version 1.3.0)
+# SHOBS-FLUX User's Manual (version 1.4.0)
 
 **Shiloh Hill Observatory Optical System Characterization (SHOBS-FLUX)**
 *Measures your camera and telescope, and keeps their numbers for SHOBS-P and SHOBS-SCHED.*
@@ -49,4 +49,4 @@
     zero point, extinction, scintillation, and the other words this manual uses.
 
 ---
-*Screenshots taken from SHOBS-FLUX 1.3.0 on Windows (all retaken for this edition).*
+*Screenshots taken from SHOBS-FLUX 1.3.0 on Windows.*

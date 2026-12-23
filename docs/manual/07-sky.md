@@ -45,6 +45,15 @@ field's catalog magnitudes once (APASS DR9, and Gaia DR3 for the rest), so this 
 measured; only a folder of more than 600 lights is cut down, to runs of frames in a row spread through the night. A
 frame whose stars cannot be found, or where fewer than 30 % of them show (clouds), is left out with a line saying so.
 
+**Las Cumbres Observatory (LCO) frames** (from 1.4.0): pick a folder of LCO's raw lights as its archive delivers them
+(`.fits.fz`, names ending in `e00`). FLUX reads LCO's own header names for the frame type, site, gain and plate scale,
+leaves out the overscan strip, and fills the Telescope boxes with that telescope's name, aperture and site. The name
+holds the site (*LCO ELP 0m4-15* is in Texas, TFN is Tenerife, OGG is Hawaii), and so does the camera's
+(*sq41 ELP 0m4-15*), because LCO moves cameras between sites: each telescope gets its own setup and its own profile,
+never mixed with yours or another site's. For SHOBS-P's logs of LCO nights, type the aperture (350 mm for the 0.4 m
+telescopes with a QHY600) and the site once per telescope. A raw frame of an LCO 1 m camera comes in several pieces
+and is skipped with a line saying so: use the reduced frame (`e91`).
+
 **If you use SHOBS-DATA** (from 1.2.0): the **Folder of lights…** picker opens in SHOBS-DATA's library when FLUX has no
 folder of its own to start from. When SHOBS-DATA's **Quality check** has been run on that night, the line under the
 folder adds its verdict as a plain note, for example *SHOBS-DATA's quality check (3 Dec 16:20) called this night

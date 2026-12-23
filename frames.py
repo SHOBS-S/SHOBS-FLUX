@@ -16,9 +16,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+import lco_header
 import shobs_profile as sp
 
-FRAME_EXTS = (".fit", ".fits", ".fts", ".xisf")
+FRAME_EXTS = (".fit", ".fits", ".fts", ".xisf", ".fits.fz")   # 1.4.0 (#10): + fpack (LCO)
 BAYER_PATTERNS = ("RGGB", "BGGR", "GRBG", "GBRG")
 
 
@@ -288,7 +289,7 @@ def read_header(path: str) -> dict:
                             header["NAXIS1"], header["NAXIS2"] = hh.get("ZNAXIS1"), hh.get("ZNAXIS2")
                         header["NAXIS"] = 2
                         break
-            return header
+            return lco_header.translate(header)   # 1.4.0 (#10)
     except FileNotFoundError:
         raise FrameError("the file is not there") from None
     except OSError as exc:
@@ -315,6 +316,9 @@ def read_frame(path: str) -> Frame:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 with fits.open(path, memmap=False) as hdul:
+                    pieces = lco_header.pieces_problem(hdul)   # 1.4.0 (#10)
+                    if pieces:
+                        raise FrameError(pieces)
                     hdu = next((h for h in hdul if getattr(h, "data", None) is not None and h.data.ndim >= 2), None)
                     if hdu is None:
                         raise FrameError("the FITS file holds no image (header only, or cut short)")
@@ -349,6 +353,11 @@ def read_frame(path: str) -> Frame:
                 data = data[0]
         if data.ndim != 2:
             raise FrameError(f"it is not a 2-D image (shape {data.shape})")
+        header = lco_header.translate(header)   # 1.4.0 (#10)
+        area = lco_header.good_area(header, data.shape)
+        if area:   # the overscan strip is no sky; it lies above and right, so positions keep their place
+            data = np.ascontiguousarray(data[:area[0], :area[1]])
+            header.update(NAXIS1=area[1], NAXIS2=area[0], TRIMSEC="")
     step = adu_step(data)
     fr = Frame(path=path, data=data, header=header, kind=kind_of(header, path), exptime=exptime_of(header),
                bayer=bayer_of(header), adu_step=step, bits=native_bits(step), setup=sp.setup_key(header),

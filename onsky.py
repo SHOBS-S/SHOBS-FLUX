@@ -2121,6 +2121,13 @@ def changes_for(s: Summary, doc: dict | None, telescope: dict | None = None) -> 
     return out
 
 
+def _telescop_word(telescop) -> str | None:
+    """Why TELESCOP is not used as the telescope's name (None when there is none, or when it IS one: 1.4.0 (#10),
+    a Las Cumbres Observatory frame names its telescope there)."""
+    text = str(telescop or "").strip()
+    return None if not text or text.startswith("LCO ") else "mount name, not a telescope"
+
+
 def new_system_profile(system_id: str, cam_id: str, telescope: dict, written_by: str, setup: dict | None = None) -> dict:
     """A new, empty system profile (format v1)."""
     now = sp.now_iso()
@@ -2132,8 +2139,7 @@ def new_system_profile(system_id: str, cam_id: str, telescope: dict, written_by:
         "telescope": {"name": telescope.get("name") or "", "aperture_mm": sp._finite(telescope.get("aperture_mm")),
                       "focal_mm": focal, "focal_header": sp._finite(telescope.get("focal_header")),
                       "telescop_header": telescope.get("telescop_header"),
-                      "telescop_header_ignored": "mount name, not a telescope" if telescope.get("telescop_header")
-                      else None,
+                      "telescop_header_ignored": _telescop_word(telescope.get("telescop_header")),
                       "central_obstruction_fraction": None, "mount": None},
         "site": "uses each app's own site setting (never stored here)",
         "plate_scale": {}, "bands": {}, "cadence": {},
@@ -2166,7 +2172,7 @@ def apply_to_profile(s: Summary, doc: dict | None, written_by: str, run_key: str
             tel["focal_header"] = sp._finite(telescope.get("focal_header"))
         if telescope and telescope.get("telescop_header"):
             tel["telescop_header"] = telescope["telescop_header"]
-            tel["telescop_header_ignored"] = "mount name, not a telescope"
+            tel["telescop_header_ignored"] = _telescop_word(telescope["telescop_header"])
     bands, cad = measured_records(s, run_key)
     for band, recs in bands.items():
         slot = doc.setdefault("bands", {}).setdefault(band, {})
