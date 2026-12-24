@@ -17,6 +17,7 @@ import instrument
 import onsky
 import settings
 import shobs_profile as sp
+import sky_words
 import systems
 
 
@@ -73,7 +74,7 @@ class Batch:
     system: systems.System
     camera_id: str                              # the setting's own camera id (its profile's, when it has one)
     nights: list                                # systems.Night, being added
-    saved_paths: list = field(default_factory=list)
+    setting: systems.Setting | None = None      # the saved setting they go into (None: a new one)
     box: NewSystem | None = None                # a system FLUX has nothing saved for
     extra: list = field(default_factory=list)   # [(log, path it will get)]: a folder of lights, still in memory
     lines: list = field(default_factory=list)   # a folder of lights' own findings
@@ -82,14 +83,15 @@ class Batch:
     camera_doc: dict | None = None              # a camera profile this save will make
     datasets: list = field(default_factory=list)
     bad: list = field(default_factory=list)
-    missing: int = 0
     summary: object = None
     saved: bool = False
+    unread: int = 0                             # saved nights whose log would not read this time
+    tel_row: dict | None = None                 # what the window keeps in its settings after a save
 
     # ---- words
     @property
     def words(self) -> str:
-        return f"{self.name} › {systems.setting_words(self.camera_id)}"
+        return f"{self.name} › {self.setting.words if self.setting else systems.setting_words(self.camera_id)}"
 
     @property
     def name(self) -> str:
@@ -97,7 +99,7 @@ class Batch:
 
     @property
     def new_system(self) -> bool:
-        return not self.system.saved
+        return not self.system.known
 
     # ---- reading
     def _camera(self, cam_id: str):
@@ -105,22 +107,23 @@ class Batch:
         return doc if doc is not None else self.camera_doc
 
     def read(self, step=None) -> None:
-        setting = self.system.setting(systems.split_camera_id(self.camera_id)[1:])
-        self.old = setting.system_doc if setting else None
+        self.old = self.setting.system_doc if self.setting else None
+        saved = self.setting.logs() if self.setting else []
         if self.system.camera_doc(self.camera_id) is None:
             path = sp.profile_path("cameras", self.camera_id, make=False)
             if os.path.exists(path):                           # never learned with guessed numbers, never replaced
                 raise LearnError(f"the camera profile {path} is there but cannot be read: fix or move it first")
             setup = (self.nights[0].setup if self.nights else (self.extra[0][0].get("setup") or {}))
             self.camera_doc = new_camera_doc(dict(setup, camera_id=self.camera_id), self.box)
-        self.datasets, self.bad = [], []
-        paths = list(dict.fromkeys(self.saved_paths + [n.path for n in self.nights]))
+        self.datasets, self.bad, self.unread = [], [], 0
+        paths = list(dict.fromkeys(saved + [n.path for n in self.nights]))
         for i, p in enumerate(paths):
             if step:
                 step(f"Reading night {i + 1} of {len(paths)}")
             got, bad = onsky.read_logs([p], self._camera)
             self.datasets += got
             self.bad += bad
+            self.unread += bool(bad and p in saved)
         for doc, path in self.extra:
             self.datasets.append(onsky.load_dataset(doc, self._camera, path=path))
         if not self._new_sets():
@@ -141,16 +144,29 @@ class Batch:
     def tick(self, path: str, on: bool) -> None:
         self.left_out = {p for p in self.left_out if _norm(p) != _norm(path)} | (set() if on else {path})
 
+    def short(self) -> int:
+        """How many nights the profile rests on now that cannot be read again: their logs were moved, deleted or damaged,
+        or the run history does not know them. Saving would quietly give up what they measured."""
+        if not self.old:
+            return 0
+        new = {(d.night, onsky.name_key(d.target), d.band, d.camera_id) for d in self.ticked()}
+        lost = len({n.key for n in self.setting.lost()} - new) + self.unread
+        fresh = self._new_paths()
+        for band in {d.band for d in self.ticked()}:
+            had = max((int(r["n"]) for _p, r in sp.iter_records(((self.old.get("bands") or {}).get(band)) or {})
+                       if r.get("source") == "measured" and isinstance(r.get("n"), (int, float))), default=0)
+            have = {d.night for d in self.datasets if d.band == band and _norm(d.path) not in fresh}
+            here = {n.key[0] for n in self.setting.saved if n.key[2] == band}
+            have |= {d.night for d in self.ticked() if d.band == band and d.night in here}     # reduced again
+            have |= {n.key[0] for n in self.setting.saved if n.key[2] == band and n.out}       # taken out on purpose
+            lost = max(lost, had - len(have))
+        return lost
+
     # ---- learning
     def telescope_numbers(self) -> tuple:
-        """(aperture mm, site elevation m): the New system window's, else what is kept for this setup, else the
-        profile's aperture; for your own telescope, SHOBS-P's settings."""
+        """(aperture mm, site elevation m)."""
         focal = focal_of(self.datasets)
-        ap, el = history._tel_numbers(self.camera_id, focal, self.old)
-        if ap is None or el is None:
-            for other in {d.camera_id for d in self.datasets} - {self.camera_id}:       # a merged camera name's boxes
-                a, e = history._tel_numbers(other, focal, None)
-                ap, el = (ap if ap is not None else a), (el if el is not None else e)
+        ap, el = telescope_numbers(self.system, self.camera_id, focal, self.old)
         if self.box:
             ap = self.box.aperture_mm if self.box.aperture_mm else ap
             el = self.box.elevation_m if self.box.elevation_m is not None else el
@@ -211,11 +227,11 @@ class Batch:
         for band in sorted({d.band for d in self.ticked()} & set(s.bands)):
             b = s.bands[band]
             if b.zp_scale_inexact_only and math.isfinite(b.zp1):
-                out.append(("warn", f"⚠ The {band} zero point rests only on logs whose electron scale is not the real one "
+                out.append(("warn", f"⚠ The {systems.filter_words(band)} zero point rests only on logs whose electron scale is not the real one "
                                     "(older SHOBS-P logs leave out the master flat: up to ~0.4 mag too faint on a color "
                                     "camera). Reduce a photometric night again in SHOBS-P 2.3.0 or later before saving."))
             if "(two nights)" in b.zp_out:
-                out.append(("warn", f"⚠ {band}: {b.zp_out['(two nights)']}."))
+                out.append(("warn", f"⚠ {systems.filter_words(band)}: {b.zp_out['(two nights)']}."))
         for path, why in self.bad:
             out.append(("warn", f"⚠ {os.path.basename(path)} was not read: {why}."))
         return out
@@ -243,13 +259,16 @@ class Batch:
         return sp.system_id(self.telescope_name(), focal, self.camera_id)
 
     def telescope_name(self) -> str:
-        """The name in the profile (SHOBS-SCHED finds the profile by it): the system's other profiles' first, so every
-        gain of one telescope carries one name."""
-        for s in self.system.settings:
-            name = ((s.system_doc or {}).get("telescope") or {}).get("name")
+        """The name in the profile (SHOBS-SCHED finds the profile by it): this profile's, else the system's other
+        profiles', so every gain of one telescope carries one name, else what the New system window says. Never
+        FLUX's own name for the system."""
+        for doc in [self.old] + [s.system_doc for s in self.system.settings]:
+            name = ((doc or {}).get("telescope") or {}).get("name")
             if name:
                 return name
-        return (self.box.telescope if self.box else "") or self.name
+        if self.box and self.box.telescope:
+            return self.box.telescope
+        raise LearnError("this system has no telescope name yet: go Back and read its nights again, and FLUX asks for it")
 
     def save(self, keep_user: bool = False) -> dict:
         """Write the profile(s), then the run history. Returns {"path", "revision", "nights"}. LearnError when nothing
@@ -269,7 +288,11 @@ class Batch:
         pid = self.profile_id()
         target = sp.profile_path("systems", pid, make=False)
         if self.old is None and os.path.exists(target):
-            raise LearnError(f"the system profile {pid} exists but cannot be read, so it was not replaced")
+            try:
+                sp.load(target)
+            except sp.ProfileError as exc:
+                raise LearnError(f"the system profile {pid} cannot be read ({exc}), so it was not replaced") from None
+            raise LearnError("this system was saved meanwhile (another FLUX window?): go Back and read its nights again")
         if self.old is not None:                               # another window saved it since: never written over
             try:
                 now = sp.load(target)
@@ -282,47 +305,43 @@ class Batch:
         doc = onsky.apply_to_profile(s, self.old, settings.WRITTEN_BY, run_key, keep_user, system_id=pid,
                                      cam_id=self.camera_id, telescope=tel, setup=newest.setup)
         doc["profile_id"] = pid
+        shown = {d.band for d in use}                          # only the filters What will change showed are written
+        was = (self.old or {}).get("bands") or {}
+        doc["bands"] = {b: (recs if b in shown else was[b]) for b, recs in doc["bands"].items() if b in shown or b in was}
         try:
-            if self.camera_doc is not None and not os.path.exists(
-                    sp.profile_path("cameras", self.camera_doc["profile_id"], make=False)):
-                sp.save_profile(self.camera_doc, settings.WRITTEN_BY)
             path = sp.save_profile(doc, settings.WRITTEN_BY)
         except (sp.ProfileError, OSError) as exc:
             raise LearnError(f"the profile could not be saved ({exc})") from None
         self.saved = True
-        self._keep_telescope(ap, el, focal)
+        problems = []
+        try:                                                   # after the system profile: never a camera left alone
+            if self.camera_doc is not None and not os.path.exists(
+                    sp.profile_path("cameras", self.camera_doc["profile_id"], make=False)):
+                sp.save_profile(self.camera_doc, settings.WRITTEN_BY)
+        except (sp.ProfileError, OSError) as exc:
+            problems.append(f"the camera's starting numbers could not be ({exc})")
+        self.tel_row = {"camera_id": self.camera_id, "focal": focal, "name": self.telescope_name(), "aperture_mm": ap,
+                        "elevation_m": el}
         if self.box:
             try:
                 systems.adopt(self.system, self.box.name, focal)
             except (systems.RegistryError, OSError) as exc:
-                settings.log(f"the name {self.box.name} was not kept: {exc!r}")
-        problem = self._write_logs()
+                problems.append(f"its name could not be kept ({exc})")
+        lost = self._write_logs()
+        if lost:
+            problems.append(lost)
         done = self._record(use, pid)
         history.record_run("sky", newest.path, onsky.sky_summary(s), camera_id=self.camera_id, system_id=pid,
                            n_frames=sum(r.n_frames for r in s.nights), status=onsky.sky_status(s),
-                           app=settings.WRITTEN_BY, values=onsky.sky_values(s, pid), run_key=run_key)
+                           app=settings.WRITTEN_BY, run_key=run_key,
+                           values=[v for v in onsky.sky_values(s, pid) if not v.get("channel") or v["channel"] in shown])
         settings.log(f"{done} night(s) added to {path} (run {run_key})")
-        if problem or done < len(use):
-            raise LearnError("the profile is saved, but " + (problem or f"{len(use) - done} of its nights could not be "
-                             "written in the run history (is another FLUX open?), so they still show as waiting"))
+        if done < len(use) and not lost:
+            problems.append(f"{len(use) - done} of its nights could not be written in the run history (is another FLUX "
+                            "open?), so they still show as waiting")
+        if problems:
+            raise LearnError("the sky numbers are saved, but " + "; ".join(problems))
         return {"path": path, "revision": sp.load(path).get("revision"), "nights": done}
-
-    def _keep_telescope(self, aperture, elevation, focal) -> None:
-        """What judging these nights again needs (the aperture and elevation for scintillation), per setup."""
-        prefs = settings.load()
-        rows = prefs.get("sky_telescopes")
-        if not isinstance(rows, list):
-            rows = prefs["sky_telescopes"] = []
-        row = next((e for e in rows if isinstance(e, dict) and e.get("camera_id") == self.camera_id
-                    and systems.same_focal(e.get("focal"), focal)), None)
-        if row is None:
-            row = {"camera_id": self.camera_id, "focal": focal}
-            rows.append(row)
-        for k, v in (("name", self.telescope_name()), ("aperture_mm", aperture), ("elevation_m", elevation)):
-            if v not in (None, ""):
-                row[k] = v
-        settings.save(prefs)
-        self.telescopes = rows                                 # the window's own copy of the settings takes these
 
     def _write_logs(self) -> str:
         """A folder of lights' log is written only now; '' or what went wrong."""
@@ -366,23 +385,72 @@ def focal_of(datasets) -> float | None:
     return f[len(f) // 2] if f else None
 
 
-def batches(all_systems: list, ticked: list, infos: list, boxes: dict | None = None) -> list[Batch]:
+def batches(all_systems: list, ticked: list, boxes: dict | None = None) -> list[Batch]:
     """The ticked nights as Batches: one per system and setting, in the order the systems are listed. boxes: {system id:
-    NewSystem} for the systems FLUX has nothing saved for."""
+    NewSystem} for the systems whose telescope FLUX does not know."""
     want = {_norm(n.path) for n in ticked}
     out = []
     for s in all_systems:
         groups: dict = {}
         for n in s.waiting:
             if _norm(n.path) in want:
-                groups.setdefault(n.setting, []).append(n)
-        for key, nights in groups.items():
-            st = s.setting(key)
+                st = s.setting_for(n.camera_id, n.focal)
+                groups.setdefault(id(st) if st else systems.split_camera_id(n.camera_id)[1:], (st, []))[1].append(n)
+        for st, nights in groups.values():
             cam_id = st.camera_id if st else Counter(n.camera_id for n in nights).most_common(1)[0][0]
-            b = Batch(s, cam_id, nights, systems.saved_logs(s, cam_id, infos), (boxes or {}).get(s.id))
-            b.missing = systems.missing_logs(s, cam_id)
-            out.append(b)
+            out.append(Batch(s, cam_id, nights, st, (boxes or {}).get(s.id)))
     return out
+
+
+def telescope_numbers(system, camera_id: str, focal, profile: dict | None) -> tuple:
+    """(aperture mm, site elevation m) for a setting: what is kept for it, else for another gain of the same system, else
+    SHOBS-P's settings when the telescope is yours (the names are the same)."""
+    ap, el = history._tel_numbers(camera_id, focal, profile)
+    for st in system.settings:
+        if ap is not None and el is not None:
+            break
+        if st.system_doc:
+            a, e = history._tel_numbers(st.camera_id, st.focal, st.system_doc)
+            ap, el = (ap if ap is not None else a), (el if el is not None else e)
+    if ap is None or el is None:
+        own = sky_words.shobs_p_telescope()
+        names = {sp.slug(((st.system_doc or {}).get("telescope") or {}).get("name")) for st in system.settings
+                 if st.system_doc}
+        if own.get("name") and sp.slug(own["name"]) in names:
+            ap, el = (ap if ap is not None else own.get("aperture_mm")), (el if el is not None else own.get("elevation_m"))
+    return ap, el
+
+
+def keep_telescope(prefs: dict, row: dict) -> None:
+    """Keep a setting's telescope numbers in FLUX's settings (never in a profile: the elevation is the site's). The
+    window's thread does this."""
+    rows = prefs.get("sky_telescopes")
+    if not isinstance(rows, list):
+        rows = prefs["sky_telescopes"] = []
+    have = sky_words.tel_entry(rows, row["camera_id"], row["focal"])
+    if have is None:
+        have = {"camera_id": row["camera_id"], "focal": row["focal"]}
+        rows.append(have)
+    for k in ("name", "aperture_mm", "elevation_m"):
+        if row.get(k) not in (None, ""):
+            have[k] = row[k]
+
+
+def set_telescope(system, aperture: float | None, elevation: float | None) -> list[dict]:
+    """Your numbers for a system's telescope: the aperture goes into each of its profiles (a new revision), both into
+    FLUX's settings. Returns the settings rows for keep_telescope(). They count from the next save on."""
+    rows = []
+    for st in system.settings:
+        if not st.system_path:
+            continue
+        doc = sp.load(st.system_path)
+        tel = dict(doc.get("telescope") or {})
+        if aperture is not None and tel.get("aperture_mm") != aperture:
+            tel["aperture_mm"] = aperture
+            sp.save_profile(dict(doc, telescope=tel), settings.WRITTEN_BY)
+        rows.append({"camera_id": st.camera_id, "focal": st.focal, "name": tel.get("name"), "aperture_mm": aperture,
+                     "elevation_m": elevation})
+    return rows
 
 
 def value_words(rec, nd: int) -> str:
@@ -410,53 +478,70 @@ def nights_words(row: dict) -> str:
     return f"{a} → {b}" if a is not None else str(b if b is not None else "")
 
 
-def take_out(system, camera_id: str, run_key: str, infos: list, out: bool = True) -> dict:
-    """Leave one saved night out of its system's profile (or put it back): its run is marked, and the sky values are
-    worked out again from the nights that stay, as a new revision. A measured value none of them gives goes; typed values
-    stay. LearnError, with nothing changed, when it cannot be done."""
-    st = system.setting(systems.split_camera_id(camera_id)[1:])
-    if st is None or not st.system_doc:
+def take_out(profile_id: str, run_key: str, revision, out: bool = True) -> dict:
+    """Leave one saved night out of its profile (or put it back): the sky values are worked out again from the nights that
+    stay, as a new revision. Every reduction of that night goes out with it. A measured value none of them gives goes; typed
+    values stay. Everything is read again here, never taken from what a window showed. LearnError, with nothing changed,
+    when it cannot be done."""
+    infos, _bad = systems.LogIndex().read(systems.scratch_logs())
+    found = next(((s, st) for s in systems.build(infos) for st in s.settings
+                  if st.system_doc and st.system_doc.get("profile_id") == profile_id), None)
+    if found is None:
         raise LearnError("there is no system profile to work out again")
-    gone = systems.missing_logs(system, camera_id)
-    if gone:
-        raise LearnError(f"{gone} saved night{'s have' if gone != 1 else ' has'} no log left to read, so the profile "
-                         "cannot be worked out again without losing what they gave")
-    if not history.set_removed(run_key, out):
+    system, st = found
+    if st.system_doc.get("revision") != revision:
+        raise LearnError("this system was saved meanwhile (another FLUX window?): look at it again, then try once more")
+    me = next((n for n in st.saved if n.run_key == run_key), None)
+    if me is None:
+        raise LearnError("this night is not one of the profile's")
+    lost = [n for n in st.lost() if n.key != me.key]
+    if lost:
+        raise LearnError(f"{len(lost)} other saved night{'s have' if len(lost) != 1 else ' has'} no log that can be read, "
+                         "so the profile cannot be worked out again without losing what they gave")
+    if not out and not me.log:
+        raise LearnError("this night's log is gone or cannot be read, so it cannot count again")
+    mine = [n for n in st.saved if n.key == me.key and not n.out] if out else [me]
+    stay = [n for n in st.saved if not n.out and n not in mine] + ([] if out else [me])
+    data, bad = onsky.read_logs(list(dict.fromkeys(n.log for n in stay if n.log)), system.camera_doc)
+    if bad:
+        raise LearnError(f"{os.path.basename(bad[0][0])} cannot be read: {bad[0][1]}")
+    ap, el = telescope_numbers(system, st.camera_id, st.focal, st.system_doc)
+    s = onsky.run_all(data, st.system_doc, ap, el)
+    key = history.new_run_key("sky")
+    doc = onsky.apply_to_profile(s, st.system_doc, settings.WRITTEN_BY, key, keep_user=True)
+    _forget(doc, *onsky.measured_records(s))
+    if sp.load(st.system_path).get("revision") != revision:
+        raise LearnError("this system was saved meanwhile (another FLUX window?): look at it again, then try once more")
+    keys = [n.run_key for n in mine]
+    if not history.set_out(keys, out):
         raise LearnError("the run history could not be written (is another FLUX open?)")
     try:
-        paths = systems.saved_logs(system, camera_id, infos)
-        b = Batch(system, camera_id, [], paths, old=st.system_doc)
-        data, _bad = onsky.read_logs(paths, b._camera)
-        b.datasets = data
-        ap, el = b.telescope_numbers() if data else (None, None)
-        s = onsky.run_all(data, st.system_doc, ap, el)
-        key = history.new_run_key("sky")
-        doc = onsky.apply_to_profile(s, st.system_doc, settings.WRITTEN_BY, key, keep_user=True)
-        bands, cad = onsky.measured_records(s)
-        for band in list(doc.get("bands") or {}):
-            slot = doc["bands"][band]
-            for name in list(slot):
-                have = (bands.get(band) or {}).get(name)
-                if name == "fwhm_defocus" and isinstance(slot[name], dict):
-                    for dk in [k for k, r in slot[name].items() if r.get("source") == "measured" and k not in (have or {})]:
-                        del slot[name][dk]
-                    if not slot[name]:
-                        del slot[name]
-                elif have is None and sp.is_record(slot[name]) and slot[name].get("source") == "measured":
-                    del slot[name]
-            if not slot:
-                del doc["bands"][band]
-        for name in [k for k, r in (doc.get("cadence") or {}).items()
-                     if sp.is_record(r) and r.get("source") == "measured" and k not in cad]:
-            del doc["cadence"][name]
         path = sp.save_profile(doc, settings.WRITTEN_BY)
-        if data:
-            history.record_run("sky", max(data, key=lambda d: (d.night, d.written)).path, onsky.sky_summary(s),
-                               camera_id=camera_id, system_id=doc["profile_id"],
-                               n_frames=sum(r.n_frames for r in s.nights), status=onsky.sky_status(s),
-                               app=settings.WRITTEN_BY, values=onsky.sky_values(s, doc["profile_id"]), run_key=key)
-    except Exception as exc:
-        history.set_removed(run_key, not out)                  # as it was
-        raise LearnError(f"the profile could not be worked out again ({exc}); nothing was changed") from exc
+    except (sp.ProfileError, OSError) as exc:
+        history.set_out(keys, not out)                         # as it was
+        raise LearnError(f"the profile could not be saved ({exc}); nothing was changed") from None
+    if data:
+        history.record_run("sky", max(data, key=lambda d: (d.night, d.written)).path, onsky.sky_summary(s),
+                           camera_id=st.camera_id, system_id=profile_id, n_frames=sum(r.n_frames for r in s.nights),
+                           status=onsky.sky_status(s), app=settings.WRITTEN_BY, values=onsky.sky_values(s, profile_id),
+                           run_key=key)
     settings.log(f"night {run_key} {'taken out of' if out else 'put back into'} {path}")
     return sp.load(path)
+
+
+def _forget(doc: dict, bands: dict, cad: dict) -> None:
+    """Drop the measured values no night gives any more; what you typed stays."""
+    def gone(rec, name, have):
+        return sp.is_record(rec) and rec.get("source") == "measured" and name not in have
+    for band in list(doc.get("bands") or {}):
+        slot, have = doc["bands"][band], bands.get(band) or {}
+        for name in list(slot):
+            if name == "fwhm_defocus" and not sp.is_record(slot[name]):
+                slot[name] = {k: r for k, r in slot[name].items() if not gone(r, k, have.get(name) or {})}
+                if not slot[name]:
+                    del slot[name]
+            elif gone(slot[name], name, have):
+                del slot[name]
+        if not slot:
+            del doc["bands"][band]
+    doc["cadence"] = {k: r for k, r in (doc.get("cadence") or {}).items() if not gone(r, k, cad)}

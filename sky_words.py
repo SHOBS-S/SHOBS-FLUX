@@ -1,6 +1,5 @@
-"""Words and small facts about on-sky nights for the window (1.4.0; Add data they came from is gone: Add data reads
-the nights now, and the Systems page shows them). SHOBS-P's telescope settings, a folder of lights in one line,
-SHOBS-DATA's quality verdict as a plain note, and the 0.5.1 clean-up. No Tk."""
+"""Words and small facts for the pages that read nights (1.4.0): SHOBS-P's telescope settings, a folder of lights in one
+line, SHOBS-DATA's quality verdict as a plain note, and the 0.5.1 clean-up. No Tk."""
 from __future__ import annotations
 
 import json
@@ -14,39 +13,11 @@ import settings
 import shobs_profile as sp
 import shobs_data_link as data_link   # 1.2.0 (SHOBS-DATA M6): the library folder, a night's quality check
 
-SOURCES = (("SHOBS-P's on-sky logs (every night)", "logs"), ("A folder of lights", "folder"))
-SOURCE_WORDS = {k: w for w, k in SOURCES}
-COLORS = (("Green (TG)", "TG"), ("Red (TR)", "TR"), ("Blue (TB)", "TB"))
-COLOR_WORDS = {k: w for w, k in COLORS}
-COLOR_HINT = "for one-shot-color cameras; a mono camera uses its FILTER"
 FOCAL_TOL = 0.03                     # a log belongs to a setup when its focal length is within 3 % (plate solves)
-GREY = "#8a969c"
-OLD_RUN = "older run of this night (not counted)"
-FRAMES_ARE = (("Photometry", "photometry"), ("Imaging (astrophotography)", "imaging"))
-FRAMES_WORDS = {k: w for w, k in FRAMES_ARE}
 FRAMES_HINT = ("Imaging = guided long exposures focused with care: their star size is kept as “Seeing, imaging "
                "focus”, apart from the photometry seeing. Zero point, extinction and sky count as usual.")
 CLEANUP_PREF = "cleanup_051_unsaved_folder_runs"     # the one-time clean-up of 0.5.1 has been done
 SCRATCH_PREF = "sky_scratch_logs"                    # folder-run logs never saved: not read again
-
-
-TEL_FIELDS = ("name", "aperture_mm", "elevation_m", "lat", "lon")
-# the nights table: (heading, width at 100 %, what the column means: the heading's hover note)
-NIGHT_HEADS = (("Night", 86, "The night's date (the evening's date); “imaging” for astrophotography frames."),
-               ("Target", 150, "The field's target as the log names it."),
-               ("Band", 44, "TG / TR / TB: the green, red or blue pixels of a color camera; a mono camera's filter."),
-               ("Frames", 54, "Frames used from this night's log."),
-               ("From", 64, "Who measured the night: SHOBS-P (its on-sky log) or FLUX (a folder of lights)."),
-               ("Zero point", 76, "Magnitude that gives 1 e⁻/s at airmass 1."),
-               ("k", 130, "Extinction (mag per airmass): this night's own, or where it came from."),
-               ("Photometric", 100, "✔ = the zero point held steady in 10-minute bins all run; 2.9/4.9 h = the clear "
-                                   "stretches' share of the run; marginal = it drifted; — = no clear stretch."),
-               ("Seeing ″", 150, "Star size (FWHM) in arcseconds; defocused and imaging runs are marked."),
-               ("Sky mag/″²", 80, "Sky brightness in magnitudes per square arcsecond (bigger = darker)."),
-               ("C_Y", 46, "Young's scintillation coefficient (Osborn et al. 2015)."),
-               ("Between frames s", 108, "Seconds lost between frames (download, save and any delay you set)."),
-               ("Status", 420, "What the night was used for, or its worst finding (hover over a cut-off cell to read "
-                                   "it whole)."))
 
 
 def why_words(exc) -> str:
@@ -81,7 +52,7 @@ def shobs_p_settings_path() -> str:
 
 
 def shobs_p_telescope() -> dict:
-    """{"name", "aperture_mm", "elevation_m", "lat", "lon"} from SHOBS-P's settings ({} when the file is missing or
+    """{"name", "aperture_mm", "focal_mm", "elevation_m", "lat", "lon"} from SHOBS-P's settings ({} when the file is missing or
     damaged)."""
     try:
         with open(shobs_p_settings_path(), encoding="utf-8") as fh:
@@ -96,7 +67,7 @@ def shobs_p_telescope() -> dict:
         out["name"] = name.strip()
     # SHOBS-P keeps the site as site_lat / site_lon / site_elevation (text); older names as a fallback
     for keys, mine in ((("aperture_mm",), "aperture_mm"), (("site_elevation", "elevation"), "elevation_m"),
-                       (("site_lat", "lat"), "lat"), (("site_lon", "lon"), "lon")):
+                       (("site_lat", "lat"), "lat"), (("site_lon", "lon"), "lon"), (("focal_mm",), "focal_mm")):
         for key in keys:
             v = sp._finite(str(got.get(key)).strip().replace(",", "") if got.get(key) is not None else None)
             if v is not None:

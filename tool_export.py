@@ -253,7 +253,7 @@ def text(doc: dict) -> str:
               ("2 for a color camera, as HOPS advises" if osc else "1 for a mono camera") +
               " (HOPS scales its saturation limit by it itself)", None),
              ("Telescope Name", *name_words(v["telescope_name"], "a camera profile has no telescope"
-                                            if doc.get("format") == sp.CAMERA_FORMAT else "type it in Add data"),
+                                            if doc.get("format") == sp.CAMERA_FORMAT else "type it with Telescope… on the Systems page"),
               None),
              ("Camera Name", *name_words(v["camera_name"], "no INSTRUME in the camera profile"), None),
              "  HOPS asks for no read noise or dark current."]

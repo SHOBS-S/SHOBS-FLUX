@@ -1311,6 +1311,8 @@ class App(tk.Tk):
         st = self.systems_page.setting() if self.page_index == 0 and self.systems_page.opened else None
         inst = ((st.camera_doc or {}).get("camera") or {}).get("instrume") if st else None
         self.spec_dialog = spec_editor.SpecDialog(self, select_instrume=inst)
+        self.spec_dialog.bind("<Destroy>", lambda e: self.pages[self.page_index].refresh()
+                              if e.widget is self.spec_dialog and self.page_index == 0 else None, add="+")
 
     def _place_window(self):
         try:

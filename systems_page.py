@@ -17,7 +17,7 @@ import settings
 import shobs_profile as sp
 import style
 import systems
-from add_page import plural
+from add_page import number, plural
 from style import px
 
 TABS = ("Overview", "Nights", "Camera bench", "Trends", "All values")
@@ -99,7 +99,9 @@ class SystemsPage:
             self.tree.column(c, width=px(app, w), minwidth=px(app, 80))
         self.tree.tag_configure("system", background="#e7eef2", font=style.font(11, "bold"))
         vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=vb.set)
+        hb = ttk.Scrollbar(wrap, orient=tk.HORIZONTAL, command=self.tree.xview)
+        self.tree.configure(yscrollcommand=vb.set, xscrollcommand=hb.set)
+        hb.pack(side=tk.BOTTOM, fill=tk.X)
         vb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self.open_btn.configure(
@@ -120,27 +122,28 @@ class SystemsPage:
         self.rows = {}
         for s in self.systems:
             top = tr.insert("", "end", text=s.name, open=True, tags=("system",),
-                            values=("", "", "", len(s.waiting) or ""))
+                            values=("", "", "", len(s.to_add) or ""))
             self.rows[top] = (s, None)
             for st in s.settings:
-                here = [n for n in s.waiting if n.setting == st.key]
+                here = [n for n in s.to_add if s.setting_for(n.camera_id, n.focal) is st]
                 iid = tr.insert(top, "end", text=st.words, values=(self.zp_words(st), self.limit_words(st),
                                                                    self.bench_words(st), len(here) or ""))
                 self.rows[iid] = (s, st)
-            keys = {st.key for st in s.settings}
-            other = [n for n in s.waiting if n.setting not in keys]
+            other = [n for n in s.to_add if s.setting_for(n.camera_id, n.focal) is None]
             if other:
                 iid = tr.insert(top, "end", text="Settings not saved yet", values=("", "", "", len(other)))
                 self.rows[iid] = (s, None)
         add = self.app.add_page
-        n, new = add.waiting(), [s for s in add.systems if not s.saved and s.waiting and not s.not_now]
-        self.add_btn.configure(text=f"Add data ({plural(n, 'new night')})" if n else "Add data")
+        from flux_app import set_msg
+        set_msg(self.list_msg, self.list_msg_label, add.error)
+        n, new = add.waiting(), [s for s in add.systems if not s.saved and s.to_add]
+        self.add_btn.configure(text=f"Add data ({n} waiting)" if n else "Add data")
         if new:
             self.more_var.set(f"{plural(len(new), 'more system')} {'has' if len(new) == 1 else 'have'} nights waiting. "
                               "A system joins this list when you save its first data.")
             self.more_btn.pack(side=tk.LEFT, padx=px(self.app, 14))
         else:
-            self.more_var.set("" if self.systems else "Nothing is saved yet. Add data starts here: SHOBS-P's nights, a "
+            self.more_var.set("" if self.systems or add.error else "Nothing is saved yet. Add data starts here: SHOBS-P's nights, a "
                               "folder of lights, or flats, bias and darks.")
             self.more_btn.pack_forget()
         self.open_btn.configure(state="disabled")
@@ -195,7 +198,7 @@ class SystemsPage:
         acts = ttk.Frame(f, style="Card.TFrame")
         acts.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(app, 8), 0))
         self.actions = {}
-        for words, cmd in (("Set a value…", self.set_value), ("Roll back…", self.roll_back), ("Rename…", self.rename),
+        for words, cmd in (("Set a value…", self.set_value), ("Roll back…", self.roll_back), ("Rename…", self.rename), ("Telescope…", self.telescope),
                            ("Merge with another…", self.merge), ("Undo a merge…", self.separate),
                            ("Copy for AstroImageJ / EXOTIC / HOPS…", self.copy_for_tools)):
             b = ttk.Button(acts, text=words, command=cmd)
@@ -243,10 +246,10 @@ class SystemsPage:
         left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, px(app, 16)))
         right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         ttk.Label(left, text="Telescope and sky, for SHOBS-SCHED", style="Section.TLabel").pack(anchor="w")
-        self.sky_table = self._table(left, (("#0", "", 220), ("v", "Value", 170), ("n", "Nights", 80)), 8)
+        self.sky_table = self._table(left, (("#0", "", 190), ("v", "Value", 140), ("n", "Nights", 60)), 8)
         self.sky_table.pack(fill=tk.X)
         ttk.Label(right, text="Camera, for SHOBS-P and SHOBS-SCHED", style="Section.TLabel").pack(anchor="w")
-        self.cam_table = self._table(right, (("#0", "", 170), ("v", "Value", 160), ("d", "Where from", 190)), 8)
+        self.cam_table = self._table(right, (("#0", "", 150), ("v", "Value", 130), ("d", "Where from", 170)), 8)
         self.cam_table.pack(fill=tk.X)
         self.pic = ttk.Frame(tab, style="Card.TFrame")
         self.pic.pack(fill=tk.BOTH, expand=True, pady=(0, px(app, 6)))
@@ -274,7 +277,9 @@ class SystemsPage:
             t.column(c, width=px(app, w), stretch=c == "status")
         t.tag_configure("off", foreground="#8a969c")
         vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=t.yview)
-        t.configure(yscrollcommand=vb.set)
+        hb = ttk.Scrollbar(wrap, orient=tk.HORIZONTAL, command=t.xview)
+        t.configure(yscrollcommand=vb.set, xscrollcommand=hb.set)
+        hb.pack(side=tk.BOTTOM, fill=tk.X)
         vb.pack(side=tk.RIGHT, fill=tk.Y)
         t.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         t.bind("<<TreeviewSelect>>", lambda _e: self._night_buttons())
@@ -316,7 +321,7 @@ class SystemsPage:
     def open(self, system, setting=None, band: str = ""):
         st = setting or max(system.settings, key=lambda x: (bool(x.system_path), (x.system_doc or {}).get("updated")
                                                             or ""))
-        self.pick = {"id": system.id, "key": st.key, "filter": band if band in st.filters else best_filter(st)}
+        self.pick = {"id": system.id, "key": st.pick, "filter": band if band in st.filters else best_filter(st)}
         self.opened = True
         self.say("")
         self.show_view()
@@ -324,14 +329,12 @@ class SystemsPage:
 
     def open_batch(self, batch):
         """After Add data: the setting and filter just saved."""
-        key = systems.split_camera_id(batch.camera_id)[1:]
-        member = batch.system.members[0]
-        s = next((x for x in self.systems if x.has(member["camera"], member["focal"])), None)
-        if s is None and batch.box is not None:              # its focal length was typed over the header's
-            s = next((x for x in self.systems if x.name == batch.box.name), None)
-        if s is None or s.setting(key) is None:
+        pid = batch.profile_id()
+        s, st = next(((s, st) for s in self.systems for st in s.settings
+                      if st.system_doc and st.system_doc.get("profile_id") == pid), (None, None))
+        if s is None:
             return self.show_list()
-        self.open(s, s.setting(key), batch.ticked()[0].band if batch.ticked() else "")
+        self.open(s, st, batch.ticked()[0].band if batch.ticked() else "")
 
     def show_list(self):
         self.opened = False
@@ -352,9 +355,9 @@ class SystemsPage:
             at = PICKS.index(key) - 1
             want = list(self.pick["key"])
             want[at] = self.choices[key][i]
-            fits = [st for st in s.settings if list(st.key[:at + 1]) == want[:at + 1]]
-            st = max(fits, key=lambda x: [a == b for a, b in zip(x.key, want)])
-            self.pick["key"] = st.key
+            fits = [st for st in s.settings if list(st.pick[:at + 1]) == want[:at + 1]]
+            st = max(fits, key=lambda x: [a == b for a, b in zip(x.pick, want)])
+            self.pick["key"] = st.pick
             if self.filter() not in st.filters:
                 self.pick["filter"] = best_filter(st)
         self.say("")
@@ -366,11 +369,11 @@ class SystemsPage:
         for at, key in enumerate(PICKS[1:4]):
             vals = []
             for x in s.settings:
-                if x.key[:at] == st.key[:at] and x.key[at] not in vals:
-                    vals.append(x.key[at])
+                if x.pick[:at] == st.pick[:at] and x.pick[at] not in vals:
+                    vals.append(x.pick[at])
             lists[key] = vals
         lists["Filter"] = st.filters
-        now = {"System": s, "Gain": st.key[0], "Offset": st.key[1], "Binning": st.key[2], "Filter": self.filter()}
+        now = {"System": s, "Gain": st.pick[0], "Offset": st.pick[1], "Binning": st.pick[2], "Filter": self.filter()}
         for key in PICKS:
             words = [x.name if key == "System" else systems.filter_words(x) if key == "Filter" else (x or NOT_GIVEN)
                      for x in lists[key]]
@@ -385,7 +388,9 @@ class SystemsPage:
         set_msg(self.msg_var, self.msg, text)
 
     def refresh(self):
-        self.app.add_page.scan()
+        self.app.add_page.load(self._refreshed)
+
+    def _refreshed(self):
         self.fill_list()
         if self.opened:
             if self.setting() is None:
@@ -405,12 +410,13 @@ class SystemsPage:
         if s is None or st is None:
             return
         self.name_var.set(s.name)
-        n = len(s.waiting)
+        n = len(s.to_add)
         self.sys_add_btn.configure(text=f"Add data ({n} waiting)" if n else "Add data")
         self._fill_picks()
         self.report_btn.configure(state="normal" if st.system_path else "disabled")
         self.actions["Merge with another…"].configure(state="normal" if len(self.systems) > 1 else "disabled")
-        self.actions["Undo a merge…"].configure(state="normal" if len(s.members) > 1 else "disabled")
+        self.actions["Undo a merge…"].configure(state="normal" if s.merged else "disabled")
+        self._lock()
         self.show_tab()
 
     def tab(self) -> str:
@@ -467,21 +473,23 @@ class SystemsPage:
             w.configure(width=px(self.app, 300), height=px(self.app, 120))
             w.pack(fill=tk.BOTH, expand=True)
         import trend_plots
-        pts = history.series_points("system", st.system_doc["profile_id"], "bands.zero_point", band) \
-            if st.system_doc and band else []
+        pts = history.series_points("system", st.system_doc["profile_id"], "bands.zero_point", band,
+                                    only={n.run_key for n in st.saved}) if st.system_doc and band else []
         pts, unit, _note = history.unify_units(pts)
-        trend_plots.draw_trend(self.fig, pts, f"Zero point, night by night ({systems.filter_words(band)})" if pts else
+        trend_plots.draw_trend(self.fig, pts, f"Zero point, night by night: {systems.filter_words(band)}" if pts else
                                "No zero point saved yet", unit, now=now)
+        for ax in self.fig.axes:                              # the title says it; a short plot has no room for a long label
+            ax.set_ylabel("mag")
+        self.fig.subplots_adjust(left=0.07, right=0.98, top=0.84, bottom=0.2)
         self.canvas.draw_idle()
 
     def runs(self) -> list:
         st = self.setting()
         if not st or not st.system_doc:
             return []
-        import history_page
-        rows = history_page.runs_for({"kind": "system", "id": st.system_doc["profile_id"]}, removed=True)
-        return [r for r in rows if r["kind"] == "onsky" and str(history._summary(r).get("band") or "").upper()
-                == self.filter()]
+        mine = {n.run_key for n in st.saved}
+        return [r for r in history.recent_runs(100000, "onsky", removed=True) if r["run_key"] in mine
+                and str(history._summary(r).get("band") or "").upper() == self.filter()]
 
     def show_nights(self):
         tr = self.night_tree
@@ -491,7 +499,7 @@ class SystemsPage:
         seen = set()
         for r in rows:
             s = history._summary(r)
-            off = bool(r.get("removed"))
+            off = bool(r.get("out"))
             key = (s.get("night"), onsky.name_key(s.get("target")))
             older = not off and key in seen
             if not off:
@@ -501,7 +509,8 @@ class SystemsPage:
                 v = sp._finite(s.get(k))
                 return "—" if v is None else f"{v:.{nd}f}"
             words = "taken out of the profile" if off else "an older reduction of this night (not counted)" if older \
-                else display.text(history.status_text(r)) or "used"
+                else (display.text(history.status_text(r)) or "used") + (
+                    " (off the trends; it still counts in the profile)" if r.get("removed") else "")
             iid = tr.insert("", "end", text=s.get("target") or "", tags=("off",) if off or older else (), values=(
                 display.day(s.get("night") or ""), s.get("band") or "", r.get("n_frames") or "", num("zp1", 3),
                 num("k", 3), num("fwhm_arcsec", 2), words))
@@ -520,7 +529,7 @@ class SystemsPage:
         busy = getattr(self, "_working", False)
         self.look_btn.configure(state="normal" if r and not busy else "disabled")
         self.out_btn.configure(state="normal" if r and not busy else "disabled",
-                               text="Put back into the profile…" if r and r.get("removed") else
+                               text="Put back into the profile…" if r and r.get("out") else
                                "Take out of the profile…")
 
     def show_bench(self):
@@ -550,6 +559,7 @@ class SystemsPage:
         out = []
         if st.system_doc:
             out.append({"kind": "system", "id": st.system_doc["profile_id"], "words": "Telescope and sky",
+                        "only": {n.run_key for n in st.saved},
                         "path": st.system_path, "title": f"{s.name}, {st.words}"})
         if st.camera_doc:
             out.append({"kind": "camera", "id": st.camera_doc["profile_id"], "words": "Camera", "path": st.camera_path,
@@ -569,7 +579,7 @@ class SystemsPage:
     # ---- the buttons
     def add_data(self, system):
         self.app.show_page(1)
-        self.app.add_page.show_system(system.id if system is not None and system.waiting else None)
+        self.app.add_page.show_system(system.id if system is not None and system.to_add else None)
 
     def measure(self):
         self.app.show_page(1)
@@ -579,7 +589,8 @@ class SystemsPage:
         import history_page
         st = self.setting()
         if st and st.system_path:
-            self.report_dialog = history_page.ReportDialog(self.app, st.system_path)
+            self.report_dialog = history_page.ReportDialog(
+                self.app, st.system_path, event=history_page.parse_date(self.trends.event_var.get()) or "")
 
     def _values_tab(self):
         self.nb.select(self.tabs["All values"])
@@ -632,6 +643,11 @@ class SystemsPage:
             self.fill_list()
             self.show_view()
 
+    def telescope(self):
+        """The numbers a header does not carry: the aperture and the site's elevation, for the scintillation."""
+        s = self.system()
+        self.tel_dialog = TelescopeDialog(self, s, self.setting())
+
     def merge(self):
         s = self.system()
         dlg = MergeDialog(self.app, s, [x for x in self.systems if x is not s])
@@ -673,11 +689,11 @@ class SystemsPage:
                      "numbers are in the list.")
             return
         s, st = self.system(), self.setting()
-        paths = systems.saved_logs(s, st.camera_id, self.app.add_page.infos)
+        paths = st.logs()
         self._work(True)
 
         def work(_step):
-            b = learn.Batch(s, st.camera_id, [], [], old=st.system_doc)
+            b = learn.Batch(s, st.camera_id, [], st, old=st.system_doc)
             data, bad = onsky.read_logs(list(dict.fromkeys(paths + [log])), b._camera)
             me = next((d for d in data if learn._norm(d.path) == learn._norm(log)), None)
             if me is None:
@@ -698,14 +714,28 @@ class SystemsPage:
 
     def _work(self, on: bool):
         self._working = on
+        self._lock()
         self._night_buttons()
+
+    def _lock(self):
+        """While a night is taken out or read, nothing else may change this system."""
+        on = getattr(self, "_working", False)
+        s = self.system()
+        for words, b in self.actions.items():
+            ok = not on and s is not None and (len(self.systems) > 1 if words.startswith("Merge") else s.merged if
+                                               words.startswith("Undo") else s.known if words == "Telescope…" else True)
+            b.configure(state="normal" if ok else "disabled")
+        self.back_btn.configure(state="disabled" if on else "normal")
+        for key, box in self.boxes.items():
+            many = len(self.choices.get(key) or []) > 1
+            box.configure(state="readonly" if many and not on else "disabled")
 
     def take_out(self):
         r = self._night()
         if r is None or getattr(self, "_working", False):
             return
-        back = bool(r.get("removed"))
-        s, st = self.system(), self.setting()
+        back = bool(r.get("out"))
+        st = self.setting()
         what = history._summary(r)
         name = f"{what.get('target')}, {display.day(what.get('night') or '')}"
         if not self.app.testing and not messagebox.askyesno(
@@ -714,17 +744,74 @@ class SystemsPage:
                 "revision. Nothing is deleted.", parent=self.app):
             return
         self._work(True)
-        infos = self.app.add_page.infos
+        pid, rev = st.system_doc["profile_id"], st.system_doc.get("revision")
 
         def done(got, exc):
             self._work(False)
             if exc is not None:
+                self.refresh()
                 self.say(f"✖ Not done: {exc}.")
                 return
             self.refresh()
             self.say(f"✔ {name} {'counts again' if back else 'is out of the profile'} (revision {got.get('revision')}).")
-        self.app.jobs.run(lambda _step: learn.take_out(s, st.camera_id, r["run_key"], infos, not back), done,
+        self.app.jobs.run(lambda _step: learn.take_out(pid, r["run_key"], rev, not back), done,
                           "Working the numbers out again")
+
+
+class TelescopeDialog(tk.Toplevel):
+    """Telescope…: a system's aperture and site elevation."""
+
+    def __init__(self, page, system, setting):
+        app = page.app
+        super().__init__(app)
+        self.page, self.system = page, system
+        self.title("Telescope")
+        self.configure(bg=style.CARD)
+        self.transient(app)
+        body = ttk.Frame(self, style="Card.TFrame", padding=px(app, 16))
+        body.pack(fill=tk.BOTH, expand=True)
+        name = next((((x.system_doc or {}).get("telescope") or {}).get("name") for x in system.settings if x.system_doc), "")
+        ttk.Label(body, text=name or system.name, style="Section.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
+        ap, el = learn.telescope_numbers(system, setting.camera_id, setting.focal, setting.system_doc)
+        self.vars = []
+        for i, (words, v) in enumerate((("Aperture (mm)", ap), ("Site elevation (m)", el)), 1):
+            var = tk.StringVar(value="" if v is None else f"{v:g}")
+            self.vars.append(var)
+            ttk.Label(body, text=words, style="Card.TLabel").grid(row=i, column=0, sticky="w", pady=px(app, 4))
+            ttk.Entry(body, textvariable=var, width=12).grid(row=i, column=1, sticky="w", padx=px(app, 8))
+        ttk.Label(body, text="Both are for the scintillation, and count from the next nights you save. The aperture goes into "
+                             "every setting of this system; the elevation stays in SHOBS-FLUX and is never stored in a "
+                             "profile.", style="Hint.TLabel", wraplength=px(app, 440), justify=tk.LEFT).grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=px(app, 6))
+        self.msg_var = tk.StringVar()
+        self.msg = ttk.Label(body, textvariable=self.msg_var, style="Card.TLabel", wraplength=px(app, 440))
+        self.msg.grid(row=4, column=0, columnspan=2, sticky="w")
+        btns = ttk.Frame(body, style="Card.TFrame")
+        btns.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(px(app, 10), 0))
+        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.RIGHT)
+        style.green_button(btns, "Save", self.ok).pack(side=tk.RIGHT, padx=px(app, 8))
+        self.bind("<Escape>", lambda _e: self.destroy())
+        if not app.testing:
+            self.grab_set()
+
+    def ok(self):
+        from flux_app import set_msg
+        app = self.page.app
+        try:
+            ap, el = number(self.vars[0].get(), "Aperture", 0), number(self.vars[1].get(), "Site elevation")
+            rows = learn.set_telescope(self.system, ap, el)
+        except ValueError as exc:
+            set_msg(self.msg_var, self.msg, f"⚠ {exc}.")
+            return
+        except (sp.ProfileError, OSError) as exc:
+            set_msg(self.msg_var, self.msg, f"✖ Not saved ({exc}).")
+            return
+        for row in rows:
+            learn.keep_telescope(app.prefs, row)
+        settings.save(app.prefs)
+        self.destroy()
+        self.page.refresh()
+        self.page.say("✔ Saved. They count from the next nights you save.")
 
 
 class MergeDialog(tk.Toplevel):
@@ -739,9 +826,9 @@ class MergeDialog(tk.Toplevel):
         body = ttk.Frame(self, style="Card.TFrame", padding=px(app, 16))
         body.pack(fill=tk.BOTH, expand=True)
         ttk.Label(body, text=f"{system.name} is the same as", style="Section.TLabel").pack(anchor="w")
-        self.var = tk.StringVar(value=others[0].name)
-        ttk.Combobox(body, textvariable=self.var, state="readonly", width=46, values=[x.name for x in others]).pack(
-            anchor="w", pady=px(app, 6))
+        self.box = ttk.Combobox(body, state="readonly", width=46, values=[x.name for x in others])
+        self.box.pack(anchor="w", pady=px(app, 6))
+        self.box.current(0)
         ttk.Label(body, text=f"Both show as {system.name} from now on, and new nights of either go there. Use it when a "
                              "driver changed the camera's name. No saved number changes, and Undo a merge… takes them "
                              "apart again.", style="Hint.TLabel", wraplength=px(app, 480), justify=tk.LEFT).pack(anchor="w")
@@ -758,5 +845,5 @@ class MergeDialog(tk.Toplevel):
         return self.answer
 
     def ok(self):
-        self.answer = next((x for x in self.others if x.name == self.var.get()), None)
+        self.answer = self.others[self.box.current()]
         self.destroy()

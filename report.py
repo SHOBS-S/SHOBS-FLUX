@@ -818,7 +818,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
                 f"latitude {site['lat']:.4f}°" if "lat" in site else "",
                 f"longitude {site['lon']:.4f}°" if "lon" in site else "",
                 f"elevation {num(site['elevation_m'])} m" if "elevation_m" in site else "") if x)
-                or "not set in Add data"])
+                or "not set (Systems → Telescope…)"])
         dr = info["date_range"]
         n_n = len({d for d, _t in info["nights"]})
         rows.append(["On-sky data", f"{n_n} night{'s' if n_n != 1 else ''}, {date_span(*dr)}" if dr else

@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import os
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import display
 import lco_header
@@ -36,9 +36,9 @@ def plural(n: int, word: str) -> str:
 
 
 def tick_images(app) -> dict:
-    """{ticked: picture} of the house check box, for a list's rows."""
+    """{(ticked, grayed): picture} of the house check box, for a list's rows."""
     size = px(app, 15)
-    return {on: style.check_image(app, size, on) for on in (False, True)}
+    return {(on, off): style.check_image(app, size, on, off) for on in (False, True) for off in (False, True)}
 
 
 def number(text: str, what: str, low: float | None = None):
@@ -71,6 +71,9 @@ class AddPage:
         self.rows: dict = {}                        # tree row → Night or System
         self.batches: list = []
         self.busy = False
+        self.error = ""                             # why nothing can be read (the run history)
+        self._then: list = []
+        self._loading = False
         self.chooser = ttk.Frame(self.frame, style="Card.TFrame")
         self.chooser.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.review = ReviewView(self)
@@ -132,7 +135,9 @@ class AddPage:
         self.tree.tag_configure("system", background="#e7eef2", font=style.font(10, "bold"))
         self.tree.tag_configure("bad", foreground=style.BAD)
         vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=vb.set)
+        hb = ttk.Scrollbar(wrap, orient=tk.HORIZONTAL, command=self.tree.xview)
+        self.tree.configure(yscrollcommand=vb.set, xscrollcommand=hb.set)
+        hb.pack(side=tk.BOTTOM, fill=tk.X)
         vb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.boxes = tick_images(app)
@@ -168,6 +173,22 @@ class AddPage:
         for key, words in (("photometry", "Photometry"), ("imaging", "Imaging")):
             ttk.Radiobutton(row, text=words, value=key, variable=self.kind_var, style="Card.TRadiobutton").pack(
                 side=tk.LEFT, padx=(px(app, 14), 0))
+        what = ttk.Label(f, text=sky_words.FRAMES_HINT, style="Hint.TLabel", justify=tk.LEFT)
+        what.pack(anchor="w", fill=tk.X)
+        f.bind("<Configure>", lambda e: what.configure(wraplength=max(200, e.width - px(app, 10))), add="+")
+        row = ttk.Frame(f, style="Card.TFrame")
+        row.pack(fill=tk.X, pady=(px(app, 10), 0))
+        own = sky_words.shobs_p_telescope()
+        self.site = {}
+        for key, words in (("lat", "Site latitude (°)"), ("lon", "Site longitude (°, east +)"),
+                           ("elevation_m", "Site elevation (m)")):
+            v = app.prefs.get({"lat": "sky_lat", "lon": "sky_lon"}.get(key, "sky_elevation_m"))
+            v = own.get(key) if v in (None, "") else v
+            self.site[key] = tk.StringVar(value="" if v is None else f"{v:g}" if isinstance(v, (int, float)) else str(v))
+            ttk.Label(row, text=words, style="Card.TLabel").pack(side=tk.LEFT)
+            ttk.Entry(row, textvariable=self.site[key], width=10).pack(side=tk.LEFT, padx=(px(app, 6), px(app, 16)))
+        ttk.Label(f, text="Where they were shot, for the airmass when the frames don't say. Frames that carry their own "
+                          "site use it. Never stored in a profile.", style="Hint.TLabel").pack(anchor="w")
         row = ttk.Frame(f, style="Card.TFrame")
         row.pack(fill=tk.X, pady=(px(app, 10), 0))
         ttk.Label(row, text="Color", style="Card.TLabel").pack(side=tk.LEFT)
@@ -188,8 +209,28 @@ class AddPage:
         set_msg(self.msg_var, self.msg, text)
 
     def refresh(self):
-        self.scan()
-        self.fill()
+        self.load(self.fill)
+
+    def load(self, then):
+        """Look at the on-sky logs, then go on. The first look reads every file, so it runs on the busy bar; after that
+        only files that changed are read."""
+        if self.app.testing or self.index.warm:
+            self.scan()
+            then()
+            return
+        self._then.append(then)
+        if self._loading:
+            return
+        self._loading = True
+        skip = self.app.prefs.get(sky_words.SCRATCH_PREF)
+
+        def done(_got, _exc):
+            self._loading = False
+            self.scan()
+            todo, self._then = self._then, []
+            for fn in todo:
+                fn()
+        self.app.jobs.run(lambda _step: self.index.read(skip), done, "Looking at your nights")
 
     def redisplay(self):
         self.fill()
@@ -198,8 +239,13 @@ class AddPage:
 
     def scan(self) -> list:
         """Look at the on-sky logs again (only files that changed are read)."""
-        self.infos, self.bad = self.index.read(self.app.prefs.get(sky_words.SCRATCH_PREF))
-        self.systems = systems.build(self.infos, sky_words.shobs_p_telescope().get("name") or "")
+        skip = self.app.prefs.get(sky_words.SCRATCH_PREF) or []
+        self.infos, self.bad = self.index.read(skip)
+        try:
+            self.systems = systems.build(self.infos, sky_words.shobs_p_telescope(), skip)
+            self.error = ""
+        except systems.HistoryError as exc:
+            self.systems, self.error = [], f"✖ {str(exc)[:1].upper()}{str(exc)[1:]}."
         return self.systems
 
     def waiting(self, hidden: bool = False) -> int:
@@ -230,7 +276,7 @@ class AddPage:
             return [s for s in have if s.not_now]
         have = [s for s in have if not s.not_now]
         if pick == NEW:
-            return [s for s in have if not s.saved]
+            return [s for s in have if not s.known]
         return have if pick == ALL else [s for s in have if s.name == pick]
 
     def ticked(self, night) -> bool:
@@ -238,17 +284,19 @@ class AddPage:
 
     def default_tick(self, night) -> bool:
         s = next((x for x in self.systems if night in x.waiting), None)
-        return bool(s and s.saved and not night.again and not s.not_now)
+        return bool(s and s.known and not night.again and not s.not_now)
 
     def fill(self):
         have = [s for s in self.systems if s.waiting]
         hidden = any(s.not_now for s in have)
-        names = [ALL] + [s.name for s in have if not s.not_now] + ([NEW] if any(not s.saved for s in have) else []) + \
+        names = [ALL] + [s.name for s in have if not s.not_now] + ([NEW] if any(not s.known for s in have) else []) + \
             ([HIDDEN] if hidden else [])
         self.show_box.configure(values=names)
         if self.show_var.get() not in names:
             self.show_var.set(ALL)
         n = self.waiting()
+        if self.error:
+            self.say(self.error)
         self.radios["logs"].configure(text=f"SHOBS-P's nights ({n} waiting)" if n else "SHOBS-P's nights (none waiting)")
         tr = self.tree
         closed = {self.rows[i].id for i in tr.get_children() if i in self.rows and not tr.item(i, "open")}
@@ -256,12 +304,12 @@ class AddPage:
         tr.delete(*tr.get_children())
         self.rows = {}
         for s in self.shown():
-            open_ = s.id not in closed if s.id in was else (s.saved or len(self.shown()) <= 3)
+            open_ = s.id not in closed if s.id in was else (s.known or len(self.shown()) <= 3)
             top = tr.insert("", "end", text=f" {s.name}   {plural(len(s.waiting), 'night')}", open=open_,
                             image=self._mark(s), values=("", "", self._head(s)), tags=("system",))
             self.rows[top] = s
             for n in s.waiting:
-                iid = tr.insert(top, "end", text=" " + n.target, image=self.boxes[self.ticked(n)],
+                iid = tr.insert(top, "end", text=" " + n.target, image=self.boxes[self.ticked(n), self.busy],
                                 values=(display.day(n.night), n.band, self.note(s, n)))
                 self.rows[iid] = n
         for path, why in self.bad:
@@ -274,21 +322,21 @@ class AddPage:
         bits = [plural(n.frames, "frame")]
         if n.again:
             bits.append("reduced again")
-        st = s.setting(n.setting)
-        if s.saved and (st is None or not st.system_path):
+        st = s.setting_for(n.camera_id, n.focal)
+        if s.known and (st is None or not st.system_path):
             words = systems.setting_words(n.camera_id)
             bits.append("new setting: " + words[0].lower() + words[1:])
-        elif st is not None and n.band not in st.filters:
+        elif st is not None and st.system_path and n.band not in st.filters:
             bits.append("new filter")
         return ", ".join(bits)
 
     def _mark(self, s):
-        return self.boxes[all(self.ticked(n) for n in s.waiting)]
+        return self.boxes[all(self.ticked(n) for n in s.waiting), self.busy]
 
     def _head(self, s) -> str:
         """The system row's own words: new, and how many of its nights are ticked when only some are."""
         n = sum(self.ticked(x) for x in s.waiting)
-        return ", ".join(([] if s.saved else ["New system"]) + ([f"{n} of {len(s.waiting)} ticked"]
+        return ", ".join(([] if s.known else ["New system"]) + ([f"{n} of {len(s.waiting)} ticked"]
                                                                if 0 < n < len(s.waiting) else []))
 
     def _click(self, e):
@@ -303,13 +351,16 @@ class AddPage:
         on = not all(self.ticked(n) for n in nights)
         for n in nights:
             self.ticks[n.path] = on
+        self._draw_ticks()
+        self._buttons()
+
+    def _draw_ticks(self):
         for i, x in self.rows.items():
             if isinstance(x, systems.System):
                 self.tree.item(i, image=self._mark(x))
                 self.tree.set(i, "note", self._head(x))
             else:
-                self.tree.item(i, image=self.boxes[self.ticked(x)])
-        self._buttons()
+                self.tree.item(i, image=self.boxes[self.ticked(x), self.busy])
 
     def picked(self) -> list:
         return [n for s in self.shown() for n in s.waiting if self.ticked(n)]
@@ -350,6 +401,9 @@ class AddPage:
         want = {n.path for n in self.picked()}
         self.scan()                                    # what is on disk now, not when the page opened
         nights = [n for s in self.systems for n in s.waiting if n.path in want]
+        if self.error:
+            self.fill()
+            return
         if not nights:
             self.fill()
             self.say("⚠ Those nights are not waiting any more (saved, or their logs were moved).")
@@ -363,21 +417,20 @@ class AddPage:
             self.fill()
             self.say("No night left to read.")
             return
-        self._read(learn.batches(self.systems, nights, self.infos, boxes))
+        self._read(learn.batches(self.systems, nights, boxes))
 
-    def _ask_new(self, nights: list, infos=None):
-        """Ask about each system FLUX has nothing saved for. (nights, {system id: NewSystem}), or None on Cancel."""
+    def _ask_new(self, nights: list):
+        """Ask about each system whose telescope FLUX does not know. (nights, {system id: NewSystem}), or None on Cancel."""
         boxes: dict = {}
         want = {n.path for n in nights}
         asked: set = set()
         while True:
-            s = next((x for x in self.systems if not x.saved and x.id not in asked
+            s = next((x for x in self.systems if not x.known and x.id not in asked
                       and any(n.path in want for n in x.waiting)), None)
             if s is None:
                 break
             asked.add(s.id)
-            dlg = NewSystemDialog(self.app, s, [n for n in s.waiting if n.path in want],
-                                  [x for x in self.systems if x.saved])
+            dlg = NewSystemDialog(self.app, s, [n for n in s.waiting if n.path in want], self.systems)
             what, value = dlg.ask()
             if what == "cancel":
                 return None
@@ -429,6 +482,7 @@ class AddPage:
             b.configure(state="disabled" if on else "normal")
         self.folder_btn.configure(state="disabled" if on else "normal")
         self._folder_buttons()
+        self._draw_ticks()
         self._buttons()
 
     # ---- reading a folder of lights
@@ -450,7 +504,10 @@ class AddPage:
         self.scan_var.set("")
         self.say("")
         self._folder_buttons()
-        site = self._site()
+        try:
+            site = self._site()
+        except ValueError:
+            site = None                                   # said when the folder is read
 
         def work(step):
             step(f"Looking at {os.path.basename(folder)}")
@@ -474,10 +531,18 @@ class AddPage:
         self.app.jobs.run(work, done, "Looking at the folder of lights")
 
     def _site(self) -> dict | None:
-        tel = sky_words.shobs_p_telescope()
-        if tel.get("lat") is None or tel.get("lon") is None:
+        """The site typed (SHOBS-P's to start with), or None without a latitude and longitude. ValueError names a bad one."""
+        got = {k: number(v.get(), words) for (k, v), words in zip(self.site.items(), ("Site latitude", "Site longitude",
+                                                                                      "Site elevation"))}
+        for key, limit in (("lat", 90), ("lon", 360)):
+            if got[key] is not None and abs(got[key]) > limit:
+                raise ValueError(f"the site {'latitude' if key == 'lat' else 'longitude'} is out of range")
+        p = self.app.prefs
+        p["sky_lat"], p["sky_lon"], p["sky_elevation_m"] = got["lat"], got["lon"], got["elevation_m"]
+        settings.save(p)
+        if got["lat"] is None or got["lon"] is None:
             return None
-        return {"lat": tel["lat"], "lon": tel["lon"], "elevation": tel.get("elevation_m")}
+        return {"lat": got["lat"], "lon": got["lon"], "elevation": got["elevation_m"]}
 
     def _folder_buttons(self):
         ok = self.scan_info is not None and not self.busy
@@ -495,7 +560,11 @@ class AddPage:
         channel = dict(COLORS).get(self.color_var.get(), "G")
         kind = self.kind_var.get()
         known = dict(info.get("telescope") or {})
-        site = self._site()
+        try:
+            site = self._site()
+        except ValueError as exc:
+            self.say(f"⚠ Not read: {exc}.")
+            return
         if known.get("lat") is not None and known.get("lon") is not None:      # the frames say where they were shot
             site = {"lat": known["lat"], "lon": known["lon"], "elevation": known.get("elevation_m")}
         self._set_busy(True)
@@ -525,32 +594,37 @@ class AddPage:
     def _folder_read(self, doc: dict, lines: list, known: dict):
         """A measured folder as a night of its system: the same questions and the same What will change."""
         self.scan()
+        if self.error:
+            self.say(self.error)
+            return
         path = sky_words.folder_log_path(doc)
         info = systems.LogIndex.info_of(doc, path)
-        night = systems.night_of(info)
-        all_ = systems.build(self.infos + [info], sky_words.shobs_p_telescope().get("name") or "")
-        s = next(x for x in all_ if any(n.path == path for n in x.waiting))
+        # the folder just measured is the one being added, whatever other log of that night there is
+        infos = [i for i in self.infos if systems._night_key(i) != systems._night_key(info)] + [info]
+        own = sky_words.shobs_p_telescope()
+
+        def look():
+            got = systems.build(infos, own)
+            return got, next(x for x in got if any(n.path == path for n in x.waiting))
+        all_, s = look()
+        night = next(n for n in s.waiting if n.path == path)
         box = None
-        if not s.saved:
-            what, value = NewSystemDialog(self.app, s, [night], [x for x in all_ if x.saved], known).ask()
+        if not s.known:
+            what, value = NewSystemDialog(self.app, s, [night], all_, known).ask()
             if what == "same":
                 try:
                     systems.merge(value, s)
                 except (systems.RegistryError, OSError) as exc:
                     self.say(f"✖ Not kept: {exc}.")
                     return
-                all_ = systems.build(self.infos + [info])
-                s = next(x for x in all_ if any(n.path == path for n in x.waiting))
+                all_, s = look()
             elif what == "new":
                 box = value
             else:
                 self.say("Nothing was added.")
                 return
-        st = s.setting(night.setting)
-        cam_id = st.camera_id if st else night.camera_id
-        b = learn.Batch(s, cam_id, [], systems.saved_logs(s, cam_id, self.infos), box, [(doc, path)], lines)
-        b.missing = systems.missing_logs(s, cam_id)
-        self._read([b])
+        st = s.setting_for(night.camera_id, night.focal)
+        self._read([learn.Batch(s, st.camera_id if st else night.camera_id, [], st, box, [(doc, path)], lines)])
 
     # ---- after What will change
     def back(self):
@@ -605,7 +679,7 @@ class ReviewView:
         self.keep_box = ttk.Checkbutton(foot, text="Keep the values you typed yourself (don't replace them)",
                                         variable=self.keep_var, style="Card.TCheckbutton")
         self.find_var = tk.StringVar()
-        self.find = ttk.Label(foot, textvariable=self.find_var, style="Card.TLabel", justify=tk.LEFT)
+        self.find = ttk.Label(f, textvariable=self.find_var, style="Card.TLabel", justify=tk.LEFT)
         self.after_head = ttk.Label(foot, text="After you save", style="Section.TLabel")
         self.after_head.pack(anchor="w")
         self.after_var = tk.StringVar()
@@ -614,7 +688,7 @@ class ReviewView:
         f.bind("<Configure>", lambda e: [w.configure(wraplength=max(200, e.width - px(app, 10)))
                                          for w in (after, self.msg, self.find)], add="+")
 
-        pane = ttk.PanedWindow(f, orient=tk.VERTICAL)
+        self.pane = pane = ttk.PanedWindow(f, orient=tk.VERTICAL)
         pane.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
         a, b = ttk.Frame(pane, style="Card.TFrame"), ttk.Frame(pane, style="Card.TFrame")
         pane.add(a, weight=3)
@@ -647,7 +721,9 @@ class ReviewView:
             t.heading(c, text=words)
             t.column(c, width=px(app, w), minwidth=px(app, 40), anchor="w")
         vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=t.yview)
-        t.configure(yscrollcommand=vb.set)
+        hb = ttk.Scrollbar(wrap, orient=tk.HORIZONTAL, command=t.xview)
+        t.configure(yscrollcommand=vb.set, xscrollcommand=hb.set)
+        hb.pack(side=tk.BOTTOM, fill=tk.X)
         vb.pack(side=tk.RIGHT, fill=tk.Y)
         t.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         style.fit_headings(t)
@@ -707,7 +783,7 @@ class ReviewView:
             words = "left out: stays waiting" if p in out else (
                 display.text(b.night_words(r)) if r is not None else
                 "an older log of a night that is there too")
-            iid = self.nights.insert("", "end", text=" " + d.target, image=self.page.boxes[p not in out],
+            iid = self.nights.insert("", "end", text=" " + d.target, image=self.page.boxes[p not in out, self.working],
                                      values=(display.day(d.night), d.band, words))
             self.night_rows[iid] = d
             if d is keep:
@@ -717,10 +793,15 @@ class ReviewView:
         else:
             self.keep_box.pack_forget()
         found = b.findings()
+        short = b.short() if b.summary is not None else 0
+        if short:
+            found.insert(0, ("warn", f"⚠ {plural(short, 'night')} behind the numbers now cannot be read again (the log was "
+                                     "moved, deleted or damaged), so the new numbers would rest on fewer nights. Put the "
+                                     f"files back in {sp.onsky_dir(make=False)} first, if you can."))
         if found:
             self.find_var.set(display.text("\n".join(t for _k, t in found)))
             self.find.configure(style="Warn.TLabel" if any(k == "warn" for k, _t in found) else "Card.TLabel")
-            self.find.pack(anchor="w", fill=tk.X, pady=(0, px(self.app, 6)), before=self.after_head)
+            self.find.pack(anchor="w", fill=tk.X, pady=(px(self.app, 6), 0), before=self.pane)
         else:
             self.find.pack_forget()
         self.after_var.set(self.after_words(b))
@@ -734,10 +815,8 @@ class ReviewView:
                if lim is not None and b.camera_doc is None else
                " The camera's starting numbers come from the headers until a bench run measures them."
                if b.camera_doc is not None else "")
-        gone = (f" ⚠ {plural(b.missing, 'saved night')} of this setting {'has' if b.missing == 1 else 'have'} no log "
-                "left to read, so the new numbers rest on fewer nights than the old ones." if b.missing else "")
         old = " The old numbers are kept, and Roll back brings them back." if b.old else ""
-        return f"{what} SHOBS-SCHED uses the new sky numbers for exposures and S/N.{cam}{old}{gone}"
+        return f"{what} SHOBS-SCHED uses the new sky numbers for exposures and S/N.{cam}{old}"
 
     def _buttons(self):
         b = self.batch
@@ -760,15 +839,18 @@ class ReviewView:
             return
         b.tick(d.path, learn._norm(d.path) in {learn._norm(p) for p in b.left_out})
         self.working = True
-        self._buttons()
+        self.show()
 
         def done(_got, exc):
             self.working = False
+            if self.batch is not b:                    # another list was opened meanwhile
+                self._buttons()
+                return
             if exc is not None:
                 b.summary = None
                 self.say(f"✖ The numbers could not be worked out again: {exc}.")
             elif b.summary is None:
-                self.say("⚠ No night is ticked, so there is nothing to save.")
+                self.say("No night is ticked, so there is nothing to save.")
             else:
                 self.say("")
             self.show()
@@ -786,14 +868,25 @@ class ReviewView:
         b = self.batch
         if b is None or b.summary is None or self.working:
             return
+        short = b.short()
+        if short and not self.app.testing and not messagebox.askyesno(
+                settings.APP_NAME, f"{plural(short, 'night')} behind the numbers now cannot be read again.\n\nSave anyway, "
+                "on fewer nights? The old numbers are kept as an earlier revision.", default="no", icon="warning",
+                parent=self.app):
+            return
         self.working = True
-        self._buttons()
+        self.show()
         keep = bool(self.keep_var.get()) and bool(b.typed())
 
         def done(got, exc):
             self.working = False
-            if getattr(b, "telescopes", None) is not None:      # worked out in the thread; this window's settings too
-                self.app.prefs["sky_telescopes"] = b.telescopes
+            if b.tel_row is not None:
+                learn.keep_telescope(self.app.prefs, b.tel_row)
+                settings.save(self.app.prefs)
+            if self.batch is not b:                    # another list was opened meanwhile: it stays as it is
+                self.app.set_status(f"✔ {b.words} saved." if exc is None else f"⚠ {b.words}: {exc}.")
+                self._buttons()
+                return
             if exc is not None:
                 self.say(f"{'⚠' if b.saved else '✖'} {str(exc)[:1].upper()}{str(exc)[1:]}.")
                 self.app.set_status("⚠ Saved, with a problem." if b.saved else "✖ Not saved.")
@@ -825,9 +918,10 @@ class NewSystemDialog(tk.Toplevel):
     """A telescope + camera FLUX has nothing saved for: new (its boxes filled from the headers), or the same as one it
     has. ask() waits and returns ("new", learn.NewSystem), ("same", System), ("out", None) or ("cancel", None)."""
 
-    def __init__(self, app, system, nights: list, saved: list, known: dict | None = None):
+    def __init__(self, app, system, nights: list, all_systems: list, known: dict | None = None):
         super().__init__(app)
-        self.app, self.system, self.saved = app, system, saved
+        self.app, self.system, self.all = app, system, all_systems
+        self.saved = saved = [s for s in all_systems if s.known and s is not system]
         self.answer = ("cancel", None)
         self.title("New system")
         self.configure(bg=style.CARD)
@@ -836,7 +930,7 @@ class NewSystemDialog(tk.Toplevel):
         body = ttk.Frame(self, style="Card.TFrame", padding=px(app, 16))
         body.pack(fill=tk.BOTH, expand=True)
         ttk.Label(body, text=system.name, style="Title.TLabel").pack(anchor="w")
-        ttk.Label(body, text=f"FLUX has nothing saved for this one yet. The boxes are filled from the headers of the "
+        ttk.Label(body, text=f"FLUX does not know this telescope yet. The boxes are filled from the headers of the "
                              f"{plural(len(nights), 'night')} you ticked; change any of them.", style="Hint.TLabel",
                   wraplength=px(app, 620), justify=tk.LEFT).pack(anchor="w")
         self.what = tk.StringVar(value="new")
@@ -849,9 +943,10 @@ class NewSystemDialog(tk.Toplevel):
         self.same_box = ttk.Frame(body, style="Card.TFrame")
         self._new_boxes(nights, known)
         ttk.Label(self.same_box, text="Same as", style="Card.TLabel").pack(anchor="w")
-        self.same_var = tk.StringVar(value=saved[0].name if saved else "")
-        ttk.Combobox(self.same_box, textvariable=self.same_var, state="readonly", width=46,
-                     values=[s.name for s in saved]).pack(anchor="w")
+        self.same = ttk.Combobox(self.same_box, state="readonly", width=46, values=[s.name for s in saved])
+        self.same.pack(anchor="w")
+        if saved:
+            self.same.current(0)
         ttk.Label(self.same_box, text="Its nights go to that system from now on, under their own gain, offset and "
                                       "binning. Use this when a driver changed the camera's name: FLUX remembers both.",
                   style="Hint.TLabel", wraplength=px(app, 560), justify=tk.LEFT).pack(anchor="w", pady=px(app, 6))
@@ -872,7 +967,10 @@ class NewSystemDialog(tk.Toplevel):
         n = nights[0]
         s = n.setup
         lco = lco_header.is_lco_camera_id(n.camera_id)
-        tel = {} if lco else sky_words.shobs_p_telescope()
+        own = sky_words.shobs_p_telescope()
+        tel = systems.telescope_for(n, self.all, own)
+        if tel.get("yours") and own.get("name") and sp.slug(own["name"]) == sp.slug(tel["name"]):
+            tel = {**own, **{k: v for k, v in tel.items() if v is not None}}      # your site goes with your telescope
         kept = sky_words.tel_entry(app.prefs.get("sky_telescopes"), n.camera_id, n.focal) or {}
         known = known or {}
 
@@ -881,7 +979,7 @@ class NewSystemDialog(tk.Toplevel):
         aperture = first("aperture_mm") or (lco_header.DELTARHO_MM if lco and n.camera.startswith("sq") else None)
         self.elevation = first("elevation_m")
         self.vars = {}
-        scope = first("name") or n.telescop or ""
+        scope = first("name") or (n.telescop if lco or systems.is_mobs(n.telescop) else "")
         head = {"name": self.system.name, "telescope": scope, "aperture": aperture, "focal": round(n.focal) if n.focal else None,
                 "camera": n.instrume or n.camera, "pixel": s.get("pixel_um"), "elevation": self.elevation}
         for i, (key, words) in enumerate((("name", "Name in SHOBS-FLUX"),
@@ -932,16 +1030,18 @@ class NewSystemDialog(tk.Toplevel):
 
     def ok(self):
         if self.what.get() == "same":
-            s = next((x for x in self.saved if x.name == self.same_var.get()), None)
-            if s is None:
+            if self.same.current() < 0:
                 return
-            self.answer = ("same", s)
+            self.answer = ("same", self.saved[self.same.current()])
             return self.destroy()
         from flux_app import set_msg
         v = {k: x.get() for k, x in self.vars.items()}
         try:
             if not v["name"].strip():
                 raise ValueError("the system needs a name")
+            if any(x is not self.system and x.name.casefold() == v["name"].strip().casefold() for x in self.all):
+                raise ValueError(f"another system is already called {v['name'].strip()}. Choose another name, or say it is "
+                                 "the same as that one")
             if not v["telescope"].strip():
                 raise ValueError("the telescope needs a name (the one in SHOBS-SCHED's Setup, when it is yours)")
             gain = number(v["gain"], "Gain", 0)

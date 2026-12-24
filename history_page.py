@@ -400,7 +400,7 @@ class HistoryPage:
     def pick_setup(self, keep_value: bool = False):
         st = self.setup()
         old = self.value_var.get() if keep_value else ""
-        self.series = history.available(st["kind"], st["id"]) if st else []
+        self.series = history.available(st["kind"], st["id"], st.get("only")) if st else []
         names = [f"{w}   ({n} point{'s' if n != 1 else ''})" for _k, _c, w, n in self.series]
         self.value_box.configure(values=names)
         pick = 0
@@ -483,7 +483,8 @@ class HistoryPage:
             self.canvas.draw_idle()
             return
         key, channel, words, _n = ser
-        pts = history.series_points(st["kind"], st["id"], key, channel, d_from, d_to)
+        pts = history.series_points(st["kind"], st["id"], key, channel, d_from, d_to,
+                                    only=st.get("only"))
         self.points, unit, unit_note = history.unify_units(pts)
         notes = [unit_note] if unit_note else []
         old = sorted({p["judged_by"] for p in self.points if p.get("judged_by")})
@@ -537,7 +538,8 @@ class HistoryPage:
         if not st:
             self._buttons()
             return
-        rows = runs_for(st, removed=self.removed_var.get())
+        rows = [r for r in runs_for(st, removed=self.removed_var.get())
+                if st.get("only") is None or r["kind"] != "onsky" or r["run_key"] in st["only"]]
         for r in rows:
             off = bool(r.get("removed"))
             status = ("(taken off)  " if off else "") + display.text(history.status_text(r))
@@ -582,8 +584,9 @@ class HistoryPage:
             self.detail_var.set("Pick a run to see its status and what it read in full." if self.run_rows else "")
         night = bool(r) and r["kind"] == "onsky"          # a night counts in the profile: the Nights tab takes it out
         self.remove_btn.state(["!disabled"] if r and not night and not r.get("removed") else ["disabled"])
-        self.restore_btn.state(["!disabled"] if r and not night and r.get("removed") else ["disabled"])
-        if night:
+        # a night taken off the trends by an older FLUX can come back here; one taken out comes back on the Nights tab
+        self.restore_btn.state(["!disabled"] if r and r.get("removed") and not r.get("out") else ["disabled"])
+        if night and not (r.get("removed") and not r.get("out")):
             self.detail_var.set(self.detail_var.get() + "\nThe Nights tab takes a night out of the profile, or puts it "
                                 "back.")
 

@@ -63,13 +63,16 @@ class Case(TempData):
 
     def look(self) -> list:
         self.infos, self.bad = self.index.read()
-        self.all = systems.build(self.infos, "14in RC")
+        self.all = systems.build(self.infos, {"name": "14in RC", "aperture_mm": 356.0, "focal_mm": 2900.0})
         return self.all
+
+    def take(self, key, out=True):
+        return learn.take_out(self.d["system_id"], key, sp.load(self.d["system_path"])["revision"], out)
 
     def batch(self, *paths, boxes=None):
         self.look()
         nights = [n for s in self.all for n in s.waiting if n.path in paths]
-        got = learn.batches(self.all, nights, self.infos, boxes)
+        got = learn.batches(self.all, nights, boxes)
         for b in got:
             b.read()
             b.learn()
@@ -135,7 +138,7 @@ class TestRegistry(Case):
         self.assertEqual((a.name, b.not_now), ("My RC", True))
         systems.merge(a, b)
         (one,) = self.look()
-        self.assertEqual((one.name, len(one.waiting), len(one.members)), ("My RC", 1, 2))
+        self.assertEqual((one.name, len(one.waiting), len(one.members), one.merged), ("My RC", 1, 2, True))
         after = tree_bytes(sp.data_dir())
         self.assertEqual({k: v for k, v in after.items() if not k.endswith("flux_systems.json")}, before)
         systems.separate(one)
@@ -154,7 +157,7 @@ class TestRegistry(Case):
         got.save()
         self.assertEqual(len(sp.list_profiles("systems")), 1)
         self.assertEqual(self.look()[0].waiting, [])
-        self.assertIn(p, systems.saved_logs(self.all[0], CAM, self.infos))
+        self.assertIn(p, self.all[0].settings[0].logs())
 
     def test_a_damaged_file_is_not_written_over(self):
         with open(systems.registry_path(), "w") as fh:
@@ -242,7 +245,7 @@ class TestLearning(Case):
         self.look()
         nights = [n for s in self.all for n in s.waiting]
         with self.assertRaisesRegex(learn.LearnError, "cannot be read"):
-            learn.batches(self.all, nights, self.infos)[0].read()
+            learn.batches(self.all, nights)[0].read()
 
     def test_typed_values_can_be_kept(self):
         doc = sp.load(self.d["system_path"])
@@ -288,6 +291,200 @@ class TestLearning(Case):
         self.assertNotIn("2026-11-03", sp.dumps(sp.load(self.d["system_path"])))
 
 
+class TestReview(Case):
+    """The Fable review of 24 Dec 2026, finding by finding."""
+
+    def camera_only(self):
+        os.remove(self.d["system_path"])
+        import sqlite3
+        con = sqlite3.connect(sp.runs_db_path())
+        con.execute("DELETE FROM onsky_files")
+        con.execute("DELETE FROM runs")
+        con.commit()
+        con.close()
+
+    def test_f1_a_camera_measured_first_still_asks_for_the_telescope(self):
+        self.camera_only()
+        (s,) = self.look()
+        self.assertEqual((s.saved, s.known, len(s.waiting)), (True, False, 3))
+        (got,) = self.batch(*[n.path for n in s.waiting])
+        with self.assertRaisesRegex(learn.LearnError, "no telescope name"):
+            got.save()
+        self.assertEqual(sp.list_profiles("systems"), [])
+        (got,) = self.batch(*[n.path for n in s.waiting], boxes={s.id: learn.NewSystem(name="My RC", telescope="14in RC")})
+        doc = sp.load(got.save()["path"])
+        self.assertEqual(doc["telescope"]["name"], "14in RC")
+        (s,) = self.look()
+        self.assertEqual((s.name, s.known, s.waiting), ("My RC", True, []))
+
+    def test_f1_no_camera_profile_is_left_behind_by_a_failed_save(self):
+        a = log(night="2026-12-19", seed=4, setup=LCO)
+        self.look()
+        sid = next(s.id for s in self.all if not s.saved)
+        (got,) = self.batch(a, boxes={sid: learn.NewSystem(name="x", telescope="LCO ELP 0m4-06")})
+        with mock.patch("shobs_profile.save_profile", side_effect=OSError("disk full")), \
+                self.assertRaises(learn.LearnError):
+            got.save()
+        self.assertEqual(len(sp.list_profiles("cameras")), 1)
+
+    def test_f2_a_data_folder_that_moved_keeps_its_nights(self):
+        import shutil
+        new = os.path.join(self.tmp, "elsewhere")
+        shutil.move(sp.data_dir(), new)
+        os.environ["SHOBS_DATA_HOME"] = new
+        shutil.rmtree(os.path.join(self.tmp, "logs"))
+        a = log(night="2026-11-02", seed=9, airmass=(1.1, 1.8))
+        (s,) = self.look()
+        self.assertEqual([n.path for n in s.waiting], [a])
+        self.assertEqual((len(s.settings[0].logs()), s.settings[0].lost()), (3, []))
+        (got,) = self.batch(a)
+        self.assertEqual(got.summary.bands["TG"].zp_nights, ["2026-10-18", "2026-10-19", "2026-11-02"])
+        self.assertEqual(got.short(), 0)
+
+    def test_f2_an_unreadable_history_stops_everything(self):
+        with open(sp.runs_db_path(), "wb") as fh:
+            fh.write(b"not a database" * 200)
+        with self.assertRaises(systems.HistoryError):
+            self.look()
+
+    def test_f3_two_profiles_at_one_setting_are_both_there(self):
+        """A second telescope name within 3 %, and one with no focal length: each keeps its own nights."""
+        cam = sp.load(self.d["camera_path"])
+        for name, focal, nights, seed in (("Other Scope", 2950.0, ("2026-11-10", "2026-11-11"), 5),
+                                          ("Annex", None, ("2026-11-12",), 7)):
+            paths = []
+            for i, night in enumerate(nights):
+                doc, _t = synth_sky.make_log(n_frames=60, night=night, seed=seed + i, zp1=19.0)
+                doc["setup"]["focal_header_mm"] = focal
+                paths.append(synth_sky.write_log(doc))
+            ds, _b = onsky.read_logs(paths, cam_lookup=lambda _c: cam)
+            s = onsky.run_all(ds, None, 356, 300)
+            pid = sp.system_id(name, focal, CAM)
+            sp.save_profile(onsky.apply_to_profile(s, None, "1.3.0", "k", system_id=pid, cam_id=CAM,
+                                                   telescope={"name": name, "focal_mm": focal}, setup=ds[0].setup), "t")
+            for r in s.nights:
+                k = history.record_run("onsky", r.ds.path, onsky.night_summary(r), camera_id=CAM, system_id=pid, app="t")
+                st = os.stat(r.ds.path)
+                history.mark_onsky_file(r.ds.path, st.st_size, st.st_mtime, k)
+        self.look()
+        got = {st.system_doc["profile_id"]: len(st.logs()) for s in self.all for st in s.settings}
+        self.assertEqual(sorted(got.values()), [1, 2, 3])
+        self.assertEqual(len({(s.id, st.pick) for s in self.all for st in s.settings}), 3)
+        self.assertEqual(sum(len(s.waiting) for s in self.all), 0)
+        a = log(night="2026-12-02", seed=9, airmass=(1.1, 1.8))
+        (b,) = self.batch(a)
+        self.assertEqual(b.old["profile_id"], self.d["system_id"])               # 2900 mm: the nearest one
+        self.assertEqual(len(b.datasets), 4)
+
+    def test_f3_a_night_without_focal_length_has_one_home_or_none(self):
+        doc, _t = synth_sky.make_log(n_frames=30, night="2026-11-20", seed=3)
+        doc["setup"]["focal_header_mm"] = None
+        synth_sky.write_log(doc)
+        self.assertEqual(len(self.look()[0].waiting), 1)                         # the camera's one telescope
+        other = sp.load(self.d["system_path"])
+        other["profile_id"] = sp.system_id("Small one", 530, CAM)
+        other["telescope"] = dict(other["telescope"], name="Small one", focal_mm=530)
+        sp.save_profile(other, "t")
+        self.look()
+        self.assertEqual([len(s.waiting) for s in self.all if s.known], [0, 0])  # two telescopes: it cannot tell
+        self.assertEqual([len(s.waiting) for s in self.all if not s.known], [1])
+
+    def test_f4_other_filters_are_not_touched(self):
+        doc = sp.load(self.d["system_path"])
+        doc["bands"]["TR"] = {"zero_point": sp.record(19.5, "mag for 1 e-/s", "user")}
+        sp.save_profile(doc, "t")
+        a = log(night="2026-11-01", seed=8, band="TR", airmass=(1.1, 1.8))
+        (got,) = self.batch(a)
+        got.save(keep_user=True)
+        b = log(night="2026-11-02", seed=9, airmass=(1.1, 1.8))
+        (got,) = self.batch(b)
+        self.assertEqual({r["filter"] for r in got.table()}, {"TG", ""})
+        got.save()
+        self.assertEqual(sp.load(self.d["system_path"])["bands"]["TR"]["zero_point"]["value"], 19.5)
+
+    def test_f5_off_the_trends_is_not_out_of_the_profile(self):
+        history.set_removed(self.saved["2026-10-18"][1], True)
+        a = log(night="2026-11-02", seed=9, airmass=(1.1, 1.8))
+        (got,) = self.batch(a)
+        self.assertIn("2026-10-18", got.summary.bands["TG"].zp_nights)
+
+    def test_f6_a_damaged_saved_log_is_said_and_stops_a_take_out(self):
+        with open(self.saved["2026-10-19"][0], "w") as fh:
+            fh.write("{")
+        import shutil
+        shutil.rmtree(os.path.join(self.tmp, "logs"))
+        with self.assertRaisesRegex(learn.LearnError, "no log that can be read"):
+            self.take(self.saved["2026-10-18"][1])
+        a = log(night="2026-11-02", seed=9)
+        (got,) = self.batch(a)
+        self.assertEqual(got.short(), 1)
+
+    def test_f7_a_night_with_no_log_cannot_come_back_but_can_go(self):
+        import shutil
+        shutil.rmtree(os.path.join(self.tmp, "logs"))
+        path, key = self.saved["2026-10-18"]
+        os.remove(path)
+        self.assertEqual(self.take(key)["bands"]["TG"]["zero_point"]["n"], 1)
+        with self.assertRaisesRegex(learn.LearnError, "cannot count again"):
+            self.take(key, False)
+        self.take(self.saved["2026-10-20"][1])                                   # and the setting is not locked
+
+    def test_f8_a_take_out_reads_everything_again(self):
+        a = log(night="2026-11-02", seed=9, airmass=(1.1, 1.8))
+        rev = sp.load(self.d["system_path"])["revision"]
+        self.batch(a)[0].save()                                                  # another window
+        with self.assertRaisesRegex(learn.LearnError, "saved meanwhile"):
+            learn.take_out(self.d["system_id"], self.saved["2026-10-20"][1], rev)
+        self.take(self.saved["2026-10-20"][1])
+        self.assertEqual(sp.load(self.d["system_path"])["bands"]["TG"]["zero_point"]["n"], 3)
+
+    def test_f9_a_new_gain_takes_the_telescopes_numbers(self):
+        import settings
+        prefs = settings.load()
+        (s,) = self.look()
+        for row in learn.set_telescope(s, 356.0, 300.0):
+            learn.keep_telescope(prefs, row)
+        settings.save(prefs)
+        a = log(night="2026-11-05", seed=7, setup=dict(synth_sky.ZWO, camera_id="zwo-asi2600mc-air__g120__o50__bin1"))
+        (got,) = self.batch(a)
+        self.assertEqual(got.telescope_numbers(), (356.0, 300.0))
+        self.assertEqual(sp.load(got.save()["path"])["telescope"]["aperture_mm"], 356.0)
+
+    def test_f10_your_telescope_is_offered_only_when_it_fits(self):
+        own = {"name": "14in RC", "aperture_mm": 356.0, "focal_mm": 2900.0, "elevation_m": 300.0}
+        for focal, inst, want in ((2905.0, "ZWO ASI2600MM Pro", "14in RC"), (4250.0, "Andor", None),
+                                  (2905.0, "Cecilia", None)):
+            log(night="2026-12-01", seed=3, setup=dict(synth_sky.ZWO, instrume=inst, focal_header_mm=focal,
+                                                       camera_id=sp.camera_id(inst, 1, None, 1)))
+            self.look()
+            n = next(n for s in self.all for n in s.waiting if n.instrume == inst)
+            self.assertEqual(systems.telescope_for(n, self.all, own).get("name"), want, inst)
+            os.remove(n.path)
+
+    def test_f13_every_reduction_of_a_night_goes(self):
+        a = log(n=80, night="2026-10-18", seed=1, run_id="again", written="2026-12-01T10:00:00-05:00")
+        self.batch(a)[0].save()
+        (s,) = self.look()
+        n = next(x for x in s.settings[0].saved if x.log == a)
+        self.assertEqual(self.take(n.run_key)["bands"]["TG"]["zero_point"]["n"], 1)
+
+    def test_f16_a_name_that_cannot_be_kept_is_said(self):
+        a = log(night="2026-12-19", seed=4, setup=LCO)
+        self.look()
+        sid = next(s.id for s in self.all if not s.saved)
+        (got,) = self.batch(a, boxes={sid: learn.NewSystem(name="x", telescope="LCO ELP 0m4-06")})
+        with open(systems.registry_path(), "w") as fh:
+            fh.write("{oops")
+        with self.assertRaisesRegex(learn.LearnError, "its name could not be kept"):
+            got.save()
+        self.assertTrue(got.saved)
+
+    def test_a_profile_that_was_deleted_gives_its_nights_back(self):
+        os.remove(self.d["system_path"])
+        (s,) = self.look()
+        self.assertEqual((s.known, len(s.waiting)), (False, 3))
+
+
 class TestFindings(Case):
     def test_a_system_that_changed_is_said_before_saving(self):
         paths = [log(n=120, night=f"2026-11-0{i}", seed=10 + i, airmass=(1.2, 1.22), zp1=20.12) for i in (2, 3, 4)]
@@ -309,18 +506,18 @@ class TestTakeOut(Case):
         before = sp.load(self.d["system_path"])["bands"]["TG"]["zero_point"]
         self.assertEqual(before["n"], 2)
         key = self.saved["2026-10-18"][1]
-        doc = learn.take_out(s, CAM, key, self.infos)
+        doc = self.take(key)
         self.assertEqual((doc["revision"], doc["bands"]["TG"]["zero_point"]["n"]), (2, 1))
         (s,) = self.look()
         self.assertEqual(s.waiting, [])                               # taken out is not waiting
-        doc = learn.take_out(s, CAM, key, self.infos, out=False)
+        doc = self.take(key, False)
         self.assertEqual(doc["bands"]["TG"]["zero_point"]["value"], before["value"])
         self.assertEqual(doc["bands"]["TG"]["zero_point"]["n"], 2)
 
     def test_a_value_no_night_gives_any_more_goes(self):
         for night in ("2026-10-18", "2026-10-19"):
             (s,) = self.look()
-            doc = learn.take_out(s, CAM, self.saved[night][1], self.infos)
+            doc = self.take(self.saved[night][1])
         self.assertNotIn("zero_point", doc["bands"]["TG"])            # only the cloudy night is left
         self.assertIn("fwhm_in_focus", doc["bands"]["TG"])
 
@@ -328,11 +525,11 @@ class TestTakeOut(Case):
         os.remove(self.saved["2026-10-19"][0])
         os.remove(self.d["summary"].nights[1].ds.path)
         (s,) = self.look()
-        self.assertEqual(systems.missing_logs(s, CAM), 1)
+        self.assertEqual(len(s.settings[0].lost()), 1)
         with open(self.d["system_path"], "rb") as fh:
             before = fh.read()
-        with self.assertRaisesRegex(learn.LearnError, "no log left"):
-            learn.take_out(s, CAM, self.saved["2026-10-18"][1], self.infos)
+        with self.assertRaisesRegex(learn.LearnError, "no log that can be read"):
+            self.take(self.saved["2026-10-18"][1])
         with open(self.d["system_path"], "rb") as fh:
             self.assertEqual(fh.read(), before)
         self.assertFalse(any(r["removed"] for r in history.recent_runs(500, removed=True)))
@@ -375,7 +572,7 @@ class TestPages(Case):
         page = app.systems_page
         self.assertEqual(app.title_var.get(), "Systems")
         self.assertEqual([s.name for s in page.systems], ["14in RC + ASI2600MC Air"])
-        self.assertIn("2 new nights", page.add_btn.cget("text"))
+        self.assertIn("2 waiting", page.add_btn.cget("text"))
         self.assertIn("1 more system has nights waiting", page.more_var.get())
         page.open(page.systems[0])
         for key in ("System", "Gain", "Offset", "Binning", "Filter"):          # one choice each: grayed
@@ -419,7 +616,7 @@ class TestPages(Case):
         app.show_page(1)
         page = app.add_page
         s = next(x for x in page.systems if not x.saved)
-        dlg = add_page.NewSystemDialog(app, s, s.waiting, [x for x in page.systems if x.saved])
+        dlg = add_page.NewSystemDialog(app, s, s.waiting, page.systems)
         app.update()
         self.assertEqual((dlg.vars["name"].get(), dlg.vars["telescope"].get(), dlg.vars["aperture"].get()),
                          ("LCO Texas sq31", "LCO ELP 0m4-06", "350"))
@@ -458,9 +655,68 @@ class TestPages(Case):
         app = self.open()
         s = next(x for x in app.add_page.systems if not x.saved)
         self.assertEqual(s.name, "14in RC + ASI2600MM Pro")
-        dlg = add_page.NewSystemDialog(app, s, s.waiting, [])
+        dlg = add_page.NewSystemDialog(app, s, s.waiting, app.add_page.systems)
         self.assertEqual(dlg.vars["telescope"].get(), "14in RC")                # what SHOBS-SCHED's Setup says
         dlg.destroy()
+
+    def test_f14_a_name_in_use_is_refused(self):
+        import add_page
+        log(night="2026-12-19", seed=4, setup=LCO)
+        app = self.open()
+        s = next(x for x in app.add_page.systems if not x.saved)
+        dlg = add_page.NewSystemDialog(app, s, s.waiting, app.add_page.systems)
+        dlg.vars["name"].set("14in RC + ASI2600MC Air")
+        dlg.ok()
+        self.assertIn("already called", dlg.msg_var.get())
+        dlg.destroy()
+
+    def test_f12_a_save_that_ends_late_leaves_the_new_list_alone(self):
+        a = log(night="2026-11-02", seed=9)
+        log(night="2026-11-05", seed=7, setup=dict(synth_sky.ZWO, camera_id="zwo-asi2600mc-air__g120__o50__bin1"))
+        app = self.open()
+        app.show_page(1)
+        page, view = app.add_page, app.add_page.review
+        page.read_ticked()
+        self.assertTrue(app.jobs.wait(60))
+        old = list(view.list)
+        view.save()
+        view.list, view.at = [old[1], old[0]], 0                 # another list opened while it saves
+        self.assertTrue(app.jobs.wait(60))
+        self.assertEqual(view.at, 0)
+        self.assertTrue(a)
+
+    def test_unreadable_history_is_said_on_both_pages(self):
+        with open(sp.runs_db_path(), "wb") as fh:
+            fh.write(b"not a database" * 200)
+        app = self.open()
+        self.assertIn("run history cannot be read", app.systems_page.list_msg.get())
+        app.show_page(1)
+        self.assertIn("run history cannot be read", app.add_page.msg_var.get())
+        self.assertEqual(str(app.add_page.read_btn.cget("state")), "disabled")
+
+    def test_telescope_numbers_can_be_typed(self):
+        app = self.open()
+        page = app.systems_page
+        page.open(page.systems[0])
+        page.telescope()
+        dlg = page.tel_dialog
+        dlg.vars[0].set("350")
+        dlg.vars[1].set("310")
+        dlg.ok()
+        self.assertEqual(sp.load(self.d["system_path"])["telescope"]["aperture_mm"], 350.0)
+        self.assertNotIn("310", sp.dumps(sp.load(self.d["system_path"])["telescope"]))
+        self.assertEqual(learn.telescope_numbers(page.system(), CAM, 2900.0, None), (350.0, 310.0))
+
+    def test_first_look_runs_on_the_busy_bar(self):
+        app = self.open()
+        app.testing = False
+        app.add_page.index.warm = False
+        got = []
+        app.add_page.load(lambda: got.append(1))
+        self.assertEqual(got, [])
+        self.assertTrue(app.jobs.wait(60))
+        self.assertEqual(got, [1])
+        app.testing = True
 
     def test_not_now_hides_and_comes_back(self):
         log(night="2026-12-19", seed=4, setup=LCO)

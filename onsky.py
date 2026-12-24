@@ -854,9 +854,9 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
     if aperture_mm and elevation_m is not None:
         _scintillation(res, zp, good, aperture_mm / 1000.0, elevation_m)
     elif not aperture_mm:
-        L.append(("info", "Scintillation not worked out: the telescope aperture is not known (a new system's window asks for it)."))
+        L.append(("info", "Scintillation not worked out: the telescope aperture is not known (Systems → Telescope…)."))
     else:
-        L.append(("info", "Scintillation not worked out: the site elevation is not known (SHOBS-P's settings, or a new system's window)."))
+        L.append(("info", "Scintillation not worked out: the site elevation is not known (Systems → Telescope…)."))
     return res
 
 

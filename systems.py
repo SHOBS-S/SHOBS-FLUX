@@ -106,6 +106,11 @@ class RegistryError(Exception):
     """flux_systems.json is there but cannot be read, so it is not written over."""
 
 
+class HistoryError(Exception):
+    """The run history cannot be read. Nothing may be read or saved then: every saved night would look unsaved."""
+
+
+
 def load_registry(strict: bool = False) -> list[dict]:
     """[{"name", "members": [{"camera", "focal"}], "not_now"}]. A damaged file reads as empty; strict raises instead."""
     try:
@@ -116,15 +121,16 @@ def load_registry(strict: bool = False) -> list[dict]:
             raise ValueError("not a SHOBS-FLUX systems file")
     except FileNotFoundError:
         return []
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         if strict:
-            raise RegistryError(f"{registry_path()} cannot be read ({exc})") from None
+            raise RegistryError(f"the file with your system names is damaged ({registry_path()}). Move it away and try "
+                                "again; no saved number is in it") from None
         return []
     out = []
     for r in rows:
         if not isinstance(r, dict):
             continue
-        members = [{"camera": str(m["camera"]), "focal": sp._finite(m.get("focal"))}
+        members = [{"camera": str(m["camera"]), "focal": sp._finite(m.get("focal")), "from": str(m.get("from") or "")}
                    for m in r.get("members") or [] if isinstance(m, dict) and m.get("camera")]
         if members:
             out.append({"name": str(r.get("name") or ""), "members": members, "not_now": bool(r.get("not_now"))})
@@ -181,23 +187,24 @@ def merge(keep: "System", other: "System") -> None:
     rows = load_registry(strict=True)
     row = _entry(rows, keep.members)
     name = row["name"] or keep.name
-    members = list(row["members"]) + list(other.members)
     rows = [r for r in rows if r is not row and not any(_member_of(r, m["camera"], m["focal"]) for m in other.members)]
     new = {"name": name, "members": [], "not_now": False}
-    for m in members:
+    for m in list(row["members"]) + [dict(m, **{"from": m.get("from") or other.name}) for m in other.members]:
         if not _member_of(new, m["camera"], m["focal"]):
             new["members"].append(dict(m))
     save_registry(rows + [new])
 
 
 def separate(system: "System") -> None:
-    """Undo merges: every camera name of this system is a system of its own again (the first keeps the name)."""
+    """Undo merges: what was merged in is a system of its own again, under the name it had."""
     rows = load_registry(strict=True)
     row = _entry(rows, system.members)
     rows = [r for r in rows if r is not row]
-    first, rest = row["members"][0], row["members"][1:]
-    rows.append({"name": row["name"], "members": [first], "not_now": False})
-    rows += [{"name": "", "members": [m], "not_now": False} for m in rest]
+    groups: dict = {}
+    for m in row["members"]:
+        groups.setdefault(m.get("from") or "", []).append(dict(m, **{"from": ""}))
+    for was, members in groups.items():
+        rows.append({"name": was or row["name"], "members": members, "not_now": False})
     save_registry(rows)
 
 
@@ -212,10 +219,30 @@ class Setting:
     system_path: str = ""
     system_doc: dict | None = None
     camera_id: str = ""
+    variant: str = ""                           # tells two profiles at one gain, offset and binning apart
+    saved: list = field(default_factory=list)   # SavedNight: every night in the run history that belongs here
 
     @property
     def words(self) -> str:
-        return setting_words(self.camera_id)
+        return setting_words(self.camera_id) + (f" ({self.variant})" if self.variant else "")
+
+    @property
+    def pick(self) -> tuple:
+        """What the Gain, Offset and Binning pulldowns call it (one setting each)."""
+        return (self.key[0] + (f" ({self.variant})" if self.variant else ""),) + tuple(self.key[1:])
+
+    @property
+    def focal(self) -> float | None:
+        return sp._finite(((self.system_doc or {}).get("telescope") or {}).get("focal_mm"))
+
+    def logs(self) -> list[str]:
+        """The logs the profile rests on: its saved nights, without the ones taken out."""
+        return list(dict.fromkeys(n.log for n in self.saved if n.log and not n.out))
+
+    def lost(self) -> list:
+        """Saved nights whose log is gone or cannot be read: what they gave cannot be worked out again."""
+        have = {n.key for n in self.saved if n.log and not n.out}
+        return [n for n in self.saved if not n.log and not n.out and n.key not in have]
 
     @property
     def filters(self) -> list[str]:
@@ -225,6 +252,18 @@ class Setting:
             if any(sp.value_of(rec) is not None for _p, rec in sp.iter_records(recs)):
                 out.append(band)
         return sorted(out)
+
+
+@dataclass
+class SavedNight:
+    """One night in the run history."""
+    run_key: str
+    key: tuple                                  # (night, target, filter, camera id)
+    camera_id: str
+    system_id: str
+    log: str = ""                               # its log now ('' = gone, or it cannot be read)
+    out: bool = False                           # taken out of the profile
+    size: int = 0
 
 
 @dataclass
@@ -245,10 +284,6 @@ class Night:
     size: int = 0
     mtime: float = 0.0
 
-    @property
-    def setting(self) -> tuple:
-        return split_camera_id(self.camera_id)[1:]
-
 
 @dataclass
 class System:
@@ -261,18 +296,44 @@ class System:
 
     @property
     def saved(self) -> bool:
+        """Something is saved: it is on the Systems page."""
         return any(s.camera_path or s.system_path for s in self.settings)
+
+    @property
+    def known(self) -> bool:
+        """Its telescope is saved. A camera measured on the bench alone is saved but not known: its first night still
+        has to say which telescope it was."""
+        return any(s.system_path for s in self.settings)
+
+    @property
+    def merged(self) -> bool:
+        return any(m.get("from") for m in self.members)
 
     @property
     def id(self) -> str:
         m = self.members[0]
         return f"{m['camera']}@{int(round(m['focal'])) if m['focal'] else 0}"
 
+    @property
+    def to_add(self) -> list:
+        """The waiting nights Add data lists: none while the system is on Not now."""
+        return [] if self.not_now else self.waiting
+
     def has(self, camera: str, focal) -> bool:
         return _member_of({"members": self.members}, camera, focal)
 
-    def setting(self, key: tuple) -> Setting | None:
-        return next((s for s in self.settings if s.key == tuple(key)), None)
+    def setting(self, pick: tuple) -> Setting | None:
+        return next((s for s in self.settings if s.pick == tuple(pick)), None)
+
+    def setting_for(self, camera_id: str, focal=None) -> Setting | None:
+        """The one setting a night of this camera id and focal length belongs to."""
+        key = split_camera_id(camera_id)[1:]
+        focal = sp._finite(focal)
+        fits = [s for s in self.settings if s.key == key]
+        if not fits:
+            return None
+        return min(fits, key=lambda s: (not s.system_path, s.camera_id != camera_id, bool(s.focal) != bool(focal),
+                                        abs((s.focal or 0) - (focal or 0)) if s.variant or len(fits) > 1 else 0))
 
     def camera_doc(self, camera_id: str) -> dict | None:
         """The camera profile for a log of this system: its own, else the one a merged camera name holds at the same
@@ -280,8 +341,8 @@ class System:
         own = sp.find_camera_profile(camera_id)
         if own is not None:
             return own
-        s = self.setting(split_camera_id(camera_id)[1:])
-        return s.camera_doc if s else None
+        key = split_camera_id(camera_id)[1:]
+        return next((s.camera_doc for s in self.settings if s.key == key and s.camera_doc), None)
 
 
 def _count_frames(doc: dict) -> int:
@@ -295,6 +356,7 @@ class LogIndex:
 
     def __init__(self):
         self._seen: dict = {}
+        self.warm = False                           # the files were read once: the next look is quick
 
     def read(self, skip=()) -> tuple[list[dict], list[tuple[str, str]]]:
         """([{path, camera_id, focal, night, target, band, frames, written, run_id, ...}], [(path, why not)])."""
@@ -313,8 +375,15 @@ class LogIndex:
                 got = (stamp, self._info(path, st))
             now[path] = got
             (bad.append((path, got[1])) if isinstance(got[1], str) else good.append(got[1]))
-        self._seen = now
+        self._seen, self.warm = now, True
         return good, bad
+
+    @staticmethod
+    def readable(path: str) -> bool:
+        try:
+            return not isinstance(LogIndex._info(path, os.stat(path)), str)
+        except OSError:
+            return False
 
     @staticmethod
     def _info(path: str, st):
@@ -346,50 +415,58 @@ def _night_key(i: dict) -> tuple:
     return (i["night"], onsky.name_key(i["target"]), i["band"], i["camera_id"])
 
 
-def _saved_nights() -> tuple[set, set, set]:
-    """(log files in the history, those whose run was taken off, night keys with a saved run)."""
-    files, off, keys = set(), set(), set()
-    for r in history._rows("SELECT f.path, f.size, f.mtime, r.removed FROM onsky_files f LEFT JOIN runs r "
-                           "ON r.id = f.run_id"):
-        k = (r["path"], r["size"])
-        files.add(k)
-        if r["removed"]:
-            off.add(k)
-    for r in history._rows("SELECT camera_id, summary FROM runs WHERE kind = 'onsky' AND removed = 0"):
-        s = history._summary(r)
-        if s.get("night"):
-            keys.add((str(s["night"]), onsky.name_key(s.get("target")), str(s.get("band") or "").upper(),
-                      r["camera_id"]))
-    return files, off, keys
+def scratch_logs() -> list:
+    """Folder-run logs of FLUX 0.5.0 that were never saved (the 0.5.1 clean-up lists them): neither saved nor waiting."""
+    import settings
+    return list(settings.load().get("sky_scratch_logs") or [])
 
 
-def _file_key(i: dict) -> tuple:
-    return (os.path.normcase(os.path.abspath(i["path"])), int(i["size"]))
+def _base(path) -> str:
+    return str(path or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
+def _norm(path) -> str:
+    return os.path.normcase(os.path.abspath(path)) if path else ""
+
+
+def saved_nights(infos: list[dict], skip=()) -> list[SavedNight]:
+    """Every night in the run history, with its log as it is found NOW: by its own path, else by its file name (a data
+    folder that was moved, or copied from another computer). HistoryError when the history cannot be read."""
+    skip = {_base(n) for n in skip or ()}
+    try:
+        con = history.connect()
+        try:
+            rows = con.execute("SELECT r.run_key, r.camera_id, r.system_id, r.source, r.summary, r.out, f.path, f.size "
+                               "FROM runs r LEFT JOIN onsky_files f ON f.run_id = r.id WHERE r.kind = 'onsky'").fetchall()
+        finally:
+            con.close()
+    except (history.sqlite3.Error, OSError) as exc:
+        raise HistoryError(f"the run history cannot be read ({exc}). Is another SHOBS-FLUX busy saving? Nothing is read "
+                           "or saved until it can be") from None
+    by_path = {_norm(i["path"]): i for i in infos}
+    by_name = {_base(i["path"]): i for i in infos}
+    out = []
+    for run_key, cam, sid, source, summary, gone, path, size in rows:
+        name = _base(path or source)
+        if name in skip:
+            continue
+        s = history._summary({"summary": summary})
+        hit = by_path.get(_norm(path)) or by_name.get(name) or by_path.get(_norm(source))
+        log = hit["path"] if hit else ""
+        if hit and size is not None and int(size) != hit["size"]:
+            log = ""                                           # written again since: the new one waits
+        if not hit and source and os.path.isfile(source) and LogIndex.readable(source):
+            log = source                                       # kept outside the on-sky folder
+        out.append(SavedNight(run_key, (str(s.get("night") or ""), onsky.name_key(s.get("target")),
+                                        str(s.get("band") or "").upper(), cam or ""), cam or "", sid or "", log,
+                              bool(gone), hit["size"] if hit else 0))
+    return out
 
 
 def night_of(i: dict, again: bool = False) -> Night:
     return Night(i["path"], i["camera_id"], i["camera"], i["focal"], i["night"], i["target"], i["band"], i["frames"],
                  again, str(i["setup"].get("instrume") or ""), str(i["setup"].get("telescop_header") or ""), i["setup"],
                  i["size"], i["mtime"])
-
-
-def sort_logs(infos: list[dict]) -> tuple[list[Night], list[dict]]:
-    """(waiting nights, saved logs). Waiting = the newest log of a night, target and filter, when that file is not in
-    the run history. Saved = every log in the history whose run was not taken off."""
-    files, off, keys = _saved_nights()
-    newest: dict = {}
-    for i in infos:
-        k = _night_key(i)
-        cur = newest.get(k)
-        if cur is None or (onsky._utc(i["written"]), i["run_id"]) > (onsky._utc(cur["written"]), cur["run_id"]):
-            newest[k] = i
-    waiting = []
-    for k, i in newest.items():
-        if _file_key(i) in files:
-            continue
-        waiting.append(night_of(i, k in keys))
-    waiting.sort(key=lambda n: (n.night, n.target), reverse=True)
-    return waiting, [i for i in infos if _file_key(i) in files and _file_key(i) not in off]
 
 
 def _load(path: str) -> dict | None:
@@ -399,74 +476,124 @@ def _load(path: str) -> dict | None:
         return None
 
 
-def build(infos: list[dict], telescope: str = "") -> list[System]:
-    """Every system FLUX knows: the saved ones first (by name), then those with only waiting nights (newest first).
-    telescope: the name typed in SHOBS-P, for a new system's suggested name."""
+def is_mobs(*names) -> bool:
+    """A MicroObservatory telescope, by any of its header names."""
+    return any(w in MOBS_TELESCOPES for n in names for w in sp.slug(n).split("-"))
+
+
+def telescope_for(night: Night, systems: list["System"], own: dict | None = None) -> dict:
+    """What is known of the telescope a stranger's night was shot with: {"name", "aperture_mm"} of a saved system of the
+    same focal length (your telescope with a new camera), else SHOBS-P's when its focal length fits (own = its settings),
+    or when nothing is saved yet and SHOBS-P does not say. {} for a network's telescope and for anything else."""
+    if lco_header.is_lco_camera_id(night.camera_id) or is_mobs(night.instrume, night.telescop, night.camera):
+        return {}
+    if night.focal:
+        for s in systems:
+            for st in s.settings:
+                tel = (st.system_doc or {}).get("telescope") or {}
+                if tel.get("name") and same_focal(tel.get("focal_mm"), night.focal) and not is_mobs(tel["name"]) \
+                        and not lco_header.is_lco_camera_id(st.camera_id):
+                    return {"name": tel["name"], "aperture_mm": tel.get("aperture_mm"), "yours": True}
+    own = dict(own or {})
+    if own.get("name") and ((own.get("focal_mm") and same_focal(own["focal_mm"], night.focal)) or
+                            (not own.get("focal_mm") and not any(s.known for s in systems))):
+        return dict(own, yours=True)
+    return {}
+
+
+def build(infos: list[dict], own: dict | None = None, skip=None) -> list[System]:
+    """Every system FLUX knows: the saved ones first (by name), then those with only waiting nights (newest first), each
+    setting with its saved nights and each system with its waiting ones. own: SHOBS-P's telescope settings.
+    HistoryError when the run history cannot be read."""
+    runs = saved_nights(infos, scratch_logs() if skip is None else skip)
     out: list[System] = []
     for row in load_registry():
         out.append(System(row["name"], [dict(m) for m in row["members"]], not_now=row["not_now"],
                           named=bool(row["name"])))
 
     def find(camera, focal) -> System | None:
-        return next((s for s in out if s.has(camera, focal)), None)
+        s = next((s for s in out if s.has(camera, focal)), None)
+        if s is None and not sp._finite(focal):     # no focal length: the camera's one system, when there is only one
+            mine = [x for x in out if any(m["camera"] == camera and m["focal"] for m in x.members)]
+            s = mine[0] if len(mine) == 1 else None
+        return s
 
     def home(camera, focal) -> System:
         s = find(camera, focal)
-        if s is None and not focal:                 # no focal length: the camera's one system, when there is only one
-            mine = [x for x in out if any(m["camera"] == camera and m["focal"] for m in x.members)]
-            s = mine[0] if len(mine) == 1 else None
         if s is None:
-            s = System("", [{"camera": camera, "focal": focal}])
+            s = System("", [{"camera": camera, "focal": sp._finite(focal), "from": ""}])
             out.append(s)
         return s
 
-    def setting(s: System, cam_id: str) -> Setting:
-        key = split_camera_id(cam_id)[1:]
-        got = s.setting(key)
-        if got is None:
-            got = Setting(key, camera_id=cam_id)
-            s.settings.append(got)
-        return got
-
+    # the system profiles: with a focal length first, the newest first; a second one at a setting is a setting of its own
     docs = [(p, _load(p)) for p in sp.list_profiles("systems")]
     docs = [(p, d) for p, d in docs if d and d.get("format") == sp.SYSTEM_FORMAT]
-    docs.sort(key=lambda t: not sp._finite((t[1].get("telescope") or {}).get("focal_mm")))    # with a focal length first
+    docs.sort(key=lambda t: str(t[1].get("updated") or ""), reverse=True)
+    docs.sort(key=lambda t: not sp._finite((t[1].get("telescope") or {}).get("focal_mm")))
+    by_pid: dict = {}
     for path, doc in docs:
         cam_id = str(doc.get("camera_profile") or "")
         tel = doc.get("telescope") or {}
-        s = home(split_camera_id(cam_id)[0], sp._finite(tel.get("focal_mm")))
-        st = setting(s, cam_id)
-        if not st.system_path or (doc.get("updated") or "") > ((st.system_doc or {}).get("updated") or ""):
-            st.system_path, st.system_doc, st.camera_id = path, doc, cam_id
+        cam, *key = split_camera_id(cam_id)
+        s = home(cam, tel.get("focal_mm"))
+        st = Setting(tuple(key), system_path=path, system_doc=doc, camera_id=cam_id)
+        same = [x for x in s.settings if x.key == st.key]
+        if same:
+            first = (same[0].system_doc.get("telescope") or {}).get("name") or ""
+            st.variant = ("no focal length" if not sp._finite(tel.get("focal_mm")) else
+                          str(tel["name"]) if tel.get("name") and tel["name"] != first else plain_camera(cam))
+            while any(x.pick == st.pick for x in same):
+                st.variant += " again"
+        s.settings.append(st)
+        by_pid[str(doc.get("profile_id") or "")] = st
         if not s.name:
-            s.name = suggest_name(split_camera_id(cam_id)[0], tel.get("name") or "")
-    waiting, _saved = sort_logs(infos)
-    for n in waiting:
+            s.name = suggest_name(cam, tel.get("name") or "")
+    # each saved night has one home: the profile it was saved in, else the setting it belongs to now
+    files = set()
+    keys = set()
+    for n in runs:
+        st = by_pid.get(n.system_id)
+        if st is None:
+            _t, focal, _c = history.parse_system_id(n.system_id)
+            s = find(split_camera_id(n.camera_id)[0], focal)
+            st = s.setting_for(n.camera_id, focal) if s else None
+        if st is None or not st.system_path:
+            continue                                # its profile is gone: the night waits again
+        st.saved.append(n)
+        keys.add(n.key)
+        if n.log:
+            files.add(_norm(n.log))
+    newest: dict = {}
+    for i in infos:
+        k = _night_key(i)
+        cur = newest.get(k)
+        if cur is None or (onsky._utc(i["written"]), i["run_id"]) > (onsky._utc(cur["written"]), cur["run_id"]):
+            newest[k] = i
+    waiting = [night_of(i, k in keys) for k, i in newest.items() if _norm(i["path"]) not in files]
+    for n in sorted(waiting, key=lambda n: (n.night, n.target), reverse=True):
         home(n.camera, n.focal).waiting.append(n)
-    # a camera profile belongs to every system with that camera; one with no telescope yet is an entry of its own
+    # a camera profile belongs to every telescope with that camera; with none, it is an entry of its own
     for path in sp.list_profiles("cameras"):
         doc = _load(path)
         if not doc or doc.get("format") != sp.CAMERA_FORMAT:
             continue
         cam_id = str(doc.get("profile_id") or os.path.basename(path)[:-5])
-        cam = split_camera_id(cam_id)[0]
+        cam, *key = split_camera_id(cam_id)
         homes = [s for s in out if any(m["camera"] == cam for m in s.members)]
-        onsky_homes = [s for s in homes if any(x.system_path for x in s.settings)]
-        for s in (onsky_homes or homes or [home(cam, None)]):
-            st = setting(s, cam_id)
-            if not st.camera_path or st.camera_id == cam_id:
-                st.camera_path, st.camera_doc = path, doc
-        for s in homes:
-            if not s.name:
-                s.name = ""
+        for s in [s for s in homes if s.known] or homes or [home(cam, None)]:
+            fits = [x for x in s.settings if x.key == tuple(key)]
+            own_id = [x for x in fits if x.camera_id == cam_id]
+            for x in own_id or [x for x in fits if not x.camera_path]:
+                x.camera_path, x.camera_doc = path, doc
+            if not fits:
+                s.settings.append(Setting(tuple(key), camera_path=path, camera_doc=doc, camera_id=cam_id))
     for s in out:
-        s.settings = sorted((x for x in s.settings if x.camera_path or x.system_path),
-                            key=lambda x: tuple(sp._finite(v) if sp._finite(v) is not None else -1.0 for v in x.key))
+        s.settings.sort(key=lambda x: tuple(sp._finite(v) if sp._finite(v) is not None else -1.0 for v in x.key)
+                        + (x.variant,))
         if not s.name:
             n = s.waiting[0] if s.waiting else None
-            cam = (n.instrume if n else "") or s.members[0]["camera"]
-            yours = telescope if n and not lco_header.is_lco_camera_id(n.camera_id) else ""
-            s.name = suggest_name(cam, yours, n.telescop if n else "")
+            s.name = suggest_name((n.instrume if n else "") or s.members[0]["camera"],
+                                  telescope_for(n, out, own).get("name") or "" if n else "", n.telescop if n else "")
     out = [s for s in out if s.saved or s.waiting]
     saved = sorted((s for s in out if s.saved), key=lambda s: s.name.casefold())
     new = sorted((s for s in out if not s.saved), key=lambda s: max(n.night for n in s.waiting), reverse=True)
@@ -485,35 +612,3 @@ def _tell_apart(systems: list[System]) -> None:
                 f = s.members[0]["focal"]
                 if not s.named:
                     s.name += f" ({f:.0f} mm)" if f else " (no focal length)"
-
-
-# ---- learning: the saved nights plus the ones being added ------------------------------------------------------------
-
-def saved_logs(system: System, camera_id: str, infos: list[dict]) -> list[str]:
-    """The logs behind one setting of a system: only nights in the run history."""
-    key = split_camera_id(camera_id)[1:]
-    _w, saved = sort_logs(infos)
-    out = []
-    for i in saved:
-        if split_camera_id(i["camera_id"])[1:] != key:
-            continue
-        if system.has(i["camera"], i["focal"]) or (not i["focal"] and any(m["camera"] == i["camera"]
-                                                                         for m in system.members)):
-            out.append(i["path"])
-    return out
-
-
-def missing_logs(system: System, camera_id: str) -> int:
-    """How many saved nights of this setting have no log left to read (their files were moved or deleted). Learning
-    without them would quietly give fewer nights than the profile rests on now."""
-    key = split_camera_id(camera_id)[1:]
-    n = 0
-    for r in history._rows("SELECT camera_id, system_id, source, summary FROM runs WHERE kind = 'onsky' AND removed = 0"):
-        cam, *rest = split_camera_id(r["camera_id"])
-        if tuple(rest) != key:
-            continue
-        _t, focal, _c = history.parse_system_id(r["system_id"])
-        if (system.has(cam, focal) or (not focal and any(m["camera"] == cam for m in system.members))) \
-                and history._find_log(r) is None:
-            n += 1
-    return n

@@ -425,7 +425,7 @@ def s4c_systems():
         (s,) = systems.build(infos)
         check("two new nights wait in the saved system", sorted(n.path for n in s.waiting) == sorted(new)
               and s.saved and s.settings[0].filters == ["TG"], s.name)
-        (b,) = learn.batches([s], [n for n in s.waiting if n.path == new[0]], infos)
+        (b,) = learn.batches([s], [n for n in s.waiting if n.path == new[0]])
         b.read()
         b.learn()
         got = b.save()
@@ -433,7 +433,7 @@ def s4c_systems():
         (s,) = systems.build(infos)
         check("saving one updates the profile; the other still waits", got["revision"] == 2 and got["nights"] == 1
               and [n.path for n in s.waiting] == [new[1]] and "2026-11-03" not in sp.dumps(sp.load(d["system_path"])))
-        doc = learn.take_out(s, s.settings[0].camera_id, d["run_keys"][-1], infos)
+        doc = learn.take_out(d["system_id"], d["run_keys"][-1], got["revision"])
         check("a night taken out leaves the profile, as a new revision", doc["revision"] == 3
               and doc["bands"]["TG"]["zero_point"]["n"] == 2, str(doc["bands"]["TG"]["zero_point"]["n"]))
     finally:

@@ -1,4 +1,4 @@
-"""The "folder of lights" run: FLUX's Add data without SHOBS-P. A folder of raw light frames becomes an on-sky log
+"""The "folder of lights" run: nights without SHOBS-P. A folder of raw light frames becomes an on-sky log
 (format "shobs-onsky-log", exactly as SHOBS-P writes one), which onsky.py then learns from like any other night.
 
 WHAT IS MEASURED. One band and one camera setup per run. A color (OSC) camera is measured in one Bayer color: each
@@ -1132,7 +1132,7 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
                 L.append(("warn", f"⚠ The airmass could not be worked out ({exc})."))
         else:
             L.append(("warn", "⚠ The frames have no AIRMASS and no site position (SITELAT/SITELONG): type the site's "
-                              "latitude and longitude in Add data so the airmass, and so the extinction, can be "
+                              "latitude and longitude under Folder of lights so the airmass, and so the extinction, can be "
                               "worked out."))
     # 1.3.0 (Fable FLUX-2): the night by the site's longitude (the frames' SITELONG, else the on-sky site);
     # read here, before each frame's _site is dropped below

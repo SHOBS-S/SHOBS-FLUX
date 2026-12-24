@@ -7,7 +7,9 @@ so no night is counted twice.
 
 The schema has a version (PRAGMA user_version); a newer FLUX adds tables or columns and never drops data.
 Version 2 (FLUX 0.5) adds runs.removed: a run taken off the Trends tab is only marked (it leaves the list and the
-trend plots, and can be put back), so a log once read is never read again by mistake and nothing is lost."""
+trend plots, and can be put back), so a log once read is never read again by mistake and nothing is lost.
+Version 3 (FLUX 1.4.0) adds runs.out: a night taken OUT of its profile. A run only taken off the trends before 1.4.0 still
+counts in the profile, as it always did."""
 from __future__ import annotations
 
 import json
@@ -17,7 +19,7 @@ import time
 
 import shobs_profile as sp
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -86,12 +88,13 @@ def connect() -> sqlite3.Connection:
     if ver < SCHEMA_VERSION:
         con.executescript(SCHEMA)
         cols = {r[1] for r in con.execute("PRAGMA table_info(runs)").fetchall()}
-        if "removed" not in cols:                              # a version-1 database: add the column, keep every row
+        for col in ("removed", "out"):                         # an older database: add the column, keep every row
+            if col in cols:
+                continue
             try:
-                con.execute("ALTER TABLE runs ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
+                con.execute(f"ALTER TABLE runs ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
             except sqlite3.OperationalError:                   # another FLUX added it at the same moment
-                cols = {r[1] for r in con.execute("PRAGMA table_info(runs)").fetchall()}
-                if "removed" not in cols:
+                if col not in {r[1] for r in con.execute("PRAGMA table_info(runs)").fetchall()}:
                     raise
         con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         con.commit()
@@ -487,10 +490,10 @@ def _setup_rows(kind: str, sid: str, include_removed: bool = False) -> list[dict
     return [r for r in rows if (r.get("profile_id") or r.get("camera_id")) == sid]
 
 
-def available(kind: str, sid: str) -> list[tuple]:
+def available(kind: str, sid: str, only=None) -> list[tuple]:
     """The values one setup has a trend for: [(key, channel, words, n points)], in VALUE_WORDS order."""
     count: dict = {}
-    for r in series_points(kind, sid):
+    for r in series_points(kind, sid, only=only):
         count[(r["key"], r["channel"])] = count.get((r["key"], r["channel"]), 0) + 1
     order = list(VALUE_WORDS)
     return sorted(((k, c, value_words(k, c), n) for (k, c), n in count.items()),
@@ -504,15 +507,17 @@ def _night_of(row) -> str:
 
 
 def series_points(kind: str, sid: str, key: str | None = None, channel: str | None = "*", date_from: str = "",
-                  date_to: str = "", include_removed: bool = False) -> list[dict]:
+                  date_to: str = "", include_removed: bool = False, only=None) -> list[dict]:
     """The points of one setup's trends, oldest first: date, value, sigma, unit, key, channel, run_key, kind, started,
     target (on-sky nights), photometric, removed. key / channel narrow it (channel "*" = any). One point per night,
     value and band: when a night was read more than once (a re-run, or the same log after SHOBS-P wrote it again) the
-    newest run counts. Dates are YYYY-MM-DD and inclusive."""
+    newest run counts. Dates are YYYY-MM-DD and inclusive. only: these runs (run keys) alone."""
     out: dict = {}
     rows = _setup_rows(kind, sid, include_removed)
     rows.sort(key=lambda r: bool(r.get("removed")))        # stable: live rows (newest first) before removed ones
     for r in rows:
+        if only is not None and r["run_key"] not in only:
+            continue
         if key is not None and r["key"] != key:
             continue
         if channel != "*" and (r["channel"] or None) != (channel or None):
@@ -541,6 +546,21 @@ def series_points(kind: str, sid: str, key: str | None = None, channel: str | No
                       "judged_by": judged_by(r) if r["kind"] == "onsky" else "",
                       "joined": r.get("joined") or ""}
     return sorted(out.values(), key=lambda p: (p["date"], p["started"] or ""))
+
+
+def set_out(run_keys: list, out: bool = True) -> bool:
+    """Mark nights as taken out of their profile (they leave the trends too), or put them back. False: not written."""
+    try:
+        con = connect()
+        try:
+            for k in run_keys:
+                con.execute("UPDATE runs SET out = ?, removed = ? WHERE run_key = ?", (int(out), int(out), k))
+            con.commit()
+            return True
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return False
 
 
 def set_removed(run_key: str, removed: bool = True) -> bool:
@@ -1008,18 +1028,23 @@ def relearn_needed() -> list[str]:
 
 def _saved_only(logs: list) -> list:
     """1.4.0: a night still waiting in Add data, or taken out of its profile, is never learned from. (A history that
-    names no on-sky file at all is from a FLUX before 0.4.1: every log counts, as it did then.)"""
-    rows = _rows("SELECT f.path, f.size, r.removed FROM onsky_files f LEFT JOIN runs r ON r.id = f.run_id")
+    names no on-sky file at all is from a FLUX before 0.4.1: every log counts, as it did then.) Raises when the history
+    cannot be read: the profiles are then left as they are."""
+    con = connect()
+    try:
+        rows = con.execute("SELECT f.path, f.size, r.out FROM onsky_files f LEFT JOIN runs r ON r.id = f.run_id").fetchall()
+    finally:
+        con.close()
     if not rows:
         return logs
-    keep = {(r["path"], r["size"]) for r in rows if not r["removed"]}
+    keep = {(_basename(p).lower(), size) for p, size, out in rows if not out}
 
     def size(p):
         try:
             return os.path.getsize(p)
         except OSError:
             return None
-    return [d for d in logs if (_norm(d.path), size(d.path)) in keep]
+    return [d for d in logs if (_basename(d.path).lower(), size(d.path)) in keep]
 
 
 def relearn_profiles(step=None) -> list[dict]:
@@ -1039,7 +1064,10 @@ def relearn_profiles(step=None) -> list[dict]:
         written_by, skip = "SHOBS-FLUX", set()
     all_logs, _bad = onsky.read_logs([p for p in onsky.log_files(sp.onsky_dir(make=False))
                                       if os.path.basename(p).lower() not in skip])
-    all_logs = _saved_only(all_logs)
+    try:
+        all_logs = _saved_only(all_logs)
+    except (sqlite3.Error, OSError):                      # tried again next start; the profiles stay as they are
+        return []
     out = []
     for path in paths:
         try:
