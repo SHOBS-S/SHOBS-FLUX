@@ -55,11 +55,12 @@ When you report a problem, attach the self-test log and `flux.log`, and say what
 
 Chapters 5 and 6 list the findings that ask you to shoot again, and what to change.
 
-## The Sky page
+## Your nights
 
 | Problem | What to do |
 |---|---|
-| *No on-sky log files yet in …* | SHOBS-P 2.2.19.1 or later writes them after each reduction. Older SHOBS-P versions do not. |
+| *SHOBS-P's nights (none waiting)* | They are all saved (see Systems), or there are no logs: SHOBS-P 2.2.19.1 or later writes one after each reduction. |
+| A system is missing from Add data | You put it aside: **Show** → **Not now**. |
 | A log listed with ✖ *cannot be read* | The file is damaged; reduce that night again in SHOBS-P. |
 | *update SHOBS-FLUX; the file is fine* | The log is from a newer SHOBS-P than this SHOBS-FLUX reads. |
 | No zero point | No photometric night in that band yet, or too few cataloged stars (a night needs at least two). |
@@ -69,7 +70,7 @@ Chapters 5 and 6 list the findings that ask you to shoot again, and what to chan
 
 - They read the same data folder. If you set `SHOBS_DATA_HOME` for a test, unset it.
 - SHOBS-SCHED matches a camera profile by camera, gain, offset and binning, and a system profile by telescope and
-  camera: check both on the Profiles page.
+  camera: check both on the Systems page (All values).
 - SHOBS-P reads the profiles from 2.4.0. Until then, type the linear limit in SHOBS-P's settings too.
 
 ## Starting afresh
@@ -79,7 +80,7 @@ whole data folder afresh, close every SHOBS program and **rename** the `.shobs` 
 rather than deleting it: it holds every profile and every measurement, and SHOBS-P's on-sky logs. SHOBS-FLUX makes a
 new, empty one the next time it starts.
 
-A single bad run is better taken off the History page (chapter 9), and a bad save better undone with **Roll back…**
+A single bad run is better taken out (chapter 8), and a bad save better undone with **Roll back…**
 (chapter 8). Neither deletes anything.
 
 ---

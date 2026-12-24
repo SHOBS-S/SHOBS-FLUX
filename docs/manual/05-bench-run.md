@@ -7,8 +7,6 @@ it measures each color (red, green, blue; the two greens together) as well as th
 You need a steady light (a flat panel, or a lightbox) and about an hour, most of it the panel warming up. You do it
 once for each gain setting you use, and again now and then (once a year, or after anything happens to the camera).
 
-![The Camera page after a bench run: the frame region, the photon transfer curve and the linearity curve on the left; the Findings on the right](img/05-bench-page.png)
-
 ## What to shoot: the Shooting plan
 
 A good ladder has flats at 15 to 20 or so exposures (a run needs at least 4 different ones), spaced from very short (a percent of the range) to a little past
@@ -16,7 +14,7 @@ saturation, with a few extra near the top where linearity bends. Two flats at ea
 right exposures depend on how bright your panel is, so let SHOBS-FLUX work them out:
 
 1. Shoot **one test flat** of your panel at your usual gain and offset, at any exposure that is not saturated.
-2. On the **Camera** page, set **Measure** to **Gain and linearity (flat pairs)** and press **Shooting plan…**.
+2. In **Add data**, choose **Flats, bias and darks (bench)**, set **Measure** to **Gain and linearity (flat pairs)** and press **Shooting plan…**.
 3. In the **Bench ladder: shooting plan** window, choose **From one test flat…** and pick it. (After a run, choose
    **From this bench run** to plan the next ladder from the run on screen instead.)
 
@@ -167,7 +165,7 @@ side:
 The +5.9 % means this camera gives 5.9 % more electrons per ADU than the driver says. That is normal: gains differ
 from camera to camera by a few percent. The measured value is the one to use, and the one saved. Programs that read
 EGAIN from the header (AstroImageJ can) will use the driver's figure unless you type the measured one; **Copy for
-AstroImageJ / EXOTIC / HOPS…** on the Profiles page gives it in each program's own words (chapter 8).
+AstroImageJ / EXOTIC / HOPS…** on the Systems page gives it in each program's own words (chapter 8).
 
 A difference much larger than about 10 % is worth a second look: the wrong gain setting in the frames, or a panel
 that drifted badly between the two frames of the pairs.

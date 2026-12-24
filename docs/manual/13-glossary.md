@@ -68,7 +68,7 @@ proportion, within ±0.5 % (chapter 5). The most important number for photometry
 **Mono camera.** A camera with no color filters on its pixels; colors come from filters in front of it.
 
 **Night (its date).** A night is named by the local date it starts on. SHOBS-FLUX's own folder runs work it out
-from the site's longitude (the frames' SITELONG, else the Sky page's site), so every hour of one night gets one
+from the site's longitude (the frames' SITELONG, else the site in SHOBS-P's settings), so every hour of one night gets one
 date anywhere in the world; a log from SHOBS-P keeps the night SHOBS-P gave it.
 
 **Offset.** The camera setting that lifts the zero level (the bias level) above zero, so no noise is cut off.

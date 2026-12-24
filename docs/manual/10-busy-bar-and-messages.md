@@ -22,8 +22,10 @@ You see it while SHOBS-FLUX is:
 | Checking a frame (Check image) | *Checking Light_HD 219134_30.0s….fit…*, then *Reading the frame…*, *Measuring the sky…*, *Finding stars…*, *Measuring stars…* |
 | A bench run | *Bench run on Ladder 9Nov26…*, then *Reading headers… 10 of 162…* and *Reading frames… 54 of 162…* |
 | A dark run | *Dark run on Darks…* |
-| A Sky run of SHOBS-P's logs | *On-sky run…* |
-| A Sky run of a folder of lights | *Looking at the folder of lights…*, then *On-sky run on Lights…*: *Reading the folder…*, *Asking the star catalog…*, *Matching the stars to the catalog…*, *Writing the log…* |
+| Reading SHOBS-P's nights | *Reading the ticked nights…*, then *Reading night 2 of 5…* and *Night 3 of 34: …* |
+| Reading a folder of lights | *Looking at the folder of lights…*, then *Measuring Lights…*: *Reading the folder…*, *Asking the star catalog…*, *Matching the stars to the catalog…* |
+| Leaving a night out or taking one out | *Working the numbers out again…* |
+| Saving | *Saving…* |
 | Making the system report | *Making the system report…* |
 | Judging older runs again (once after an update, at start) | *Judging older runs by today's rules…*, then *Learning system profile … again by today's rules…* |
 
@@ -50,8 +52,8 @@ was cloudy, a pair the panel flickered on that SHOBS-FLUX corrected.
 The status strip along the bottom has two lines. The first is the latest news:
 
 - at start, *Data folder: C:\Users\…\.shobs* (or a ✖ if the shared profile code failed its own check);
-- after a run, its headline (*Bench run: gain 0.2571 e⁻/ADU …*, *On-sky run: 10 nights …*);
-- after a save, *✔ Camera profile … saved.* or *✔ System profile … saved.*;
+- after a run, its headline (*Bench run: gain 0.2571 e⁻/ADU …*, *✔ 3 nights added.*);
+- after a bench save, *✔ Camera profile … saved.*;
 - when a newer release is out, *SHOBS-FLUX … is available*, with a link to its release notes (chapter 2).
 
 The second line is the credits line: *© Shiloh Hill Observatory    Methods: photon transfer (Janesick), CCD
@@ -63,18 +65,19 @@ equation (Howell)    Full list: Credits and sources*.
 |---|---|
 | *✖ Check image failed (…). Details are in …\flux.log.* | The frame could not be read. Chapter 12. |
 | *✖ … failed (…). Details are in …\flux.log.* | A run stopped with an error. The log has the details; please report it (chapter 12). |
-| *⚠ Pick a profile first.* / *⚠ Pick a value in the list first (a row with a unit).* | On the Profiles page, pick a profile and a row before Set a value…. |
-| *⚠ A camera profile with this name already exists: see the Profiles page.* | Save as starting camera profile does not overwrite: run the bench, or type values on the Profiles page. |
+| *⚠ Pick a value in the list first (a row with a unit).* | On the All values tab, pick a row before Set a value…. |
+| *⚠ A camera profile with this name already exists: see the Systems page.* | Save as starting camera profile does not overwrite: run the bench, or type values on the Systems page. |
+| *✖ Not kept: …flux_systems.json cannot be read …* | The file with your system names is damaged, so it was not written over. Move it away; the names go back to the worked-out ones, and no number is touched. |
 | *✖ "…" is not a number.* | Set a value… wants a plain number (commas are fine). |
 | *✖ The run history could not be written (is another FLUX open?).* | Close the other SHOBS-FLUX window. |
-| *⚠ On-sky run: the folder of lights gave no night to learn from.* | See chapter 7. |
-| *✔ … nights logged by an older FLUX judged again by today's rules … ✔ System profile … (revision …) learned again …* | Once after an update. Nothing to do; Roll back on the Profiles page puts the revision before back. |
-| *Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own ADU (…); it now holds … e⁻ per file ADU* | Once, for a 12- or 14-bit camera's starting profile saved before 1.3.0. Nothing to do; Roll back on the Profiles page puts the old one back (and it is then left as you chose). |
-| *Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own ADU (…): FLUX divides it by … as it reads it, but SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is …* | A 12- or 14-bit camera's starting profile saved before 1.3.0, with no measured bias level yet. Run darks with bias frames (Camera page), then check a light again; or a bench run. |
+| *⚠ This folder gave no night to add: …* | See chapter 7. |
+| *✔ … nights logged by an older FLUX judged again by today's rules … ✔ System profile … (revision …) learned again …* | Once after an update. Nothing to do; Roll back on the Systems page puts the revision before back. |
+| *Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own ADU (…); it now holds … e⁻ per file ADU* | Once, for a 12- or 14-bit camera's starting profile saved before 1.3.0. Nothing to do; Roll back on the Systems page puts the old one back (and it is then left as you chose). |
+| *Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own ADU (…): FLUX divides it by … as it reads it, but SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is …* | A 12- or 14-bit camera's starting profile saved before 1.3.0, with no measured bias level yet. Run darks with bias frames (Add data), then check a light again; or a bench run. |
 | *Your camera profile holds the gain per the camera's own ADU, as you put it back …* | You rolled the profile back past the 1.3.0 correction. FLUX still divides as it reads; nothing to do. |
-| *This folder run was saved by a SHOBS-FLUX older than 1.3.0 and does not say the camera's bit depth …* | A night from a folder run saved before 1.3.0, with no camera profile. For a 12- or 14-bit camera, run the folder again on the Sky page. |
+| *This folder run was saved by a SHOBS-FLUX older than 1.3.0 and does not say the camera's bit depth …* | A night from a folder run saved before 1.3.0, with no camera profile. For a 12- or 14-bit camera, read the folder again in Add data. |
 | *⚠ Looks like dew from … UT: … Check the dew heater.* | Chapter 7. |
 
 ---
 
-Previous: [9. History and the system report](09-history.md) · Next: [11. Credits and citing](11-credits-and-citing.md)
+Previous: [9. Trends and the system report](09-trends-and-report.md) · Next: [11. Credits and citing](11-credits-and-citing.md)

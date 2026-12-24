@@ -8,8 +8,6 @@ Modern cooled CMOS cameras have very little dark current: a fraction of an elect
 −10 °C. SHOBS-FLUX is built to measure numbers that small, and to say so honestly when a number is too small to
 measure at all.
 
-![The Camera page after a dark run: the edge-glow map, the dark signal and the noise line on the left; the Findings on the right](img/06-dark-page.png)
-
 ## What it reads
 
 Point SHOBS-FLUX at the folder of your dark library. It can be laid out either way most people keep one:
@@ -34,12 +32,12 @@ A line says how many were read of how many found.
 
 ## Running it
 
-1. On the **Camera** page, set **Measure** to **Dark current (darks)**.
+1. In **Add data**, choose **Flats, bias and darks (bench)**, set **Measure** to **Dark current (darks)**.
 2. Press **Darks folder…** and pick the library's folder.
 3. Leave **Region** at **Central 25 %** (amp glow at the edges stays out of the dark current; the edge glow is
    measured separately on whole frames) and press the green **Run**.
 
-The results fill the **Findings**, **Values** and **Exposures** tabs (the Camera page's third tab is
+The results fill the **Findings**, **Values** and **Exposures** tabs (the third tab is
 **Exposures** for a dark run: for each exposure its **Frames**, **Level** in ADU with its **±**, **Var e⁻²** from one
 pair, the sensor **°C** and when it was **Shot**). The status strip gives the headline, for example *Dark run: dark current at -10 °C 0.00045 ± 0.000024 e⁻/px/s; 80
 darks, 16 bias frames.*
@@ -100,4 +98,4 @@ current, hot pixels, edge glow), **Keep the values you typed yourself**, **Save*
 
 ---
 
-Previous: [5. Camera: the bench run](05-bench-run.md) · Next: [7. Sky](07-sky.md)
+Previous: [5. Camera: the bench run](05-bench-run.md) · Next: [7. Add data](07-add-data.md)

@@ -6,8 +6,6 @@ whenever you want to know whether an exposure was right.
 
 It needs no calibration frames. It works on the frame as the camera wrote it.
 
-![The Check image page: the frame with its stars ringed, the Star box under it, the Findings and the Camera values in use on the right](img/04-check-image.png)
-
 ## Opening a frame
 
 Press **Open frame…** and pick any **FITS** (`.fits`, `.fit`, `.fts`) or **XISF** frame: a light, or a flat, bias or
@@ -85,7 +83,7 @@ defocused frame, *Defocused (donut stars): 95 %-light diameter … px*.
 
 **Calibration frames.** For a flat, the levels of each color in the middle of the frame and whether they sit well
 inside the linear range (*✔ Flat level fine*, *⚠ … close to the top*, *⚠ The faintest color is only …% of the linear
-limit: noisy*). For a bias or dark, its levels. Bias and darks are measured properly on the Camera page.
+limit: noisy*). For a bias or dark, its levels. Bias and darks are measured properly in Add data.
 
 > **Tip:** The linear limit used here is the camera profile's. Until a bench run has measured it, it is the
 > spec's or an estimate, and the lines say so. Chapter 5 measures the real one.
@@ -104,7 +102,7 @@ noise fits the undivided gain better, a ⚠ says your capture program may write 
 bench run settles it. A starting profile saved by an older SHOBS-FLUX holds the undivided EGAIN: it is divided
 wherever it is read, and the first time Check image confirms the division against the sky noise (a measured bias
 level is needed) it saves the profile again per file ADU, so SHOBS-P and SHOBS-SCHED read it right too, and says so under
-the Findings. Roll back on the Profiles page puts the old one back, and it is then left as you chose. The coarse
+the Findings. Roll back on the Systems page puts the old one back, and it is then left as you chose. The coarse
 steps also make the pixel noise rough while it is under about three steps; the Gain line then says the sky noise is
 too coarse to check against.
 
@@ -116,7 +114,7 @@ at the frame's own temperature from the dark run's curve (chapter 6).
 When no camera profile matches the frame, a green **Save as starting camera profile** button appears at the top
 right. It makes a profile for this camera, gain, offset and binning from the header and spec values, so SHOBS-SCHED
 has something to work with. The message says *✔ Saved camera profile … Its values are labeled header / spec /
-estimate until bench runs measure them; type your own on the Profiles page.*
+estimate until bench runs measure them; type your own on the Systems page.*
 
 If the frame's header does not name the camera (no INSTRUME), SHOBS-FLUX asks what it is called, once, and uses
 your answer for every frame without one.
@@ -135,7 +133,7 @@ camera's did. For photometry questions, open a single raw light.
 - The sky is a clipped median (so the stars do not count) of the middle of the frame, half its width and half its height, for each color.
 - Each star's light is all of its light (the total of its growth curve), less the sky around it; its 95 %-light
   radius is where that curve reaches 95 %, and the SNR counts the sky and read noise inside that radius.
-- Nothing is changed on disk. Each check is kept in the run history (the History page lists it).
+- Nothing is changed on disk. Each check is kept in the run history (the Trends tab lists it).
 
 ---
 

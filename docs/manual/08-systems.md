@@ -1,0 +1,172 @@
+# 8. Systems
+
+SHOBS-FLUX opens on **Systems**: what is **saved**, and only that. What is still waiting is on **Add data** (chapter 7).
+
+A **system** is a telescope with a camera. Inside it, a **setting** (gain, offset and binning) holds the camera's numbers,
+and each **filter** inside a setting holds the sky's numbers. So:
+
+- a new filter needs no new bench run: every filter of a setting shares the camera's numbers;
+- a new gain does need one: it is another setting;
+- another camera on the same telescope is another system.
+
+## The list
+
+Each system has its settings under it, with the best-known filter's **Zero point** and how many nights it rests on, the
+**Linear limit** and where it came from, the date of the last **Bench** run, and the **Nights waiting** for it in Add data.
+*Settings not saved yet* counts waiting nights at a gain, offset or binning you have nothing saved for.
+
+Pick a system and press **Open**, or double-click it. **Add data** at the top right says how many new nights wait in all.
+
+## One system
+
+**What to look at** has five pulldowns: **System**, **Gain**, **Offset**, **Binning** and **Filter**. They list saved data
+only. A grayed one has a single choice, so there is nothing to choose. If your camera has only V nights saved, V is the
+only filter.
+
+**Add data (… waiting)** lists this system's waiting nights. **System report…** makes the PDF (chapter 9). **‹ All systems**
+goes back to the list.
+
+| Tab | What it shows |
+|---|---|
+| **Overview** | The zero point night by night, the telescope and sky numbers SHOBS-SCHED uses, the camera's numbers SHOBS-P and SHOBS-SCHED use, and a line saying what has not been measured yet. |
+| **Nights** | Every saved night of this filter and what SHOBS-FLUX says of it. |
+| **Camera bench** | The camera's numbers with where each came from, its date and the maker's spec. **Measure it…** goes to the bench (chapters 5 and 6). |
+| **Trends** | Any value over time, and the runs behind it (chapter 9). |
+| **All values** | Every value of the profile with its source, date and note. |
+
+### Taking a night out
+
+On the **Nights** tab, pick a night. **Look at this night…** opens its findings and pictures. **Take out of the profile…**
+leaves it out: the sky numbers are worked out again from the nights that stay, and saved as a new revision. A number that
+no remaining night gives goes too; numbers you typed stay. The night stays in the list, in gray, and **Put back into the
+profile…** undoes it. Nothing is deleted.
+
+## All values
+
+**Show** picks the telescope and sky, or the camera. The line under it gives the profile's format, its **revision**, when
+it was updated and by what, how many earlier revisions are kept, and its file's place on disk.
+
+| Column | What it is |
+|---|---|
+| **Name** | The value, grouped: the camera as a whole, then each color; for a system profile, the telescope, the plate scale, each band and the cadence. |
+| **Value** | The number (or the text, for a telescope name). |
+| **Unit** | e⁻/ADU, e⁻, ADU, mag for 1 e⁻/s, mag/airmass, arcsec… |
+| **Source** | *measured*, *header*, *spec*, *estimate*, *you* or *worked out* (chapter 1). |
+| **Date** | When it was measured or typed. |
+| **Note** | How it was measured, and from what: *photon transfer curve, flat pairs*; *color ratio (light-free), one curve for the sensor …*; *10 nights (2026-09-25 to 2026-11-08)*. |
+
+**Open the data folder** opens the `.shobs` folder in Explorer.
+
+## The buttons along the bottom
+
+**Set a value…** and **Roll back…** work on the **All values** tab, and take you there first.
+
+### Set a value…
+
+Sometimes you know better than any run: a linear limit you have checked yourself, a gain from a lab test. Pick the value's
+row on the **All values** tab (a row with a unit), press **Set a value…** and type the number. It is saved with the source
+*you* and today's date, and wins over header, spec and estimates until a run measures it. Values worked out from the one
+you changed are worked out again (the full well from the gain, say), and the message names them.
+
+A value you typed is kept when you save later nights or a later run, if you tick **Keep the values you typed yourself
+(don't replace them)** before you save.
+
+### Roll back…
+
+Every save, whether a bench run, a dark run, nights you add or a typed value, keeps the revision before it in the data
+folder's `history` folder. Nothing is ever lost.
+
+Choose the numbers under **Show** on the **All values** tab and press **Roll back…** to see them. The **Roll back** window lists the earlier revisions: **Revision**, **Replaced on**,
+**Written by** and **Differs from now**. Pick one, and the lower table shows each value **in that revision → in the
+revision in use now**. Press **Put it back** to use it again.
+
+A roll-back is saved as a **new** revision (the one in use now is kept too), so it can itself be undone, and the
+revision number only ever goes up. The status strip says *✔ … rolled back to revision ….* SHOBS-P and SHOBS-SCHED
+always read the newest revision.
+
+![The Roll back window: the earlier revisions, and how one differs from the profile now](img/08-roll-back.png)
+
+### Rename…
+
+Changes what SHOBS-FLUX calls the system. The telescope's name in the profile, which SHOBS-SCHED looks for, does not
+change.
+
+### Merge with another… and Undo a merge…
+
+When a capture program or driver changes the camera's name, one telescope and camera turns into two systems. **Merge with
+another…** joins them: both show under this name, and new nights of either go there. No saved number changes. **Undo a
+merge…** takes them apart again.
+
+SHOBS-P and SHOBS-SCHED do not know about merges: they look for a profile by the camera name in the header or in Setup. If
+your capture program now writes the new name, SHOBS-P finds no camera profile under it until you save a bench run made with
+that name.
+
+### Copy for AstroImageJ / EXOTIC / HOPS…
+
+If you also reduce with another program, it wants some of these numbers too. Choose the telescope and sky, or the camera,
+under **Show** on the **All values** tab and press **Copy for AstroImageJ / EXOTIC / HOPS…**. The window gives one block per program, in that program's **own
+field names and order**, ready to type or paste:
+
+- **AstroImageJ**, its *Aperture Photometry Settings*: *CCD gain*, *CCD readout noise*, *CCD dark current per sec*,
+  the saturation and linearity warning levels, and the pixel scale.
+- **EXOTIC**, its initialization file: *Image Scale (Ex: 5.21 arcsecs/pixel)*, the camera type, binning, and the
+  demosaic format and color for a color camera. (EXOTIC asks for no gain, read noise or dark current.)
+- **HOPS**: *Camera gain in e/ADU*, the saturation limit as a share of HOPS's own 65,535 limit, the star FWHM,
+  HOPS's own binning (2 for a color camera) and the telescope and camera names.
+
+Every value says where it came from (*measured*, *from the FITS header*, *manufacturer's spec*, *typed by you*,
+*worked out*, *estimate*). A value the profile does not have says *not measured yet*, never a made-up number. The
+dark current is read at the profile's sensor temperature; the plate scale is that of the camera's (binned) pixel. A
+camera profile alone has no telescope, so it has no plate scale (unless exactly one system profile uses that
+camera).
+
+As soon as the window opens, it is all on the clipboard (*✔ Copied to the clipboard.*), so whatever was on the
+clipboard before is replaced. **Copy to the clipboard** copies it again; **Save as .txt…** keeps a copy.
+
+> **Tip:** This is where the measured gain goes into AstroImageJ. It reads EGAIN from the header otherwise, and the
+> header's figure is the driver's, not your camera's (chapter 5).
+
+![The Values for AstroImageJ, EXOTIC and HOPS window](img/08-copy-for-tools.png)
+
+## Spec curves
+
+The makers' curves: gain, read noise, full well and dynamic range against the gain setting, and dark current against
+the sensor temperature, as their charts show them. SHOBS-FLUX uses them for values nothing has measured yet (the
+*spec* tag), and draws them under your measured points (**Against the spec** on a bench run).
+
+Press **Spec curves** under TOOLS in the sidebar. The window lists your spec files and the ones SHOBS-FLUX comes with. Pick a
+**Spec**, then a **Curve**: its points show in a list and a plot, with what you have measured on it.
+
+- **Add**, **Change** or **Delete** a point by hand (from the maker's chart), then press **Save**. A built-in spec you change is
+  saved as **your own copy**, which SHOBS-FLUX then uses in its place.
+- **New…** starts a spec for a camera SHOBS-FLUX does not know.
+- **Import…** takes a spec file someone has shared (it is checked first); **Export…** writes the one on screen to a
+  file to share.
+- Two points at the same gain setting make a **jump**: a camera switching to its high-conversion-gain mode (the
+  second applies from that setting up).
+
+![The Spec curves window: the gain curve of the ASI2600MC with the measured points on it](img/08-spec-curves.png)
+
+## What is in a profile
+
+Behind each setting are two small files: a **camera profile** and a **system profile**.
+
+A camera profile holds, for the camera as a whole and for each color: gain, read noise, bias level, full well,
+saturation, linear limit, dark current (with its temperature curve), hot pixels, edge glow, the exposure-timing
+offset and the peak QE.
+
+A system profile holds the telescope (name, aperture, focal length, central obstruction, mirrors and their
+reflectivity, corrector and filter transmission, the camera's QE in the band: most of these are only for the system
+report, chapter 9), the plate scale, and per band the zero point, extinction, seeing in focus and per defocus, the
+imaging seeing, sky brightness and scintillation, and the cadence.
+
+The profiles are small JSON files in a shared format (version 1), defined in `shobs_profile.py`, one file copied
+unchanged into each SHOBS program, so SHOBS-P and SHOBS-SCHED read the profiles exactly as SHOBS-FLUX writes them. You do not need to open them; if you do, never edit them by hand while a
+SHOBS program is running.
+
+The names and merges you give systems, and the ones you put aside with **Not now**, are kept apart from the profiles, in
+`flux_systems.json` in the data folder.
+
+---
+
+Previous: [7. Add data](07-add-data.md) · Next: [9. Trends and the system report](09-trends-and-report.md)

@@ -66,7 +66,27 @@ CDK1000 / Andor profile) in a picker or list that shows; the main window maximiz
 - Ch 6: dark headline (temperature, rate ± sigma, darks and bias counts).
 - Ch 10: the busy-bar words for each job.
 
-## 1.4.0 reshoot (not done)
+## 1.4.0 reshoot (NOT DONE: do it in one session before the release)
 
-The version changed: retake every shot that shows it. Pages themselves did not change. New, optional:
-`img/07-lco-folder.png` (ch 7), the Telescope boxes filled from an LCO ELP folder.
+The layout is new, so every picture of the main window is out of date. Their links were taken out of the chapters; the old
+files are still in `img/` until the new ones replace them. On a COPY of `.shobs`, maximized, elevation boxes empty, no other
+observatory's names. Put each link back where the table says.
+
+| File | Chapter | What to show |
+|---|---|---|
+| `01-window-parts.png` | 1, The window | Systems, the list. |
+| `02-first-start.png` | 2 | Systems on an empty data folder. |
+| `04-check-image.png` | 3 and 4 | As before, new sidebar. |
+| `05-bench-page.png` | 3 and 5 | Add data, bench, after the ladder run. |
+| `06-dark-page.png` | 6 | Add data, bench, after a dark run. |
+| `07-add-data.png` (new) | 3 and 7 | SHOBS-P's nights, one system open, one new system. |
+| `07-new-system.png` (new) | 7 | The New system window for LCO Texas sq31. |
+| `07-what-will-change.png` (new) | 7 | iOptron 14 RC + ASI2600MC, two or more nights. |
+| `07-sky-night.png` | 7 | Look at this night…, 16 Nov 2026 MP UMa (thin cloud, then dew). |
+| `08-overview.png` (new) | 8 | iOptron 14 RC + ASI2600MC, Overview. |
+| `08-all-values.png` (new) | 8 | All values, Camera. |
+| `09-trends.png` (new) | 9 | Trends, the zero point, event 20 Oct 2026. |
+| `10-busy-bar.png` | 10 | Crop during Reading the ticked nights. |
+| `11-credits-page.png` | 11 | New sidebar. |
+
+Delete `07-sky-page.png`, `08-profiles-page.png` and `09-history-page.png` once these are in.

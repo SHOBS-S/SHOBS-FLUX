@@ -1,19 +1,17 @@
-# 9. History and the system report
+# 9. Trends and the system report
 
-Each bench run, dark run and Check image, and each Sky night you save, goes into SHOBS-FLUX's **run history**, with
-its values, its date and what it read. The History page draws any value of any setup over time, and makes the
-**system report**, one PDF of a telescope and camera.
+Each bench run, dark run and Check image, and each night you save, goes into SHOBS-FLUX's **run history**, with its
+values, its date and what it read. The **Trends** tab of a system (chapter 8) draws any of them over time, and **System
+report…** makes one PDF of a telescope and camera.
 
 Use it to answer questions like: *Is my zero point falling?* (dirty mirrors, a dewed corrector, a failing coating)
 *Did the collimation help the seeing?* *Has my camera's read noise changed?* *What is the sky like here in winter?*
 
-![The History page: the zero point of the iOptron 14 RC over two months, with the profile's value and an example event date (20 Oct)](img/09-history-page.png)
-
 ## Picking what to see
 
-- **Setup:** a **system** (a telescope with a camera) or a **camera** on its own. Systems carry the on-sky values;
-  cameras carry the bench and dark values.
-- **Value:** anything the setup has a history for: zero point, extinction, seeing in focus and defocused, sky
+- **Show:** **Telescope and sky** for the on-sky values of the setting you have open, or **Camera** for its bench and dark
+  values.
+- **Value:** anything it has a history for: zero point, extinction, seeing in focus and defocused, sky
   brightness, scintillation, the time between frames, gain, read noise, full well, linear limit, dark current…
   Each choice says how many points it has.
 - **Dates:** **All dates**, **Last 30 days**, **Last 90 days**, **Last year**, or **These dates** with a **from** and
@@ -34,25 +32,24 @@ each came from.
 
 ## The runs of this setup
 
-Below the plot, **Runs of this setup** lists every run: **Kind** (*bench*, *darks*, *night*, *saved* for a saved Sky run, *check*), **When**, **Status** (its
+Below the plot, **Runs of this setup** lists every run: **Kind** (*bench*, *darks*, *night*, *saved* for the numbers a save wrote, *check*), **When**, **Status** (its
 worst finding in a few words) and **What it read** (the folder, or the on-sky log and night). Pick a run to see it
 in full under the list.
 
-**Take off the page…** takes a run off the History page: a bad night, a test, a run with the wrong folder. Its values
-leave the trend plots and the system report. **Nothing is deleted.** Tick **Show runs taken off** to see them (in
-gray) and **Put back** to bring one back.
+**Take off the trends…** takes a camera run off the plots: a test, a run with the wrong folder. Its values leave the trend
+plots and the system report. **Nothing is deleted.** Tick **Show runs taken off** to see them (in gray) and **Put back** to
+bring one back. No saved number changes.
 
-Taking a run off the page does not change a profile. To leave a night out of the system profile, run the Sky page
-again (the night is judged again) and save.
+A **night** is taken out on the **Nights** tab instead (chapter 8), because it counts in the profile.
 
 **After an update.** When a new SHOBS-FLUX judges nights differently (1.1.0 judges them in clear stretches,
 chapter 7), it judges every saved run again the first time it starts, on the busy bar. Each run keeps the values it
-had before inside it. Then each system profile is **learned again** from all its nights and saved as a **new
-revision**; the status strip names it. To go back, use **Roll back…** on the Profiles page (chapter 8).
+had before inside it. Then each system profile is **learned again** from its saved nights and saved as a **new
+revision**; the status strip names it. To go back, use **Roll back…** on the Systems page (chapter 8).
 
 ## The system report
 
-Press **System report…** for one PDF of a telescope and camera, to keep or to send to someone. Pick the **System**,
+Open the system and press **System report…** for one PDF of a telescope and camera, to keep or to send to someone. Pick the **System**,
 then:
 
 - **For the photon budget:** the optics the report compares your measured throughput with. Type the ones you know:
@@ -60,7 +57,7 @@ then:
   **Corrector / reducer transmission**, **Filter transmission in the band**, **Camera QE in the band**. A blank box is
   assumed (a typical value), and the report says so wherever an assumed value is used. What you type is kept in the
   system profile for next time. The camera QE in the band, if blank, is worked out from the maker's QE curve.
-- **Event date (optional):** as on the page, for the before / after split.
+- **Event date (optional):** as on the Trends tab, for the before / after split.
 - **Shared copy:** tick it for a copy to send. It leaves out the site (latitude, longitude, elevation) and every file
   location on your computer, and dates the PDF in UTC.
 
@@ -85,4 +82,4 @@ The report's pages (seven for the Shiloh Hill system; the number depends on the 
 
 ---
 
-Previous: [8. Profiles](08-profiles.md) · Next: [10. The busy bar and messages](10-busy-bar-and-messages.md)
+Previous: [8. Systems](08-systems.md) · Next: [10. The busy bar and messages](10-busy-bar-and-messages.md)

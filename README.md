@@ -8,7 +8,8 @@ It writes the shared instrument profiles that [SHOBS-P](https://github.com/SHOBS
 [SHOBS-SCHED](https://github.com/SHOBS-S/SHOBS-SCHED) read, so their noise models and exposure choices use your
 own system's numbers instead of guesses.
 
-> **Version 1.4.0**: Las Cumbres Observatory (LCO) frames. 1.3.0 (December 2026): dates and temperatures as settings,
+> **Version 1.4.0**: a new layout, Systems (what is saved) and Add data (what is waiting), and Las Cumbres Observatory
+> (LCO) frames. 1.3.0 (December 2026): dates and temperatures as settings,
 > 12- and 14-bit cameras' gain, the shared files of all SHOBS apps. 1.2.0 read SHOBS-DATA's library and quality check. 1.1.0 judged on-sky nights in clear stretches. 1.0.0 was the first release
 > (9 November 2026). Built in milestones 0.1 to 0.6.1; every milestone's notes are kept below. The user's manual
 > comes with the release.
@@ -37,16 +38,18 @@ own system's numbers instead of guesses.
   and the run says so.
 - **Against the spec.** The manufacturer's curves (gain, read noise and full well against the gain setting; dark
   current against the temperature) with every measured point on them: saved profiles, earlier runs and the run on
-  screen. **Spec curves…** (Profiles page) shows, types, imports and exports a camera's spec file; a built-in spec you
+  screen. **Spec curves** (under TOOLS) shows, types, imports and exports a camera's spec file; a built-in spec you
   change is saved as your own copy.
 - **Save to camera profile** writes a run's measured values (showing what changes first; values you typed can be
   kept). The Check image page reads a measured dark current at the frame's own temperature.
-- **Sky: on-sky runs.** FLUX learns what your telescope, camera and sky do from ordinary nights. Two sources:
-  **SHOBS-P's on-sky logs** (SHOBS-P 2.2.19.1 and later writes one after every reduction, so every night you reduce
-  counts) or **a folder of lights** (one night's lights of a field with cataloged stars: FLUX measures them itself and
-  writes the same kind of log). Pick the **setup** (camera setting and focal length) when the logs hold more than one,
-  type the telescope's name, aperture and site elevation (aperture and elevation are for scintillation; the site is
-  never stored in a profile), and Run. For each band it measures the **zero point** at airmass 1 (against APASS DR9 and
+- **Systems and Add data.** A **system** is a telescope and camera; inside it each gain, offset and binning is a setting
+  with the camera's numbers, and each filter holds the sky's numbers. **Systems** shows what is saved, **Add data** what is
+  waiting, and saving moves a night from one to the other. You see every number now and with the new nights before
+  anything is saved, and you can leave a night out.
+- **Your nights.** FLUX learns what your telescope, camera and sky do from ordinary nights. Two sources:
+  **SHOBS-P's nights** (SHOBS-P 2.2.19.1 and later writes an on-sky log after every reduction) or **a folder of lights**
+  (one night's lights of a field with cataloged stars: FLUX measures them itself and writes the same kind of log). The
+  site is never stored in a profile. For each band it measures the **zero point** at airmass 1 (against APASS DR9 and
   Gaia DR3 magnitudes of every cataloged field star; saturated stars, stars whose catalog value disagrees with the
   rest and stars that vary are left out, each with the reason), the **extinction**, the **seeing** in focus and per
   defocus, the **sky brightness** (dark-Moon nights first), **scintillation** (Young's C_Y) and the **time between
@@ -54,24 +57,23 @@ own system's numbers instead of guesses.
 - **How nights are judged.** A night is **photometric** when its zero point holds steady in 10-minute bins (thin
   cloud or haze moves it); only photometric nights set the zero point and the extinction, each night once, and a night
   that disagrees with the others is set aside, not averaged in. Seeing, sky, scintillation and cadence count from
-  every usable night. A re-run of a night in SHOBS-P replaces the earlier one (it is listed in gray, not counted); a log
-  that cannot be read is listed with ✖ and why. Pick a night in the list for its findings and pictures: its zero point
+  every usable night. A night reduced again in SHOBS-P waits like a new one, and takes the earlier one's place when you save it; a
+  log that cannot be read is listed with ✖ and why. **Look at this night…** shows its findings and pictures: its zero point
   against airmass and through the night, and every night's zero point and seeing.
-- **Save to system profile** writes the nights' values into the system profile for that telescope and camera
-  (showing what changes first; values you typed can be kept). Every night FLUX uses goes into the run history once.
-- **Profiles.** The camera and system profiles in your SHOBS data folder, value by value with its source. Save a
+- **Save to this system** writes the nights' values into the profile SHOBS-SCHED reads (values you typed can be kept). A
+  profile rests on its saved nights only; **Take out of the profile…** leaves one out again.
+- **All values.** The profiles behind a system, value by value with its source. Save a
   starting camera profile from a frame, type your own values (a linear limit, say); every save keeps the previous
   revision, and **Roll back…** puts an earlier one back (shown against the profile now, value by value). A roll-back
   is saved as a new revision, so it can be undone too. **Copy for AstroImageJ / EXOTIC / HOPS…** copies the
   profile's gain, read noise, dark current, linear limit, saturation and plate scale in each program's own field
   names (and saves them as a .txt).
-- **History.** Pick a setup (a telescope + camera, or a camera) and any value it has a history for: zero point,
+- **Trends.** Any value of a system over time: zero point,
   extinction, seeing in focus and defocused, sky brightness, scintillation, cadence, gain, read noise, dark current…
   Each night or run is a point with its error bar (marginal and non-photometric nights marked), with the profile's
   value now and, for the camera, the maker's spec at your gain. Pick the dates, and give an **event date** (a mirror
   cleaning, a collimation) to compare the mean before and after. **Export PNG** (stamped with the date-time group)
-  and **Export CSV**. Below the plot, the setup's runs, each with its worst finding in a few words; a bad night or a
-  test can be **taken off the page** (nothing is deleted; it can be put back).
+  and **Export CSV**. Below the plot, the runs behind it, each with its worst finding in a few words.
 - **System report.** One PDF of a telescope + camera to keep or send: the setup and the dates of the data, the key
   numbers, every camera value with its source and the other values it has had (FLUX's own measurement beside an
   operator's figure, say) and the maker's spec, the on-sky numbers per band with their nights plotted, the
@@ -82,9 +84,17 @@ own system's numbers instead of guesses.
 
 ## New in 1.4.0
 
+Highlights:
+- A new layout: Systems shows what is saved, Add data shows what is waiting and what each save will change
+- Every gain, offset, binning and filter of a telescope and camera is kept inside one system
+- Las Cumbres Observatory (LCO) frames are read as they come
+
 - **Las Cumbres Observatory (LCO) frames** (#10): compressed `.fits.fz` files, LCO's own names for the frame type,
   site, gain and plate scale, and one setup and profile per site, telescope and camera (LCO moves cameras between
-  sites). The Telescope boxes fill themselves from the frames.
+  sites). The New system window fills itself from the frames.
+- **What else changed with the layout:** FLUX opens on Systems. A profile is learned from the nights you saved and the
+  ones you tick, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
+  keep their format and names, so SHOBS-P and SHOBS-SCHED read them as before.
 
 ## New in 1.3.0
 

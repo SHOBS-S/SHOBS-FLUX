@@ -15,8 +15,6 @@ Press **Credits and sources** at the bottom of the sidebar. The page lists:
 
 **Save credits as text…** writes the whole page to a text file, for a paper's acknowledgments.
 
-![The Credits and sources page: How to cite, and the catalogs and methods](img/11-credits-page.png)
-
 ### Dates and temperatures
 
 Two choices, the same as on SHOBS-SCHED's Setup page:
@@ -26,9 +24,9 @@ Two choices, the same as on SHOBS-SCHED's Setup page:
 | **Dates** | **Wed 04 Nov** (day, month), **Wed Nov 04** (month, day), **Wed 2026-11-04** (ISO) | day, month |
 | **Temperatures** | **°C**, **°F** | °C |
 
-Every date SHOBS-FLUX shows follows the choice: the History list and its plot, the Sky page's nights and plots, the
-Profiles page, the findings, the dates in the system report, and the new-version window. Month names are English,
-whatever your computer's language. The date boxes on the History page read any of the three forms (and 30Oct26 or
+Every date SHOBS-FLUX shows follows the choice: the lists of nights and runs, the plots, the saved
+values, the findings, the dates in the system report, and the new-version window. Month names are English,
+whatever your computer's language. The date boxes on the Trends tab read any of the three forms (and 30Oct26 or
 10/30/2026), whichever you choose.
 
 Every temperature follows the Temperatures choice: the sensor temperature in Check image's findings, the dark run's
@@ -41,7 +39,7 @@ change:
 
 - **What SHOBS-FLUX saves.** Profiles, on-sky logs, the run history, CSV files and the copy for AstroImageJ, EXOTIC
   and HOPS keep ISO dates (2026-11-04) and °C, so SHOBS-P, SHOBS-SCHED and SHOBS-DATA read them unchanged.
-- **The spec editor** (**Spec curves…** on the Profiles page) takes the dark-current curve's temperatures in °C, as
+- **The spec editor** (**Spec curves** under TOOLS) takes the dark-current curve's temperatures in °C, as
   the camera makers' charts give them.
 - **The DTG stamp** on exported plots and the system report (*Created 121845Z Dec 26*): it is the fixed stamp all the
   SHOBS programs use.

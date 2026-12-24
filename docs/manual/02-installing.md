@@ -13,7 +13,7 @@ works the same way.
   Anaconda or Miniconda also works. On Linux, Python 3.13 is the best choice; on Windows and the Mac, Python 3.14
   (python.org makes no new 3.13 installers: 3.13.17 was the last).
 - **Room for your frames.** SHOBS-FLUX reads your flats, darks and lights where they are; it never copies them.
-- **An internet connection** for the install, and later for the Sky page's catalog magnitudes. Everything else works
+- **An internet connection** for the install, and later for a folder of lights' catalog magnitudes. Everything else works
   without one.
 
 SHOBS-FLUX uses four packages on top of Python: **NumPy**, **SciPy**, **Astropy** (FITS files, sky coordinates and
@@ -90,8 +90,6 @@ to `SHOBS-FLUX_selftest_log.txt` in your Downloads folder. If you ever report a 
 Double-click the **SHOBS-FLUX** icon on the Desktop, or choose it from the Start menu. The program opens without a
 console window, on the **Check image** page, and the status strip names your data folder.
 
-![SHOBS-FLUX on first start: the Check image page with no frame open](img/02-first-start.png)
-
 ### Other ways to start
 
 **run_windows.bat** starts SHOBS-FLUX with a black console window beside it, using the same Python as the shortcuts,
@@ -113,7 +111,7 @@ program.
 - **Mac:** install **Python 3.14** from [python.org/downloads/macos](https://www.python.org/downloads/macos/) (it
   includes Tk). Pick 3.14 even if a newer Python is offered: a brand-new Python often has no ready-made copies of
   the packages yet. When it has installed, run **Install Certificates.command** in its folder under Applications:
-  the Sky page's catalog questions need it, and python.org's Mac Python does not do it by itself.
+  the star catalog questions need it, and python.org's Mac Python does not do it by itself.
 - **Linux:** Python 3.13, 3.12 or 3.11 with Tkinter. Most distributions already have Python; add Tkinter (and, on
   Debian-based systems, the venv package) with your package manager: `sudo apt install python3-tk python3-venv`
   (Debian, Ubuntu, Mint), `sudo dnf install python3-tkinter` (Fedora), `sudo pacman -S tk` (Arch).
@@ -154,15 +152,16 @@ folder. An update never touches it.
 | `systems\` | System profiles: one per telescope and camera, with values per band. |
 | `specs\` | The makers' camera curves (gain, read noise and full well against the gain setting; dark current against temperature), your own copies of them. |
 | `history\` | Every earlier revision of every profile (Roll back… uses these). |
-| `onsky\` | The on-sky logs: one file per SHOBS-P reduction, and those of folder runs on the Sky page. |
+| `onsky\` | The on-sky logs: one file per SHOBS-P reduction, and those of folders of lights you saved. |
 | `data_quality\` | SHOBS-DATA's quality-check results for folders of lights outside its library. SHOBS-DATA writes them; SHOBS-FLUX only reads them (chapter 7). Not there if you do not use SHOBS-DATA. |
 | `cache\` | Saved catalog answers from VizieR (kept 30 days), so a field asked for once works offline. |
-| `flux_runs.sqlite` | The run history: every bench run, dark run and Check image, and each Sky night you save, for the History page. |
+| `flux_systems.json` | The names you gave systems, the ones you merged and the ones you put aside. |
+| `flux_runs.sqlite` | The run history: every bench run, dark run and Check image, and each night you save. |
 | `flux_settings.json` | SHOBS-FLUX's own settings: the last folders used, your answers to header questions, the new-version check. |
 | `flux.log` | What SHOBS-FLUX did, and any error with its details (chapter 12). |
 
 The name starts with a dot, so Windows Explorer may hide it. Type `%USERPROFILE%\.shobs` into the Explorer address
-bar to go straight there, or press **Open the data folder** on the Profiles page.
+bar to go straight there, or press **Open the data folder** on the Systems page (All values tab).
 
 The Python environment is separate again: it holds only Python and its packages, in `%LOCALAPPDATA%\SHOBS-FLUX` on
 Windows, `~/Library/Application Support/SHOBS-FLUX` on a Mac and `~/.local/share/SHOBS-FLUX` on Linux.
