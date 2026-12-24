@@ -123,7 +123,7 @@ class TestCreditsChoice(TempData):
         self.assertEqual((saved["date_format"], saved["temp_unit"]), ("mdy", "F"))
         self.assertIn("Wed Nov 04, 2026", page.msg_var.get())
         self.assertIn("°F", page.msg_var.get())
-        self.assertGreaterEqual(len(called), 4)           # check, camera, sky, profiles, history
+        self.assertEqual(len(called), 3)                  # systems, add data, check image
 
     def test_choice_read_at_start(self):
         import flux_app

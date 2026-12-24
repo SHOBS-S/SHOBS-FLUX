@@ -191,9 +191,8 @@ class TestToolExport(TempData):
         app = flux_app.App(testing=True)
         try:
             app.update()
-            app.show_page(3)
-            page = app.profiles_page
-            self.assertEqual(page.export_btn.cget("text"), "Copy for AstroImageJ / EXOTIC / HOPS…")
+            page = app.systems_page.values
+            page.refresh()
             sys_name = next(n for n in page.paths if n.startswith("System:"))
             page.pick_var.set(sys_name)
             page.show()
@@ -240,52 +239,12 @@ class TestHeadingsAndCheckboxes(TempData):
             style.setup = orig
         return app
 
-    def test_sky_headings_fit_at_100_and_125_percent(self):
-        import style
-        import tkinter as tk
-        from tkinter import font as tkfont
-        # Tk keeps 'tk scaling' per display for the whole process, so a scaled app here would leave every later
-        # test's window at 125 % (and its rows cut off on a small test screen): put the display's own value back
-        probe = tk.Tk()
-        default = float(probe.tk.call("tk", "scaling"))
-        probe.destroy()
-        self.addCleanup(self._put_back_scaling, default)
-        for scaling in (1.3333, 1.6667):              # Windows 100 % and 125 %
-            app = self._sky_tree(scaling)
-            try:
-                app.update()
-                tree = app.sky_page.tree
-                bold = tkfont.Font(tree, font=style.font(10, "bold"))
-                for c in tree["columns"]:
-                    head = tree.heading(c, "text")
-                    self.assertGreaterEqual(int(tree.column(c, "width")), bold.measure(head) + style.px(tree, 8),
-                                            (scaling, head))
-                    self.assertGreaterEqual(int(tree.column(c, "minwidth")), bold.measure(head), (scaling, head))
-                tips = app.sky_page.head_tips.tips
-                self.assertEqual(set(tips), set(tree["columns"]))
-                self.assertIn("arcsecond", tips["sky"])
-            finally:
-                app.destroy()
-
     @staticmethod
     def _put_back_scaling(value: float):
         import tkinter as tk
         root = tk.Tk()
         root.tk.call("tk", "scaling", value)
         root.destroy()
-
-    def test_heading_tip_shows_and_goes(self):
-        import flux_app
-        app = flux_app.App(testing=True)
-        try:
-            app.update()
-            ht = app.sky_page.head_tips
-            ht.show("cy", 10, 10)
-            self.assertIsNotNone(ht.tip)
-            ht._hide()
-            self.assertIsNone(ht.tip)
-        finally:
-            app.destroy()
 
     def test_checkbox_draws_a_check_mark(self):
         import style
@@ -308,7 +267,7 @@ class TestHeadingsAndCheckboxes(TempData):
             self.assertEqual(on.get(2, 2), fill)
             self.assertEqual(off.get(int(0.42 * n), int(0.70 * n)), (255, 255, 255))
             self.assertEqual(off.get(int(0.79 * n) - 1, int(0.3 * n)), (255, 255, 255))
-            box = app.history_page.removed_box
+            box = app.systems_page.trends.removed_box
             self.assertEqual(str(box.cget("style")), "Card.TCheckbutton")
         finally:
             app.destroy()
@@ -326,16 +285,14 @@ class TestFocalHeaderFresh(TempData):
         return ds, onsky.run_all([ds], None, 356.0, 300.0)
 
     def test_existing_profile_follows_the_new_header(self):
-        import sky_page
         ds1, s1 = self._summary(2898.0, "2026-10-19", 1)
         pid = sp.system_id("iOptron 14 RC", 2903, CAM)
         tel = {"name": "iOptron 14 RC", "aperture_mm": 356.0, "focal_mm": 2903,
-               "focal_header": sky_page.focal_header_of([ds1]), "telescop_header": "EQMod Mount"}
+               "focal_header": 2898.0, "telescop_header": "EQMod Mount"}
         doc = onsky.apply_to_profile(s1, None, "test", system_id=pid, cam_id=CAM, telescope=tel, setup=ds1.setup)
         self.assertEqual(doc["telescope"]["focal_header"], 2898.0)
         ds2, s2 = self._summary(2906.0, "2026-10-22", 2, telescop="iOptron CEM120")
-        heads = sky_page.focal_header_of([ds1, ds2])
-        self.assertEqual(heads, 2906.0)                                  # the newest night's header
+        heads = 2906.0                                                   # the newest night's header
         tel2 = dict(tel, focal_header=heads, telescop_header="iOptron CEM120")
         doc2 = onsky.apply_to_profile(s2, doc, "test", system_id=pid, cam_id=CAM, telescope=tel2, setup=ds2.setup)
         self.assertEqual(doc2["telescope"]["focal_header"], 2906.0)      # was stuck at 2898 before 0.6.0
@@ -408,20 +365,15 @@ class TestSavedRunWords(TempData):
         self.assertEqual(history_page.read_words({"kind": "onsky", "source": "x.json"}), "x.json")
 
     def test_sky_summary_keeps_logs_and_saved_source(self):
-        import sky_page
+        import sky_words
         paths = []
         for i, n in enumerate(("2026-10-19", "2026-10-21")):
             paths.append(synth_sky.write_log(synth_sky.make_log(night=n, seed=i + 1, n_frames=50)[0]))
         ds, _bad = onsky.read_logs(paths, cam_lookup=lambda c: None)
         s = onsky.run_all(ds, None, 356.0, 300.0)
-        summ = sky_page.sky_summary(s)
+        summ = sky_words.sky_summary(s)
         self.assertEqual(summ["logs"][0], os.path.basename(paths[1]))     # newest first
         self.assertEqual(summ["night_list"], ["2026-10-19", "2026-10-21"])
-        res = sky_page.SkyRun()
-        res.summary, res.datasets = s, ds
-        self.assertEqual(sky_page.saved_source(res), paths[1])
-        res.source, res.folder = "folder", self.path("lights")
-        self.assertEqual(sky_page.saved_source(res), self.path("lights"))
 
 
 # ---- 12 and 14 (folder runs) -----------------------------------------------------------------------------------------

@@ -41,6 +41,8 @@ SUBTITLES = {
     "Check image": "Open one frame: photon counts, saturation, the sky and the stars, judged against your camera's "
                    "values. Every number says where it came from.",
 }
+GROUP_WORDS = {"plate_scale": "Plate scale", "bands": "Filters", "cadence": "Between frames", "values": "Camera",
+               "per_channel": "By color", "fwhm_defocus": "Seeing, defocused"}
 SOURCE_TAG = {"measured": "measured", "header": "header", "spec": "spec", "estimate": "estimate", "user": "you",
               "derived": "worked out", "none": "—"}
 
@@ -617,7 +619,7 @@ class ProfilesPage:
             for i in range(len(rpath) - 1):
                 key = ".".join(str(p) for p in rpath[: i + 1])
                 if key not in parents:
-                    parents[key] = tr.insert(parent, "end", text=str(rpath[i]), open=True)
+                    parents[key] = tr.insert(parent, "end", text=GROUP_WORDS.get(str(rpath[i]), str(rpath[i])), open=True)
                 parent = parents[key]
             v = rec.get("value")
             unit = rec.get("unit") or ""

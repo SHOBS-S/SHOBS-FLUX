@@ -196,19 +196,10 @@ class TestNewerLogWords(TempData):
         self.assertEqual(good, [])
         self.assertTrue(bad[0][1].startswith(onsky.NEWER_WORDS), bad)
         self.assertIn("update SHOBS-FLUX", bad[0][1])
-        try:
-            import sky_page
-        except ImportError:                              # no Tk here
-            self.skipTest("tkinter not available")
-        info = sky_page.log_info(p)
-        self.assertTrue(info.get("newer"))
-        res = sky_page.SkyRun()
-        ok, _ = ds_of()
-        res.summary = onsky.run_all([ok], None, 356, 300)
-        res.bad = bad
-        text = " ".join(t for _k, t in sky_page.run_lines(res))
-        self.assertIn("update SHOBS-FLUX", text)
-        self.assertNotIn("move or delete", text)
+        import systems
+        _good, why = systems.LogIndex().read()
+        self.assertTrue(why[0][1].startswith(onsky.NEWER_WORDS), why)
+        self.assertIn("update SHOBS-FLUX", why[0][1])
 
     def test_damaged_log_still_called_damaged(self):
         p = self.path("broken.json")

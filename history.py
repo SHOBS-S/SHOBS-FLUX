@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS runs (
     n_frames    INTEGER,
     status      TEXT,                        -- ok / warn / bad / failed
     summary     TEXT,                        -- JSON
-    removed     INTEGER NOT NULL DEFAULT 0   -- 1 = taken off the Trends tab (schema 2)
+    removed     INTEGER NOT NULL DEFAULT 0   -- 1 = taken off the History page (schema 2)
 );
 CREATE INDEX IF NOT EXISTS runs_by_camera ON runs(camera_id, started);
 CREATE TABLE IF NOT EXISTS run_values (
@@ -1006,8 +1006,24 @@ def relearn_needed() -> list[str]:
     return out
 
 
+def _saved_only(logs: list) -> list:
+    """1.4.0: a night still waiting in Add data, or taken out of its profile, is never learned from. (A history that
+    names no on-sky file at all is from a FLUX before 0.4.1: every log counts, as it did then.)"""
+    rows = _rows("SELECT f.path, f.size, r.removed FROM onsky_files f LEFT JOIN runs r ON r.id = f.run_id")
+    if not rows:
+        return logs
+    keep = {(r["path"], r["size"]) for r in rows if not r["removed"]}
+
+    def size(p):
+        try:
+            return os.path.getsize(p)
+        except OSError:
+            return None
+    return [d for d in logs if (_norm(d.path), size(d.path)) in keep]
+
+
 def relearn_profiles(step=None) -> list[dict]:
-    """Learn every system profile that needs it again from ALL of its setup's on-sky logs, as the on-sky Run
+    """Learn every system profile that needs it again from the saved nights of its setup's on-sky logs, as the on-sky Run
     and Save would today, and save each as a new revision (values you typed are kept; the revision before is kept in
     history/ for Roll back). A profile whose logs are all gone only gets its rules mark. Returns [{"profile",
     "revision", "nights", "changes"}]. Never raises for one profile (it is left as it was)."""
@@ -1023,6 +1039,7 @@ def relearn_profiles(step=None) -> list[dict]:
         written_by, skip = "SHOBS-FLUX", set()
     all_logs, _bad = onsky.read_logs([p for p in onsky.log_files(sp.onsky_dir(make=False))
                                       if os.path.basename(p).lower() not in skip])
+    all_logs = _saved_only(all_logs)
     out = []
     for path in paths:
         try:

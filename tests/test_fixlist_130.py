@@ -218,7 +218,7 @@ class TestHistoryNeedsNoTk(unittest.TestCase):                   # FLUX-11
                 "s = unittest.TestLoader().loadTestsFromName('TestRelearnProfiles.test_new_revision_once', t)\n"
                 "r = unittest.TextTestRunner(stream=open('/dev/null', 'w') if sys.platform != 'win32' else None)"
                 ".run(s)\n"
-                "assert 'sky_page' not in sys.modules, 'sky_page was imported'\n"
+                "assert 'sky_words' not in sys.modules, 'sky_words was imported'\n"
                 "sys.exit(0 if r.wasSuccessful() else 1)\n")
         r = subprocess.run([sys.executable, "-c", code], cwd=APP, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -228,7 +228,7 @@ class TestHistoryNeedsNoTk(unittest.TestCase):                   # FLUX-11
         for name in ("onsky_nights", "sky_summary", "sky_status", "sky_values", "night_status"):
             self.assertTrue(callable(getattr(onsky, name)), name)
         with open(os.path.join(APP, "history.py"), encoding="utf-8") as fh:
-            self.assertNotIn("import sky_page", fh.read())
+            self.assertNotIn("import sky_words", fh.read())
 
 
 class TestNightBySiteLongitude(unittest.TestCase):              # FLUX-2

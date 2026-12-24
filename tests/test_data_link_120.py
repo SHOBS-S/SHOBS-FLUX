@@ -16,7 +16,8 @@ from unittest import mock
 from tests.base import TempData
 
 import shobs_data_link as link
-import sky_page
+import add_page
+import sky_words
 
 
 def _result(night, verdict="marginal", summary="Cloud 19:23–19:48."):
@@ -38,30 +39,30 @@ class TestQualityWords(TempData):
     def test_plain_note_never_an_icon(self):
         for verdict, word in (("ok", "worth reducing"), ("marginal", "marginal"), ("bad", "not worth reducing")):
             lights = _result(self.path(f"n_{verdict}"), verdict)
-            words = sky_page.quality_words(link.find_quality(lights))
+            words = sky_words.quality_words(link.find_quality(lights))
             self.assertIn(f"called this night {word}: Cloud 19:23–19:48.", words)
             self.assertIn("FLUX judges the night itself", words)
             for icon in ("⚠", "✖", "✔"):
                 self.assertNotIn(icon, words)
 
     def test_none_and_problems(self):
-        self.assertEqual(sky_page.quality_words(None), "")
+        self.assertEqual(sky_words.quality_words(None), "")
         lights = _result(self.path("n"))
         with open(os.path.join(self.path("n"), "night_quality.json"), "w", encoding="utf-8") as fh:
             fh.write("{bad")
         self.assertIn("is not used (its results file can't be read)",
-                      sky_page.quality_words(link.find_quality(lights)))
+                      sky_words.quality_words(link.find_quality(lights)))
 
 
 class TestSkyPageNote(TempData):
     def setUp(self):
         super().setUp()
-        self.p_settings = mock.patch("sky_page.shobs_p_settings_path", return_value=self.path("none.json"))
+        self.p_settings = mock.patch("sky_words.shobs_p_settings_path", return_value=self.path("none.json"))
         self.p_settings.start()
         import flux_app
         self.app = flux_app.App(testing=True)
         self.app.update()
-        self.page = self.app.sky_page
+        self.page = self.app.add_page
 
     def tearDown(self):
         try:
@@ -78,8 +79,8 @@ class TestSkyPageNote(TempData):
         fake = types.SimpleNamespace(scan=lambda f, **_kw: {"n_lights": 60, "osc": True, "band": None, "solved": True,
                                                        "night": "2026-12-02", "target": "S033"})
         with mock.patch.dict(sys.modules, {"sky_folder": fake}):
-            self.app.show_page(2)
-            self.page.source_var.set(sky_page.SOURCES[1][0])
+            self.app.show_page(1)
+            self.page.source_var.set("lights")
             self.page.source_changed()
             self.page.set_folder(folder)
             self.assertTrue(self.app.jobs.wait(30))
@@ -103,15 +104,15 @@ class TestSkyPageNote(TempData):
         boom = types.SimpleNamespace(scan=mock.Mock(side_effect=RuntimeError("no frames")))
         folder = _result(self.path("W/Variables/S033/3Dec26"))
         with mock.patch.dict(sys.modules, {"sky_folder": boom}):
-            self.app.show_page(2)
-            self.page.source_var.set(sky_page.SOURCES[1][0])
+            self.app.show_page(1)
+            self.page.source_var.set("lights")
             self.page.source_changed()
             self.page.set_folder(folder)
             self.assertTrue(self.app.jobs.wait(30))
         self.assertNotIn("SHOBS-DATA", self.page.scan_var.get())
 
     def test_quality_lookup_raising_never_breaks_the_scan(self):
-        with mock.patch.object(sky_page.data_link, "find_quality", side_effect=RuntimeError("odd")):
+        with mock.patch.object(add_page.data_link, "find_quality", side_effect=RuntimeError("odd")):
             line = self._scan(_result(self.path("W/Variables/S033/4Dec26")))
         self.assertIn("60 lights", line)
         self.assertNotIn("SHOBS-DATA", line)
@@ -126,7 +127,7 @@ class TestSkyPageNote(TempData):
         self.page.folder_var.set(self.path("gone"))
         self.app.prefs["last_folder"] = self.path("gone too")
         seen = {}
-        with mock.patch.object(sky_page.filedialog, "askdirectory", lambda **k: seen.update(k) or ""):
+        with mock.patch.object(add_page.filedialog, "askdirectory", lambda **k: seen.update(k) or ""):
             self.page.pick_folder()
         self.assertEqual(seen.get("initialdir"), os.path.normpath(lib))
         link.forget_library()
@@ -141,7 +142,7 @@ class TestSkyPageNote(TempData):
         self.page.folder_var.set("")
         self.app.prefs.pop("last_folder", None)
         seen = {}
-        with mock.patch.object(sky_page.filedialog, "askdirectory", lambda **k: seen.update(k) or ""):
+        with mock.patch.object(add_page.filedialog, "askdirectory", lambda **k: seen.update(k) or ""):
             self.page.pick_folder()
         self.assertEqual(seen.get("initialdir"), os.path.normpath(lib))
         cam = self.app.camera_page

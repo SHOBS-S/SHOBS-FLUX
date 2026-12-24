@@ -104,6 +104,8 @@ class SystemsPage:
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self.open_btn.configure(
             state="normal" if self.tree.selection() else "disabled"))
+        style.fit_headings(self.tree)
+        self.tips = style.HeadingTips(self.tree, {}, cells=True)
         self.tree.bind("<Double-1>", self._double)
         self.tree.bind("<Return>", lambda _e: self.open_selected())
 
@@ -277,6 +279,8 @@ class SystemsPage:
         t.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         t.bind("<<TreeviewSelect>>", lambda _e: self._night_buttons())
         t.bind("<Double-1>", lambda _e: self.look())
+        style.fit_headings(t)
+        self.night_tips = style.HeadingTips(t, {}, cells=True)
         self.night_tree, self.night_rows = t, {}
 
     def _build_bench(self, tab):

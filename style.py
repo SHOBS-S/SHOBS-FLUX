@@ -188,6 +188,10 @@ def setup(root) -> ttk.Style:
     # forms and containers
     st.configure("TEntry", fieldbackground="#ffffff")
     st.configure("TCombobox", fieldbackground="#ffffff")
+    # 1.4.0: a pulldown with nothing to choose is grayed; one you can use is white (clam has them the other way round)
+    st.map("TCombobox", fieldbackground=[("disabled", "#d5dce0"), ("readonly", "#ffffff")],
+           foreground=[("disabled", "#6b767d"), ("readonly", TEXT)], selectbackground=[("readonly", "#ffffff")],
+           selectforeground=[("readonly", TEXT)])
     st.configure("Card.TRadiobutton", background=CARD, foreground=TEXT)
     st.map("Card.TRadiobutton", background=[("active", "#f2f5f7")])
     st.configure("Card.TCheckbutton", background=CARD, foreground=TEXT)

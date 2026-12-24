@@ -108,6 +108,9 @@ class Batch:
         setting = self.system.setting(systems.split_camera_id(self.camera_id)[1:])
         self.old = setting.system_doc if setting else None
         if self.system.camera_doc(self.camera_id) is None:
+            path = sp.profile_path("cameras", self.camera_id, make=False)
+            if os.path.exists(path):                           # never learned with guessed numbers, never replaced
+                raise LearnError(f"the camera profile {path} is there but cannot be read: fix or move it first")
             setup = (self.nights[0].setup if self.nights else (self.extra[0][0].get("setup") or {}))
             self.camera_doc = new_camera_doc(dict(setup, camera_id=self.camera_id), self.box)
         self.datasets, self.bad = [], []
@@ -198,6 +201,35 @@ class Batch:
             label, unit, nd = onsky.LABELS.get(key, (key, "", 3))
             add("", key, label, unit, nd, ((self.old or {}).get("cadence") or {}).get(key), rec)
         return rows
+
+    def findings(self) -> list[tuple[str, str]]:
+        """What FLUX has to say about the numbers as a whole: [(kind, line)] ("warn" needs a look)."""
+        s = self.summary
+        if s is None:
+            return []
+        out = list(s.lines)
+        for band in sorted({d.band for d in self.ticked()} & set(s.bands)):
+            b = s.bands[band]
+            if b.zp_scale_inexact_only and math.isfinite(b.zp1):
+                out.append(("warn", f"⚠ The {band} zero point rests only on logs whose electron scale is not the real one "
+                                    "(older SHOBS-P logs leave out the master flat: up to ~0.4 mag too faint on a color "
+                                    "camera). Reduce a photometric night again in SHOBS-P 2.3.0 or later before saving."))
+            if "(two nights)" in b.zp_out:
+                out.append(("warn", f"⚠ {band}: {b.zp_out['(two nights)']}."))
+        for path, why in self.bad:
+            out.append(("warn", f"⚠ {os.path.basename(path)} was not read: {why}."))
+        return out
+
+    def night_words(self, r) -> str:
+        """What became of one new night: its worst finding, why its zero point was set aside, or 'used'."""
+        worst = onsky.night_summary(r)["worst"]
+        b = self.summary.bands.get(r.ds.band)
+        why = (b.zp_out.get(f"{r.ds.night} {r.ds.target}") or b.zp_out.get(r.ds.night)) if b else None
+        if worst:
+            return worst
+        if why and r.photometric:
+            return ("⚠ " if why.startswith("disagrees") else "") + f"its zero point is set aside: {why}"
+        return "used"
 
     def typed(self) -> list[str]:
         """The values you typed yourself that these nights would replace."""

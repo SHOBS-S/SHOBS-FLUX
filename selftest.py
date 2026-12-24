@@ -423,17 +423,17 @@ def s5_window():
         for i in range(len(app.pages)):
             app.show_page(i)
             app.update()
-        check("Add data is built", getattr(app, "sky_page", None) is not None
-              and app.pages[2] is app.sky_page and app.title_var.get() != "")
+        check("Systems and Add data are built", app.pages[0] is app.systems_page and app.pages[1] is app.add_page
+              and app.title_var.get() == "Check image")
         app.show_credits()
         app.update()
         check("every page and Credits open", app.title_var.get() == "Credits and sources")
         import style
         from tkinter import ttk
-        tree = app.sky_page.tree
+        tree = app.add_page.tree
         short = [tree.heading(c, "text") for c in tree["columns"]
                  if int(tree.column(c, "width")) < style.heading_width(tree, tree.heading(c, "text"))]
-        check("the Sky table's headings fit", not short, ", ".join(short))
+        check("Add data's headings fit", not short, ", ".join(short))
         check("checkboxes tick with a check mark", style.CHECK_ELEMENT in str(ttk.Style(app).layout("TCheckbutton")))
     finally:
         app.destroy()

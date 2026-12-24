@@ -292,8 +292,8 @@ class TestHistoryPageRejudges(TempData):
 
     def test_opening_the_page_judges_older_runs(self):
         app = self.app
-        app.show_page(4)
-        hp = app.history_page
+        hp = app.systems_page.trends
+        hp.refresh()
         self.assertTrue(app.jobs.wait(120))
         self.assertIn("judged again by today's rules", hp.msg_var.get())
         self.assertEqual(history.stale_runs(), [])

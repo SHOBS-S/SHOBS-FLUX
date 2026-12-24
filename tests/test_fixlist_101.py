@@ -170,7 +170,7 @@ class Window(TempData):
         import history_page
         src = open(history_page.__file__, encoding="utf-8").read()
         self.assertNotIn("Every run FLUX makes goes into the history", src)
-        self.assertIn("the Sky nights you save", src)
+        self.assertIn("from the saved nights", src)
 
     def test_credits_page_cites_the_doi(self):
         app = self.app

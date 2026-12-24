@@ -26,8 +26,8 @@ def lookup(_cam):
 
 
 def night_status_words(r):
-    import sky_page
-    return sky_page.night_status(r)
+    import sky_words
+    return sky_words.night_status(r)
 
 
 def night(**kw):

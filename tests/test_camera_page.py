@@ -43,7 +43,7 @@ class TestCameraPage(TempData):
         import shobs_profile as sp
         app = self.app
         app.show_page(1)
-        self.assertEqual(app.title_var.get(), "Camera")
+        self.assertEqual(app.title_var.get(), "Add data")
         page = app.camera_page
         folder = self.path("ladder")
         synth_bench.make_ladder(folder, shape=(300, 400))
@@ -131,9 +131,8 @@ class TestCameraPage(TempData):
         import shobs_profile as sp
         import spec_editor
         app = self.app
-        app.show_page(3)
-        app.profiles_page.spec_curves()
-        dlg = app.profiles_page.spec_dialog
+        app.spec_curves()
+        dlg = app.spec_dialog
         self.assertTrue(any("built in" in lab for lab, _p, _d in dlg.items))
         # change a built-in curve: saved as the user's own copy
         dlg.curve_var.set(spec_editor.CURVES[4][1])

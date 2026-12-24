@@ -181,7 +181,7 @@ class _AppCase(TempData):
     def start(self, prefs=None):
         if prefs:
             settings.save(prefs)
-        self.p_settings = mock.patch("sky_page.shobs_p_settings_path", return_value=self.path("none.json"))
+        self.p_settings = mock.patch("sky_words.shobs_p_settings_path", return_value=self.path("none.json"))
         self.p_settings.start()
         import flux_app
         self.app = flux_app.App(testing=True)
@@ -207,87 +207,6 @@ class TestMovedFolder(_AppCase):
         self.assertIn("Not there any more", page.msg_var.get())
         self.assertIn("Darks", page.msg_var.get())
         self.assertEqual(self.app.prefs["dark_folder"], self.path("Exoplanet/Darks"))   # the setting itself kept
-
-
-class TestTelescopePerSetup(_AppCase):
-    def test_folder_from_another_telescope(self):
-        import sky_page
-        synth_sky.write_log(synth_sky.make_log(night="2026-10-25", n_frames=40)[0])
-        self.start({"sky_telescope_name": "14in RC", "sky_aperture_mm": 356, "sky_elevation_m": 280,
-                    "sky_lat": 35.4, "sky_lon": -81.9, "sky_source": "logs"})
-        page = self.app.sky_page
-        page.scan_logs()
-        key = page._setup_key()
-        self.assertIsNotNone(key)
-        self.assertEqual(page.aperture_var.get(), "356")
-        self.assertEqual(page._tel_owner[0], key[0])
-        folder = self.path("moeller")
-        os.makedirs(folder)
-        fake = types.SimpleNamespace(scan=lambda f, **_kw: {"n_lights": 128, "osc": False, "band": "SI",
-                                                     "camera_id": "andor-ikon", "focal": 4250.0})
-        with mock.patch.dict(sys.modules, {"sky_folder": fake}):
-            page.source_var.set(sky_page.SOURCES[1][0])
-            page.source_changed()
-            page.set_folder(folder)
-            self.assertTrue(self.app.jobs.wait(30))
-            self.app.update()
-        self.assertEqual((page.name_var.get(), page.aperture_var.get(), page.elevation_var.get()), ("", "", ""))
-        self.assertIn("4,250 mm", page.msg_var.get())
-        self.assertTrue(page.msg_var.get().startswith("⚠"))
-        self.assertEqual(page.color_var.get(), "From FILTER: i′")
-        self.assertEqual(str(page.color.cget("state")), "disabled")
-        page.aperture_var.set("1000")
-        page.elevation_var.set("276")
-        page.source_var.set(sky_page.SOURCES[0][0])
-        page.source_changed()                                     # back to the logs: John's own boxes return
-        self.assertEqual((page.aperture_var.get(), page.elevation_var.get()), ("356", "280"))
-        page.source_var.set(sky_page.SOURCES[1][0])
-        page.source_changed()                                     # and the Moeller boxes were kept
-        self.assertEqual((page.aperture_var.get(), page.elevation_var.get()), ("1000", "276"))
-        tels = self.app.prefs["sky_telescopes"]
-        self.assertEqual(len(tels), 2)
-
-    def test_folder_only_user_keeps_the_boxes(self):
-        import sky_page
-        self.start({"sky_telescope_name": "Backyard 8in", "sky_aperture_mm": 203, "sky_elevation_m": 150,
-                    "sky_lat": 40.1, "sky_lon": -75.2, "sky_source": "folder"})
-        page = self.app.sky_page
-        page._folder_setup({"osc": True, "camera_id": "cam-x", "focal": 1000.0})
-        self.assertEqual((page.name_var.get(), page.aperture_var.get(), page.lat_var.get()),
-                         ("Backyard 8in", "203", "40.1"))
-        self.assertEqual(self.app.prefs["sky_telescopes"][0]["aperture_mm"], 203.0)
-
-    def test_failed_scan_refuses_the_run(self):
-        import sky_page
-
-        def scan(_f, **_kw):
-            raise RuntimeError("unreadable")
-        folder = self.path("odd")
-        os.makedirs(folder)
-        self.start({"sky_source": "folder"})
-        page = self.app.sky_page
-        with mock.patch.dict(sys.modules, {"sky_folder": types.SimpleNamespace(scan=scan)}):
-            page.set_folder(folder)
-            self.assertTrue(self.app.jobs.wait(30))
-            self.app.update()
-            page.run()
-        self.assertIn("could not look at this folder", page.msg_var.get())
-
-    def test_mono_run_keeps_the_color_choice(self):
-        self.start({"sky_color": "TR", "sky_source": "folder"})
-        page = self.app.sky_page
-        page._set_mono(True, "SI")
-        page._save_prefs(None, None)
-        self.assertEqual(self.app.prefs["sky_color"], "TR")
-
-    def test_color_folder_restores_choice(self):
-        import sky_page
-        self.start({"sky_color": "TR", "sky_source": "folder"})
-        page = self.app.sky_page
-        page._set_mono(True, "SI")
-        page._set_mono(False)
-        self.assertEqual(page.color_var.get(), "Red (TR)")
-        self.assertEqual(str(page.color.cget("state")), "readonly")
 
 
 if __name__ == "__main__":

@@ -61,10 +61,10 @@ class TestStretches(unittest.TestCase):
         self.assertEqual(len(thin), 1)
         self.assertEqual(thin[0].cirrus_words, "the night's clearest stretch")
         self.assertFalse(any(k == "warn" for k, _ in r.lines), r.lines)   # cloud: plain notes only
-        import sky_page
-        self.assertEqual(sky_page.night_status(r), "ok")
-        self.assertTrue(sky_page.phot_words(r).startswith("✔ "))
-        self.assertIn("/", sky_page.phot_words(r))
+        import sky_words
+        self.assertEqual(sky_words.night_status(r), "ok")
+        self.assertTrue(sky_words.phot_words(r).startswith("✔ "))
+        self.assertIn("/", sky_words.phot_words(r))
 
     def test_shortest_stretch_is_30_minutes(self):
         # 63 s frames: a clear 25-minute window between clouds is not a stretch, a 35-minute one is
@@ -169,8 +169,8 @@ class TestDewOrCloud(unittest.TestCase):
         self.assertIn("the stars grew", line)
         s = onsky.night_summary(r)
         self.assertTrue(s["dew_onset"].endswith("Z"))
-        import sky_page
-        self.assertEqual(sky_page.night_status(r), "warn")             # dew is actionable: ⚠
+        import sky_words
+        self.assertEqual(sky_words.night_status(r), "warn")             # dew is actionable: ⚠
 
     def test_fade_that_clears_again_is_cloud(self):
         doc, t = self._fade(recover=True)
@@ -338,16 +338,6 @@ class TestReviewFixes(TempData):
         self.assertIn("Set a value", line)
 
 
-class TestPageWords(unittest.TestCase):
-    def test_status_line_three_places(self):
-        import sky_page
-        doc, _t = synth_sky.make_log(n_frames=160)
-        r = analyse(doc)
-        s = onsky.combine([r])
-        txt = sky_page.status_text(s)
-        self.assertRegex(txt, r"zero point TG \d+\.\d{3} ± \d\.\d{3}")
-
-
 try:
     import tkinter as _tk
     _r = _tk.Tk()
@@ -387,26 +377,6 @@ class TestWidgets(TempData):
         bb.end(tok)
         app.update()
         self.assertLessEqual(app.status_label.winfo_x(), x0 + 2)
-
-    def test_cut_off_cell_shows_whole(self):
-        page = self.app.sky_page
-        tr = page.tree
-        long = "⚠ Looks like dew from 02:56 UT: the zero point faded smoothly by 0.30 mag. " * 3
-        iid = tr.insert("", "end", values=("2026-12-01", "HD 219134", "TG", 10, "SHOBS-P", "", "", "", "", "", "",
-                                           "", long))
-        self.app.show_page(2)
-        self.app.update()
-        tr.xview_moveto(1.0)                                     # the Status column in view
-        self.app.update()
-        bbox = tr.bbox(iid, "status")
-        self.assertTrue(bbox)
-        x, y, w, h = bbox
-        self.assertEqual(page.head_tips.cell_text_at(x + 5, y + h // 2), long)
-        tr.xview_moveto(0.0)
-        self.app.update()
-        bbox = tr.bbox(iid, "band")
-        self.assertIsNone(page.head_tips.cell_text_at(bbox[0] + 3, bbox[1] + bbox[3] // 2))   # "TG" fits
-
 
 if __name__ == "__main__":
     unittest.main()

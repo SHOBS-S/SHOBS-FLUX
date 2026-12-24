@@ -46,6 +46,8 @@ class TestApp(TempData):
     def test_check_save_and_profiles(self):
         import shobs_profile as sp
         app = self.app
+        self.assertEqual(app.title_var.get(), "Systems")
+        app.show_page(2)
         self.assertEqual(app.title_var.get(), "Check image")
         data, hdr = synth.make_star_frame(shape=(500, 700), stars=synth.star_list((500, 700), 12, 3.0e5))
         p = synth.write_fits(self.path("light.fit"), data, hdr)
@@ -74,11 +76,11 @@ class TestApp(TempData):
         self.assertGreater(n_rows, 3)
         self.assertEqual(int(page.star_tree.cget("height")), min(n_rows, flux_app_rows()))
         # the History list says why, not just the status word
-        app.show_page(4)
-        hist = app.pages[4].tree
+        app.systems_page.trends.refresh()
+        hist = app.systems_page.trends.tree
         status = hist.set(hist.get_children()[0], "status")
         self.assertEqual(status, page.res.summary["worst"] or "✔ ok")
-        app.show_page(0)
+        app.show_page(2)
         # starting profile
         page.save_profile()
         self.assertTrue(app.jobs.wait(120))
@@ -88,8 +90,8 @@ class TestApp(TempData):
         self.assertEqual(sp.validate(sp.load(sp.profile_path("cameras", cam_id))), [])
         self.assertTrue(page.res.cam.profile_path)
         # profiles page: type a linear limit
-        app.show_page(3)
-        pp = app.profiles_page
+        pp = app.systems_page.values
+        pp.refresh()
         self.assertTrue(pp.pick_var.get().startswith("Camera:"))
         iid = next(i for i, path in pp.rec_paths.items() if path[-1] == "linear_limit_adu")
         pp.tree.selection_set(iid)
@@ -119,13 +121,13 @@ class TestApp(TempData):
         for i in range(len(app.pages)):
             app.show_page(i)
             app.update()
-        self.assertIs(app.pages[2], app.sky_page)
-        self.assertIn("on-sky log", app.sky_page.logs_var.get())
+        self.assertIs(app.pages[0], app.systems_page)
+        self.assertIs(app.pages[1], app.add_page)
         app.show_credits()
         app.update()
         self.assertEqual(app.title_var.get(), "Credits and sources")
         app.credits_page.back()
-        self.assertEqual(app.title_var.get(), "History")
+        self.assertEqual(app.title_var.get(), "Check image")
 
 
 if __name__ == "__main__":

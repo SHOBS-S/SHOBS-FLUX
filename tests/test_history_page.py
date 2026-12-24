@@ -38,10 +38,9 @@ class TestHistoryWindow(TempData):
 
     def test_history_page(self):
         app = self.app
-        app.show_page(4)
+        hp = app.systems_page.trends
+        hp.refresh()
         app.update()
-        hp = app.history_page
-        self.assertEqual(app.title_var.get(), "History")
         self.assertTrue(hp.setup_box.get().startswith("14in RC"))
         self.assertTrue(hp.value_box.get().startswith("Zero point at airmass 1"))
         self.assertEqual(len(hp.points), 2)
@@ -89,11 +88,10 @@ class TestHistoryWindow(TempData):
     def test_report_window(self):
         import shobs_profile as sp
         app = self.app
-        app.show_page(4)
-        hp = app.history_page
-        hp.open_report()
+        app.systems_page.open(app.systems_page.systems[0])
+        app.systems_page.report()
         app.update()
-        dlg = hp.report_dialog
+        dlg = app.systems_page.report_dialog
         self.assertTrue(dlg.sys_box.get().startswith("14in RC"))
         dlg.opt_vars["mirror_reflectivity"].set("120%")
         dlg.make(self.path("x.pdf"))
@@ -124,8 +122,8 @@ class TestHistoryWindow(TempData):
     def test_profiles_roll_back(self):
         import shobs_profile as sp
         app = self.app
-        app.show_page(3)
-        pp = app.profiles_page
+        pp = app.systems_page.values
+        pp.refresh()
         pp.pick_var.set(next(n for n in pp.pick.cget("values") if n.startswith("Camera")))
         pp.show()
         pp.roll_back()

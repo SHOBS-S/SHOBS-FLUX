@@ -560,7 +560,7 @@ class TestR8(unittest.TestCase):                                         # Fable
 
     def test_pages_say_through_display(self):
         from tests.base import APP
-        for name in ("camera_page.py", "sky_page.py", "spec_editor.py"):
+        for name in ("camera_page.py", "spec_editor.py"):
             with open(os.path.join(APP, name), encoding="utf-8") as fh:
                 src = fh.read()
             body = src[src.index("    def _say("):][:400]

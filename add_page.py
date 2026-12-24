@@ -28,12 +28,17 @@ from style import px
 
 SOURCES = (("logs", "SHOBS-P's nights"), ("lights", "A folder of lights"), ("bench", "Flats, bias and darks (bench)"))
 ALL, NEW, HIDDEN = "All systems", "New systems only", "Not now"
-ON, OFF, SOME = "☑", "☐", "◪"
 COLORS = (("Green (TG)", "G"), ("Red (TR)", "R"), ("Blue (TB)", "B"))
 
 
 def plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def tick_images(app) -> dict:
+    """{ticked: picture} of the house check box, for a list's rows."""
+    size = px(app, 15)
+    return {on: style.check_image(app, size, on) for on in (False, True)}
 
 
 def number(text: str, what: str, low: float | None = None):
@@ -117,20 +122,22 @@ class AddPage:
             anchor="w", pady=(px(app, 4), px(app, 4)))
         wrap = ttk.Frame(f, style="Card.TFrame")
         wrap.pack(fill=tk.BOTH, expand=True)
-        cols = ("use", "night", "band", "note")
+        cols = ("night", "band", "note")
         self.tree = ttk.Treeview(wrap, columns=cols, show="tree headings", selectmode="browse")
         self.tree.heading("#0", text="System and target")
         self.tree.column("#0", width=px(app, 380), minwidth=px(app, 200))
-        for c, words, w in zip(cols, ("Use", "Night", "Filter", "What it is"), (52, 130, 110, 360)):
+        for c, words, w in zip(cols, ("Night", "Filter", "What it is"), (130, 110, 360)):
             self.tree.heading(c, text=words)
-            self.tree.column(c, width=px(app, w), minwidth=px(app, 40), stretch=c == "note",
-                             anchor="center" if c == "use" else "w")
+            self.tree.column(c, width=px(app, w), minwidth=px(app, 40), stretch=c == "note")
         self.tree.tag_configure("system", background="#e7eef2", font=style.font(10, "bold"))
         self.tree.tag_configure("bad", foreground=style.BAD)
         vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=self.tree.yview)
         self.tree.configure(yscrollcommand=vb.set)
         vb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.boxes = tick_images(app)
+        style.fit_headings(self.tree)
+        self.tips = style.HeadingTips(self.tree, {}, cells=True)
         self.tree.bind("<Button-1>", self._click, add="+")
         self.tree.bind("<space>", lambda _e: self._toggle(self.tree.focus()) or "break")
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._buttons())
@@ -249,18 +256,17 @@ class AddPage:
         tr.delete(*tr.get_children())
         self.rows = {}
         for s in self.shown():
-            tag = "New system" if not s.saved else ""
             open_ = s.id not in closed if s.id in was else (s.saved or len(self.shown()) <= 3)
-            top = tr.insert("", "end", text=f"{s.name}   {plural(len(s.waiting), 'night')}", open=open_,
-                            values=(self._mark(s), "", "", tag), tags=("system",))
+            top = tr.insert("", "end", text=f" {s.name}   {plural(len(s.waiting), 'night')}", open=open_,
+                            image=self._mark(s), values=("", "", self._head(s)), tags=("system",))
             self.rows[top] = s
             for n in s.waiting:
-                iid = tr.insert(top, "end", text=n.target, values=(ON if self.ticked(n) else OFF, display.day(n.night),
-                                                                   n.band, self.note(s, n)))
+                iid = tr.insert(top, "end", text=" " + n.target, image=self.boxes[self.ticked(n)],
+                                values=(display.day(n.night), n.band, self.note(s, n)))
                 self.rows[iid] = n
         for path, why in self.bad:
             newer = why.startswith(onsky.NEWER_WORDS)
-            tr.insert("", "end", text=os.path.basename(path), values=("", "", "", ("⚠ " if newer else "✖ ") + why),
+            tr.insert("", "end", text=os.path.basename(path), values=("", "", ("⚠ " if newer else "✖ ") + why),
                       tags=() if newer else ("bad",))
         self._buttons()
 
@@ -276,12 +282,17 @@ class AddPage:
             bits.append("new filter")
         return ", ".join(bits)
 
-    def _mark(self, s) -> str:
-        on = [self.ticked(n) for n in s.waiting]
-        return ON if all(on) else SOME if any(on) else OFF
+    def _mark(self, s):
+        return self.boxes[all(self.ticked(n) for n in s.waiting)]
+
+    def _head(self, s) -> str:
+        """The system row's own words: new, and how many of its nights are ticked when only some are."""
+        n = sum(self.ticked(x) for x in s.waiting)
+        return ", ".join(([] if s.saved else ["New system"]) + ([f"{n} of {len(s.waiting)} ticked"]
+                                                               if 0 < n < len(s.waiting) else []))
 
     def _click(self, e):
-        if self.tree.identify_column(e.x) == "#1" and self.tree.identify_region(e.x, e.y) == "cell":
+        if "image" in str(self.tree.identify_element(e.x, e.y)):
             self._toggle(self.tree.identify_row(e.y))
 
     def _toggle(self, iid):
@@ -293,8 +304,11 @@ class AddPage:
         for n in nights:
             self.ticks[n.path] = on
         for i, x in self.rows.items():
-            self.tree.set(i, "use", self._mark(x) if isinstance(x, systems.System) else
-                          (ON if self.ticked(x) else OFF))
+            if isinstance(x, systems.System):
+                self.tree.item(i, image=self._mark(x))
+                self.tree.set(i, "note", self._head(x))
+            else:
+                self.tree.item(i, image=self.boxes[self.ticked(x)])
         self._buttons()
 
     def picked(self) -> list:
@@ -590,12 +604,15 @@ class ReviewView:
         self.keep_var = tk.BooleanVar(value=False)
         self.keep_box = ttk.Checkbutton(foot, text="Keep the values you typed yourself (don't replace them)",
                                         variable=self.keep_var, style="Card.TCheckbutton")
-        ttk.Label(foot, text="After you save", style="Section.TLabel").pack(anchor="w")
+        self.find_var = tk.StringVar()
+        self.find = ttk.Label(foot, textvariable=self.find_var, style="Card.TLabel", justify=tk.LEFT)
+        self.after_head = ttk.Label(foot, text="After you save", style="Section.TLabel")
+        self.after_head.pack(anchor="w")
         self.after_var = tk.StringVar()
         after = ttk.Label(foot, textvariable=self.after_var, style="Card.TLabel", justify=tk.LEFT)
         after.pack(anchor="w", fill=tk.X)
         f.bind("<Configure>", lambda e: [w.configure(wraplength=max(200, e.width - px(app, 10)))
-                                         for w in (after, self.msg)], add="+")
+                                         for w in (after, self.msg, self.find)], add="+")
 
         pane = ttk.PanedWindow(f, orient=tk.VERTICAL)
         pane.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
@@ -612,12 +629,12 @@ class ReviewView:
         self.look_btn.pack(side=tk.RIGHT)
         ttk.Label(bar, text="Untick a night to leave it out: the table works itself out again, and the night stays "
                             "waiting.", style="Hint.TLabel").pack(side=tk.LEFT, padx=px(app, 10))
-        self.nights = self._tree(b, (("use", "Use", 52), ("night", "Night", 130), ("band", "Filter", 90),
+        self.nights = self._tree(b, (("night", "Night", 130), ("band", "Filter", 90),
                                      ("status", "What FLUX says of it", 420)), "Target", 260)
         self.nights.bind("<Button-1>", self._click, add="+")
         self.nights.bind("<space>", lambda _e: self._toggle(self.nights.focus()) or "break")
         self.nights.bind("<<TreeviewSelect>>", lambda _e: self._buttons())
-        self.nights.bind("<Double-1>", lambda e: self.look() if self.nights.identify_column(e.x) != "#1" else None)
+        self.nights.bind("<Double-1>", lambda e: self.look() if "image" not in str(self.nights.identify_element(e.x, e.y)) else None)
 
     def _tree(self, parent, cols, first, w0):
         app = self.app
@@ -628,11 +645,13 @@ class ReviewView:
         t.column("#0", width=px(app, w0), minwidth=px(app, 150))
         for c, words, w in cols:
             t.heading(c, text=words)
-            t.column(c, width=px(app, w), minwidth=px(app, 40), anchor="center" if c == "use" else "w")
+            t.column(c, width=px(app, w), minwidth=px(app, 40), anchor="w")
         vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=t.yview)
         t.configure(yscrollcommand=vb.set)
         vb.pack(side=tk.RIGHT, fill=tk.Y)
         t.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        style.fit_headings(t)
+        t.tips = style.HeadingTips(t, {}, cells=True)
         return t
 
     # ---- what is shown
@@ -670,7 +689,8 @@ class ReviewView:
             if key not in groups:
                 groups[key] = tr.insert("", "end", text=systems.filter_words(key) if key else "Between frames",
                                         open=True, tags=("band",))
-            unit = f" ({r['unit']})" if r["unit"] else ""
+            unit = r["unit"].split(" (")[0]                  # "mag (1 e⁻/s)": the plain unit is enough here
+            unit = f" ({unit})" if unit else ""
             typed = " (typed)" if r["now"] and r["now"].get("source") == "user" else ""
             tr.insert(groups[key], "end", text=r["label"] + unit,
                       values=(learn.value_words(r["now"], r["nd"]) + typed, learn.value_words(r["new"], r["nd"]),
@@ -685,17 +705,24 @@ class ReviewView:
             p = learn._norm(d.path)
             r = res.get(p)
             words = "left out: stays waiting" if p in out else (
-                display.text(onsky.night_summary(r)["worst"]) or "used" if r is not None else
+                display.text(b.night_words(r)) if r is not None else
                 "an older log of a night that is there too")
-            iid = self.nights.insert("", "end", text=d.target, values=(OFF if p in out else ON, display.day(d.night),
-                                                                       d.band, words))
+            iid = self.nights.insert("", "end", text=" " + d.target, image=self.page.boxes[p not in out],
+                                     values=(display.day(d.night), d.band, words))
             self.night_rows[iid] = d
             if d is keep:
                 self.nights.selection_set(iid)
         if b.typed():
-            self.keep_box.pack(anchor="w", pady=(0, px(self.app, 6)), before=self.keep_box.master.winfo_children()[1])
+            self.keep_box.pack(anchor="w", pady=(0, px(self.app, 6)), before=self.after_head)
         else:
             self.keep_box.pack_forget()
+        found = b.findings()
+        if found:
+            self.find_var.set(display.text("\n".join(t for _k, t in found)))
+            self.find.configure(style="Warn.TLabel" if any(k == "warn" for k, _t in found) else "Card.TLabel")
+            self.find.pack(anchor="w", fill=tk.X, pady=(0, px(self.app, 6)), before=self.after_head)
+        else:
+            self.find.pack_forget()
         self.after_var.set(self.after_words(b))
         self._buttons()
 
@@ -724,7 +751,7 @@ class ReviewView:
         self.look_btn.configure(state="normal" if can and not self.working else "disabled")
 
     def _click(self, e):
-        if self.nights.identify_column(e.x) == "#1" and self.nights.identify_region(e.x, e.y) == "cell":
+        if "image" in str(self.nights.identify_element(e.x, e.y)):
             self._toggle(self.nights.identify_row(e.y))
 
     def _toggle(self, iid):

@@ -415,8 +415,7 @@ class TestRollbackWords(TempData):
             self.assertNotIn("gain_e_per_adu", text)
             dlg.destroy()
             # the Profiles page names its rows the same way
-            app.show_page(3)
-            pp = app.profiles_page
+            pp = app.systems_page.values
             pp.refresh()
             pp.pick_var.set(next(n for n in pp.pick.cget("values") if n.startswith("Camera")))
             pp.show()

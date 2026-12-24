@@ -361,9 +361,9 @@ class TestWindow(TempData):
     def test_history_status_in_full(self):
         app = self.app
         app.geometry("1000x700")
-        app.show_page(4)
+        hp = app.systems_page.trends
+        hp.refresh()
         app.update()
-        hp = app.history_page
         self.assertTrue(hp.run_rows)
         long = "⚠ Not photometric: the zero point wandered 0.12 mag through the night (thin cloud?) " * 2
         iid = next(iter(hp.run_rows))
