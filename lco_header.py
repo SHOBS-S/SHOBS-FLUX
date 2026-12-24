@@ -4,7 +4,7 @@ LCO's headers say what the apps need, under LCO's own names: OBSTYPE (EXPOSE, BI
 type, LATITUDE / LONGITUD / HEIGHT for the site, GAIN in electrons per ADU (elsewhere GAIN is the camera's gain
 SETTING), CCDXPIXE in meters, no focal length and no aperture. translate() adds the usual keywords beside them. It
 never replaces a usual keyword a frame already has, with three exceptions. FILTER B and R become Johnson B and Cousins R
-(a bare B or R means an imaging filter elsewhere). The sky coordinates (WCS) of a frame LCO has not solved are left out:
+(a bare B or R means an imaging filter elsewhere). The sky coordinates (WCS) of a frame nobody has solved are left out:
 they only say where the telescope was told to point, an arcminute or more off. TELESCOP and INSTRUME get the site:
 
     TELESCOP  0m4-15  ->  LCO ELP 0m4-15
@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import re
 
-VERSION = "1.1"
+VERSION = "1.2"
 
 FRAME_TYPES = {"EXPOSE": "Light Frame", "STANDARD": "Light Frame", "EXPERIMENTAL": "Light Frame",
                "BIAS": "Bias Frame", "DARK": "Dark Frame", "SKYFLAT": "Flat Field", "LAMPFLAT": "Flat Field"}
@@ -61,9 +61,9 @@ def is_reduced(header) -> bool:
 
 
 def is_master(header) -> bool:
-    """True for LCO's own master bias, dark or flat."""
+    """True for LCO's own master bias, dark or flat, and for its bad-pixel mask."""
     h = header or {}
-    return is_lco(h) and (h.get("ISMASTER") is True or (
+    return is_lco(h) and (h.get("ISMASTER") is True or _word(h.get("OBSTYPE")).upper() == "BPM" or (
         is_reduced(h) and _word(h.get("OBSTYPE")).upper() in ("BIAS", "DARK", "SKYFLAT", "LAMPFLAT")))
 
 
@@ -84,10 +84,11 @@ def translate(header: dict) -> dict:
             h["INSTRUME"] = f"{cam} {site} {scope}"
         h["TELESCOP"] = f"LCO {site} {scope}"
     kind = FRAME_TYPES.get(_word(h.get("OBSTYPE")).upper())
-    put("IMAGETYP", f"Master {kind}" if kind and is_master(h) else kind)
+    put("IMAGETYP", f"Master {kind or 'Bad Pixel Mask'}" if is_master(h) else kind)
     if is_reduced(h) and kind == "Light Frame":
         put("CALSTAT", "BDF")                    # bias, dark and flat are done
-    if _num(h.get("WCSERR")) != 0:               # LCO writes WCSERR = 0 when its solution worked
+    # LCO writes WCSERR = 0 when its solution worked; a program that solved the raw frame since leaves its own mark
+    if _num(h.get("WCSERR")) != 0 and h.get("PLTSOLVD") is not True and "A_ORDER" not in h:
         for key in [k for k in h if _WCS.match(str(k))]:
             del h[key]
     h["FILTER"] = FILTERS.get(_word(h.get("FILTER")), h.get("FILTER"))

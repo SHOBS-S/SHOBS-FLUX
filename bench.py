@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import frames as fr
+import lco_header   # 1.4.0 (#10)
 import shobs_profile as sp
 
 LIN_TOL_PCT = 0.5            # the linear limit: the brightest pair still within this many percent of the line
@@ -135,6 +136,9 @@ def scan_folder(folder: str, step=None, bias_folder: str | None = None) -> Scan:
             h = fr.read_header(p)
         except fr.FrameError as exc:
             sc.notes.append(("warn", f"⚠ {os.path.basename(p)} left out: {exc}."))
+            continue
+        if lco_header.is_master(h):   # 1.4.0 (#10): counts in electrons, another setting
+            sc.notes.append(("info", f"{os.path.basename(p)} left out: a master file made by LCO."))
             continue
         nx, ny = fr.hfloat(h, "NAXIS1"), fr.hfloat(h, "NAXIS2")
         shape = (int(ny), int(nx)) if nx and ny else None

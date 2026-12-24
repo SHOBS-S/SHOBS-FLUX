@@ -286,6 +286,8 @@ def scan(folder: str, site: dict | None = None) -> dict:
     focal = float(focals[len(focals) // 2]) if focals else None
     lines = [("info", f"{len(lights)} light frame{'s' if len(lights) != 1 else ''} of {target} from {cam} "
                       f"({'color, ' + bayer if osc else 'mono'})" + (f", night of {night}" if night else "") + ".")]
+    if lco_header.strip_words(heads[0]):   # 1.4.0 (#10)
+        lines.append(("info", lco_header.strip_words(heads[0])))
     if others:
         lines.append(("info", "Not used: " + ", ".join(f"{n} {k}" for k, n in sorted(others.items())) + "."))
     if not osc and len(bands) > 1:
@@ -800,6 +802,8 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
         # ADU; this 12- or 14-bit camera's file steps by step0. The profile's read noise and linear limit are kept.
         nums = onsky.camera_numbers(cam, color, key0.get("e_per_adu"), step0)
         gain = nums["gain"]
+    if lco_header.strip_words(f0.header):   # 1.4.0 (#10)
+        L.append(("info", lco_header.strip_words(f0.header)))
     precal = _calibrated(f0.header, f0.history, f0.float_samples)
     if precal:
         L.append(("warn", "⚠ These frames were calibrated by other software (the header says so): their flux scale "

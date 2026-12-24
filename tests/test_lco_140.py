@@ -14,7 +14,7 @@ import onsky
 import shobs_profile as sp
 import sky_folder
 
-SHA = "1a21fabbfa4ad470b1a8765c8ff2335a6ed16f2aa4569d32fefdf513de0a214c"
+SHA = "8dd6d1845f248d78ca520a747e7320b983a18f3fb4de0f563296169f466ddefc"
 
 
 class TestHeader(unittest.TestCase):
@@ -46,7 +46,7 @@ class TestHeader(unittest.TestCase):
         self.assertNotIn("APTDIA", old)                                    # an older 0.4 m Meade: not guessed
 
     def test_values_that_say_nothing(self):
-        h = lco_header.translate(lco.header(GAIN="N/A", CCDATEMP="UNKNOWN", HEIGHT="N/A", PIXSCALE="N/A", OBSTYPE="BPM"))
+        h = lco_header.translate(lco.header(GAIN="N/A", CCDATEMP="UNKNOWN", HEIGHT="N/A", PIXSCALE="N/A", OBSTYPE="GUIDE"))
         for k in ("EGAIN", "CCD-TEMP", "SITEELEV", "FOCALLEN", "IMAGETYP"):
             self.assertNotIn(k, h)
 
@@ -107,6 +107,28 @@ class TestFrames(TempData):
         self.assertFalse(sky_folder.has_wcs(raw))
         self.assertIsNotNone(sky_folder.pointing_of(raw))
         self.assertTrue(sky_folder.has_wcs(fr.read_header(lco.write(self.path("a-e91.fits.fz"), RLEVEL=91, WCSERR=0))))
+
+    def test_bench_leaves_lco_masters_out(self):
+        import bench
+        folder = os.path.dirname(self.path("x"))
+        for i in range(4):
+            lco.write(self.path(f"elp0m400-sq41-20261220-{i:04d}-b00.fits.fz"), OBSTYPE="BIAS", EXPTIME=0.0)
+        lco.write(self.path("elp0m415-sq41-20261220-bias-bin1x1.fits.fz"), OBSTYPE="BIAS", RLEVEL=91, ISMASTER=True, GAIN=1.0)
+        lco.write(self.path("elp0m415-sq41-20260505-bpm-full_frame.fits.fz"), OBSTYPE="BPM")
+        sc = bench.scan_folder(folder)
+        self.assertEqual((len(sc.frames), sum("made by LCO" in t for _k, t in sc.notes)), (4, 2))
+        self.assertFalse(any("camera setting" in t for t in sc.problems))
+
+    def test_a_strip_that_stays_is_said(self):
+        lco.write(self.path("a-e00.fits.fz"))
+        h = lco_header.translate(lco.header(TRIMSEC="[25:200,1:112]", NAXIS1=200, NAXIS2=120))
+        self.assertIn("overscan strip", lco_header.strip_words(h))
+        self.assertIs(lco_header.trim_header(h), h)
+
+    def test_a_frame_someone_solved_keeps_its_solution(self):
+        self.assertIn("CRVAL1", lco_header.translate(lco.header(PLTSOLVD=True)))
+        self.assertIn("CRVAL1", lco_header.translate(lco.header(A_ORDER=2)))
+        self.assertNotIn("CRVAL1", lco_header.translate(lco.header()))
 
     def test_a_reduced_frame_counts_as_calibrated(self):
         f = fr.read_frame(lco.write(self.path("a-e91.fits.fz"), RLEVEL=91, GAIN=1.0))

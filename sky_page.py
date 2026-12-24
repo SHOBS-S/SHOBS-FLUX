@@ -323,9 +323,6 @@ class SkyPage:
         # another telescope never runs with this one's aperture and site. Older settings had one set: it belongs to
         # the logs setup last run.
         self._tel_owner = None           # (camera id, focal mm) the boxes hold now
-        was = prefs.get("sky_tel_owner")   # 1.4.0 (#10): whose values the boxes were saved with, so a network
-        if isinstance(was, (list, tuple)) and len(was) == 2 and was[0]:   # telescope's are never taken for yours
-            self._tel_owner = (str(was[0]), sp._finite(was[1]) or None)
         self._folder_info = None         # the folder scan (camera id, focal, mono or color)
         self._mono = False
         self._scan_failed = None         # a folder whose look failed: its telescope is not known
@@ -342,6 +339,16 @@ class SkyPage:
                                                 "aperture_mm": prefs.get("sky_aperture_mm"),
                                                 "elevation_m": prefs.get("sky_elevation_m"),
                                                 "lat": prefs.get("sky_lat"), "lon": prefs.get("sky_lon")})
+        # 1.4.0 (#10): whose values the boxes were saved with, so a network telescope's are never taken for yours. The
+        # boxes then show that setup's own saved values: blanks stay blank, never filled from SHOBS-P's settings.
+        was = prefs.get("sky_tel_owner")
+        if isinstance(was, (list, tuple)) and len(was) == 2 and was[0]:
+            e = tel_entry(prefs["sky_telescopes"], str(was[0]), sp._finite(was[1]) or None)
+            if e is not None:
+                self._tel_owner = (str(was[0]), sp._finite(was[1]) or None)
+                for k, var in self._vars().items():
+                    var.set((e.get(k) or "") if k == "name" else _num(e.get(k)))
+                self.frames_are_var.set(FRAMES_WORDS.get(e.get("frames_are"), FRAMES_ARE[0][0]))
         self.setup_var = tk.StringVar()
         self.logs_var = tk.StringVar()
         self.scan_var = tk.StringVar()
