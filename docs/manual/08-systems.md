@@ -33,7 +33,7 @@ The heading gives the system's name, its saved nights and the last of them. **Sy
 | Tab | What it shows |
 |---|---|
 | **Overview** | The telescope and sky numbers SHOBS-SCHED uses, the camera's numbers SHOBS-P and SHOBS-SCHED use, each with where it came from (*30 nights*, *Flats, 9 Nov 2026*, *Header*, *Data sheet*), and the zero point night by night. |
-| **Nights** | Every saved night of this filter, newest first, and what SHOBS-FLUX says of it in a few words: *Used*, *Cloudy, zero point not used*, *Hazy, zero point kept in reserve* (used only when there is no clean night). |
+| **Nights** | Every saved night of this filter, newest first, and what SHOBS-FLUX says of it in a few words: *Used*, *Cloudy, zero point not used*, *Zero point drifted, kept in reserve* (used only when there is no clean night). |
 | **Camera bench** | The camera's numbers with where each came from, its date and the maker's spec. To measure them again: **Add data**, **Flats, bias and darks…** (chapters 5 and 6). |
 | **Trends** | Any value over time, and the runs behind it (chapter 9). |
 | **All values** | Every value of the profile with its source, date and note. |

@@ -719,7 +719,7 @@ class TestNightWords(unittest.TestCase):
                 ("", True, "Used"), ("not photometric: clouds or haze", False, "Cloudy, zero point not used"),
                 ("not photometric: probably thin cloud", False, "Thin cloud, zero point not used"),
                 ("⚠ Not photometric: the zero point moved 0.220 mag", False, "Cloudy, zero point not used"),
-                ("⚠ Marginal: clear for 1.7 of 2.7 h", True, "Hazy, zero point kept in reserve"),
+                ("⚠ Marginal: clear for 1.7 of 2.7 h", True, "Zero point drifted, kept in reserve"),
                 ("⚠ Zero point scale: an older SHOBS-P log", True, "Used. Zero point may be too faint"),
                 ("⚠ Looks like dew from 03:42 UT: the zero point faded", False, "Dew from 03:42 UT, zero point not used"),
                 ("⚠ No zero point: too few frames.", False, "⚠ No zero point: too few frames.")):
@@ -1034,6 +1034,28 @@ class TestPages(Case):
         back.invoke()
         self.assertEqual([len(g.nights) for g in page.groups], [2])
 
+    def test_l1_the_first_nights_are_never_folded(self):
+        import shutil
+        shutil.rmtree(sp.data_dir())
+        log(night="2025-07-04", seed=4, written="2026-10-05T10:00:00-05:00")
+        app = self.open()
+        self.assertEqual([len(g.nights) for g in app.add_page.new_groups()], [1])
+        self.assertNotIn("caught up", self.words(app.add_page.list.body))
+
+    def test_l4_credits_keeps_its_heading(self):
+        app = self.open()
+        app.systems_page.buttons[app.systems_page.systems[0].id].invoke()
+        app.show_credits()
+        app.systems_page.refresh()
+        self.assertEqual(app.title_var.get(), "Credits and sources")
+
+    def test_l3_a_night_set_aside_says_so(self):
+        import systems_page
+        row = {"kind": "onsky", "status": "ok", "summary": json.dumps({"night": "2026-10-18", "target": "x", "worst": "",
+                                                                       "photometric": True})}
+        self.assertEqual(systems_page.night_words(row, {"2026-10-18": "disagrees with the other nights (20.60)"}),
+                         "Zero point set aside: it disagrees with the other nights")
+
     def test_old_nights_are_folded_unless_just_reduced(self):
         log(night="2025-07-04", seed=4, written="2026-11-05T10:00:00-05:00")
         fresh = log(night="2025-07-05", seed=5, written="2026-11-30T10:00:00-05:00")
@@ -1055,9 +1077,14 @@ class TestPages(Case):
         g = next(g for g in page.new_groups() if not g.system.known)
         self.assertIn("New camera name. Is it 14in RC + Andor", page.note(g))
         dlg = add_page.NewSystemDialog(app, g.system, g.nights, page.systems)
-        self.assertEqual(dlg.what.get(), "same")
-        self.assertIn("14in RC + Andor", dlg.same.get())
-        dlg.destroy()
+        self.assertEqual((dlg.what.get(), str(dlg.ok_btn.cget("state"))), ("", "disabled"))      # yours to say
+        dlg.what.set("same")
+        dlg._show()
+        self.assertEqual((dlg.same.get(), str(dlg.ok_btn.cget("state"))), ("14in RC + Andor", "normal"))
+        self.assertIn("(new camera name)", g.system.name)
+        dlg.ok()
+        systems.merge(dlg.answer[1], g.system)
+        self.assertIn("14in RC + Andor", [s.name for s in page.scan()])          # no suffix sticks to it
 
     def test_folder_of_lights_is_written_only_on_save(self):
         doc, _t = synth_sky.make_log(n_frames=40, night="2026-11-07", seed=3, airmass=(1.1, 1.8), run_id="flux-1")

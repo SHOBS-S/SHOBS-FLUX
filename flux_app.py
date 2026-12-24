@@ -1303,7 +1303,7 @@ class App(tk.Tk):
             p.frame.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.credits_page = CreditsPage(self, holder)
         self.credits_page.frame.place(relx=0, rely=0, relwidth=1, relheight=1)
-        self.page_index = None
+        self.page_index, self.on_credits = None, False
 
     def spec_curves(self):
         """The maker's curves, in a window of their own (for the camera of the system that is open)."""
@@ -1319,7 +1319,7 @@ class App(tk.Tk):
             sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
             w, h = int(sw * 0.8), int(sh * 0.82)
             self.geometry(f"{w}x{h}+{(sw - w) // 2}+{max(0, (sh - h) // 3)}")
-            self.minsize(min(w, px(self, 900)), min(h, px(self, 560)))
+            self.minsize(min(w, px(self, 1000)), min(h, px(self, 680)))
         except tk.TclError:
             pass
 
@@ -1327,6 +1327,8 @@ class App(tk.Tk):
         """A sidebar button: Systems is always the list of systems, whichever one was open."""
         if i == 0:
             self.systems_page.show_list()
+        elif i == 1:
+            self.add_page.show_source("logs")
         self.show_page(i)
 
     def show_waiting(self, n: int):
@@ -1334,7 +1336,7 @@ class App(tk.Tk):
         self.step_buttons[1].configure(text=f"2   {PAGES[1]} ({n})" if n else f"2   {PAGES[1]}")
 
     def show_page(self, i: int):
-        self.page_index = i
+        self.page_index, self.on_credits = i, False
         page = self.pages[i]
         page.frame.tkraise()
         self.title_var.set(PAGES[i])
@@ -1355,6 +1357,7 @@ class App(tk.Tk):
                 settings.log("redisplay: " + traceback.format_exc())
 
     def show_credits(self):
+        self.on_credits = True
         self.credits_page.frame.tkraise()
         self.title_var.set(CreditsPage.title)
         self.subtitle_var.set(CreditsPage.subtitle)

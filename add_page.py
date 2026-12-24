@@ -32,6 +32,7 @@ from row_list import RowList
 from style import px
 
 OTHERS = (("lights", "A folder of lights"), ("bench", "Flats, bias and darks"))
+WIDE = 860                                          # px at 100 %: room for a line with both buttons side by side
 COLORS = (("Green (TG)", "G"), ("Red (TR)", "R"), ("Blue (TB)", "B"))
 
 
@@ -142,6 +143,14 @@ class AddPage:
             self.other_btns[key] = b
         self.list = RowList(app, f)
         self.list.pack(fill=tk.BOTH, expand=True)
+        self._wide = None
+
+        def fit(e):                                 # laid out again only when it turns narrow or wide
+            now = e.width >= px(app, WIDE)
+            if self._wide is not None and now != self._wide:
+                app.after_idle(self.fill)
+            self._wide = now
+        self.list.canvas.bind("<Configure>", fit, add="+")
         return f
 
     # ---- a folder of lights
@@ -258,10 +267,12 @@ class AddPage:
     def group(self) -> list:
         """The list's lines: each system's new nights, then what is folded under Older nights."""
         aside, now = systems.load_aside(), time.time()
+        first = not any(s.saved for s in self.systems)         # nothing saved yet: every night is worth a look
         out = []
         for older in (False, True):
             for s in self.systems:
-                nights = [n for n in s.waiting if n.older(aside, now) == older]
+                nights = [n for n in s.waiting
+                          if (n.key in aside if first else n.older(aside, now)) == older]
                 if nights:
                     out.append(Group(s, nights, older))
         return out
@@ -293,8 +304,6 @@ class AddPage:
         self.buttons = {}
         body = li.body
         body.columnconfigure(4, weight=1)
-        body.columnconfigure(0, minsize=s(270))
-        body.columnconfigure(2, minsize=s(200))
         row = 0
         if self._loading:
             li.label(body, "Looking at your nights…", style="Section.TLabel").grid(row=0, column=0, columnspan=6, sticky="w",
@@ -308,7 +317,8 @@ class AddPage:
             card.grid(row=0, column=0, columnspan=6, sticky="ew")
             tk.Label(card, text="You're all caught up.", bg="#eef4f7", fg=style.SIDE, font=style.font(15, "bold")).pack(
                 anchor="w", padx=s(20), pady=(s(18), 0))
-            tk.Label(card, text="When SHOBS-P finishes a night, it shows up here.", bg="#eef4f7", fg=style.TEXT).pack(
+            tk.Label(card, text="When SHOBS-P finishes a night, it shows up here." + (
+                     " The older nights below are there if you want them." if old else ""), bg="#eef4f7", fg=style.TEXT).pack(
                 anchor="w", padx=s(20), pady=(s(4), s(18)))
             row = 1
         self.older_btn = None
@@ -338,6 +348,9 @@ class AddPage:
         app, li, body = self.app, self.list, self.list.body
         s = lambda n: px(app, n)
         aside = systems.load_aside()
+        wide = li.canvas.winfo_width() >= s(WIDE)               # narrow: the two buttons one above the other
+        body.columnconfigure(0, minsize=s(270) if wide else 0)
+        body.columnconfigure(2, minsize=s(200) if wide else 0)
         for g in groups:
             k = len(g.nights)
             left = ttk.Frame(body, style="Card.TFrame")
@@ -350,7 +363,7 @@ class AddPage:
                 pad = (s(9) if i == 0 else s(2), s(9) if i == k - 1 else s(2))
                 for c, t in enumerate((display.day(n.night), n.target, "No filter" if n.band == "CV" else n.band,
                                        plural(n.frames, "frame") + (", reduced again" if n.again else "")), 1):
-                    li.label(body, t, 0.2 if c == 2 else 0, style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
+                    li.label(body, t, 0 if c in (1, 3) else 0.2 if wide else 0.16, style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
                         row=row + i, column=c, sticky="nw", padx=(s(12), s(4)), pady=pad)
                 body.rowconfigure(row + i, weight=0)
             right = ttk.Frame(body, style="Card.TFrame")
@@ -361,8 +374,9 @@ class AddPage:
             go = (ttk.Button if g.older else style.green_button)(right, text="Review and add",
                                                                  command=lambda g=g: self.review_group(g))
             if not g.older or back:
-                no.pack(side=tk.RIGHT, padx=(s(8), 0))
-            go.pack(side=tk.RIGHT)
+                no.pack(side=tk.RIGHT if wide else tk.BOTTOM, fill=tk.X, padx=(s(8), 0) if wide else 0,
+                        pady=0 if wide else (s(4), 0))
+            go.pack(side=tk.RIGHT if wide else tk.TOP, fill=tk.X)
             self.buttons[g.id] = (go, no)
             row += k
             li.rule(row, 6)
@@ -633,16 +647,17 @@ class AddPage:
         self.chooser.tkraise()
         self.refresh()
 
-    def finished(self, n: int, last):
+    def finished(self, n: int, last, trouble: str = ""):
         """All gone through: back to the list, for the next system. Open it shows the one just saved."""
         self.refresh()
         self.show_source("logs")
         self.chooser.tkraise()
         if last is not None:
-            self.say(f"✔ {plural(n, 'night')} added to {last.name}.")
+            self.say(f"⚠ {last.name} was saved, with a problem: {trouble}." if trouble else
+                     f"✔ {plural(n, 'night')} added to {last.name}.")
             self.last = last
             self.open_btn.pack(side=tk.RIGHT)
-            self.app.set_status(f"✔ {plural(n, 'night')} added.")
+            self.app.set_status("⚠ Saved, with a problem." if trouble else f"✔ {plural(n, 'night')} added.")
 
     def open_saved(self):
         if self.last is not None:
@@ -663,6 +678,7 @@ class ReviewView:
         self.at = 0
         self.n_saved = 0
         self.last = None
+        self.trouble = ""                           # what went wrong after a profile was written
         self.night_rows: dict = {}
         self.working = False
         self.frame = f = ttk.Frame(page.frame, style="Card.TFrame")
@@ -676,7 +692,11 @@ class ReviewView:
         self.back_btn.pack(side=tk.RIGHT)
         self.head_var, self.where_var, self.step_var = tk.StringVar(), tk.StringVar(), tk.StringVar()
         ttk.Label(top, textvariable=self.head_var, style="Title.TLabel").pack(anchor="w")
-        ttk.Label(top, textvariable=self.where_var, style="Card.TLabel").pack(anchor="w")
+        where = ttk.Label(top, textvariable=self.where_var, style="Card.TLabel", justify=tk.LEFT)
+        where.pack(anchor="w")
+        top.bind("<Configure>", lambda e: where.configure(wraplength=max(
+            px(app, 160), e.width - px(app, 24) - sum(b.winfo_reqwidth() + px(app, 8) for b in (
+                self.save_btn, self.skip_btn, self.back_btn)))), add="+")
         ttk.Label(f, textvariable=self.step_var, style="Hint.TLabel").pack(anchor="w", pady=(px(app, 4), 0))
         self.msg_var = tk.StringVar()
         self.msg = ttk.Label(f, textvariable=self.msg_var, style="Card.TLabel", justify=tk.LEFT)
@@ -746,6 +766,7 @@ class ReviewView:
 
     def open(self, batches: list, message: str = ""):
         self.list, self.at, self.n_saved, self.last = list(batches), 0, 0, None
+        self.trouble = ""
         self.keep_var.set(False)
         self.show()
         self.say(message)
@@ -901,7 +922,7 @@ class ReviewView:
                 self.app.set_status("⚠ Saved, with a problem." if b.saved else "✖ Not saved.")
                 self._buttons()
                 if b.saved:
-                    self.last = b
+                    self.last, self.trouble = b, str(exc)
                 return
             self.n_saved += got["nights"]
             self.last = b
@@ -915,7 +936,7 @@ class ReviewView:
     def next(self, message: str):
         self.at += 1
         if self.at >= len(self.list):
-            self.page.finished(self.n_saved, self.last)
+            self.page.finished(self.n_saved, self.last, self.trouble)
             return
         self.show()
         self.say(message)
@@ -943,7 +964,7 @@ class NewSystemDialog(tk.Toplevel):
                              f"{plural(len(nights), 'night')}; change any of them.", style="Hint.TLabel",
                   wraplength=px(app, 620), justify=tk.LEFT).pack(anchor="w")
         like = systems.looks_like(system, all_systems)
-        self.what = tk.StringVar(value="same" if like in saved and like else "new")
+        self.what = tk.StringVar(value="" if like in saved and like else "new")       # a likeness is yours to judge
         ttk.Radiobutton(body, text="This is a new system", value="new", variable=self.what, style="Card.TRadiobutton",
                         command=self._show).pack(anchor="w", pady=(px(app, 10), 0))
         ttk.Radiobutton(body, text="It is the same as one I have", value="same", variable=self.what,
@@ -969,6 +990,9 @@ class NewSystemDialog(tk.Toplevel):
         self.ok_btn.pack(side=tk.LEFT)
         ttk.Button(btns, text="Cancel", command=self.cancel).pack(side=tk.LEFT, padx=px(app, 8))
         self.bind("<Escape>", lambda _e: self.cancel())
+        if not self.what.get():
+            self.msg_var.set(f"The telescope and the make of camera match {like.name}. Say which it is: a new system, or "
+                             "that one under a new camera name.")
         self._show()
 
     def _new_boxes(self, nights, known):
@@ -1026,6 +1050,10 @@ class NewSystemDialog(tk.Toplevel):
                                                                  pady=(px(app, 6), 0))
 
     def _show(self):
+        self.ok_btn.configure(state="normal" if self.what.get() else "disabled")
+        if not self.what.get():
+            return
+        self.msg_var.set("")
         new = self.what.get() == "new"
         (self.same_box if new else self.new_box).pack_forget()
         (self.new_box if new else self.same_box).pack(anchor="w", fill=tk.X)

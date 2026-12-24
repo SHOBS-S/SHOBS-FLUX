@@ -245,7 +245,7 @@ def merge(keep: "System", other: "System") -> None:
     """other's telescope + camera names are keep's from now on. No profile file is changed."""
     rows = load_registry(strict=True)
     row = _entry(rows, keep.members)
-    name = row["name"] or keep.name
+    name = row["name"]                              # none given: still worked out from its profiles
     rows = [r for r in rows if r is not row and not any(_member_of(r, m["camera"], m["focal"]) for m in other.members)]
     new = {"name": name, "members": []}
     for m in list(row["members"]) + [dict(m, **{"from": m.get("from") or other.name}) for m in other.members]:
@@ -773,9 +773,13 @@ def _find_renames(runs: list, systems: list["System"], where, renamed: dict) -> 
 
 
 def _tell_apart(systems: list[System]) -> None:
-    """Two systems never show one name: a worked-out name that is used twice gets its focal length."""
+    """Two systems never show one name: a worked-out name that is used twice gets its focal length. A stranger that looks
+    like a saved system says so, and the saved one keeps its name."""
     seen: dict = {}
     for s in systems:
+        like = looks_like(s, systems)
+        if like is not None and not s.named and s.name.casefold() == like.name.casefold():
+            s.name += " (new camera name)"
         seen.setdefault(s.name.casefold(), []).append(s)
     for same in seen.values():
         if len(same) > 1:

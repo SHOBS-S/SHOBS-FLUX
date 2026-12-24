@@ -40,12 +40,12 @@ it: *New system*, *New filter for this system*, or *New for this system: gain 12
 - **Not now** moves the nights listed there under **Older nights**. The next night of that telescope still shows up.
 - **Re-runs:** only the newest log of each night, star and filter is listed.
 
-When nothing is left it says *You're all caught up.* The number beside **Add data** in the sidebar is how many systems
+When nothing new is left it says *You're all caught up.* The number beside **Add data** in the sidebar is how many systems
 have new nights to review.
 
 **Older nights** is folded; press it to open it. It holds the nights shot more than 30 days ago (unless SHOBS-P finished
 them in the last week), the nights you put on **Not now** (**Put back** lists them again), and saved nights you only
-**reduced again**: add one of those, and its new log takes the old one's place. Beside other nights, a night reduced again
+**reduced again** (until your first save, only what you put on **Not now** is folded): add a night reduced again, and its new log takes the old one's place. Beside other nights, a night reduced again
 starts unticked on the next screen.
 
 A log that cannot be read is listed with ✖ and why. A log written by a newer SHOBS-P than this SHOBS-FLUX can read says
@@ -113,7 +113,7 @@ only the first time: later nights go straight to that system.
 **It is the same as one I have**: choose this when a capture program or driver changed the camera's name, so your own
 telescope turns up as a stranger. Pick the system it really is. SHOBS-FLUX remembers both names, and nights of either go
 to that system from now on. When the telescope and the make of camera match a system you have, the list says
-*New camera name. Is it …?* and this choice is already picked; check that it is right.
+*New camera name. Is it …?* and the window waits for you to say which it is.
 
 ## What will change
 

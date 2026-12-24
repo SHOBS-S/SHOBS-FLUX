@@ -54,17 +54,22 @@ def camera_from(key: str, rec) -> str:
     return words + (f", {display.day(rec['date'])}" if (rec or {}).get("date") and src in ("measured", "user") else "")
 
 
-def night_words(row: dict) -> str:
-    """What FLUX made of a saved night, in a few plain words (Look at this night has the whole of it)."""
+def night_words(row: dict, aside: dict | None = None) -> str:
+    """What FLUX made of a saved night, in a few plain words (Look at this night has the whole of it). aside: the nights
+    whose zero point the last save set aside, {"night star" or night: why}."""
+    s = history._summary(row)
+    why = (aside or {}).get(f"{s.get('night')} {s.get('target')}") or (aside or {}).get(s.get("night")) or ""
+    if why.startswith("disagrees"):
+        return "Zero point set aside: it disagrees with the other nights"
     t = display.text(history.status_text(row)).strip()
     low = t.lower().lstrip("✔⚠✖ ")
-    clear = history._summary(row).get("photometric")
+    clear = s.get("photometric")
     if low in ("", "ok", "used"):
         return "Used"
     if low.startswith("not photometric"):
         return ("Thin cloud" if "thin cloud" in low else "Cloudy") + ", zero point not used"
     if low.startswith("marginal"):
-        return "Hazy, zero point kept in reserve"
+        return "Zero point drifted, kept in reserve"
     if low.startswith("zero point scale"):
         return ("Used. " if clear else "Zero point not used. ") + "Zero point may be too faint"
     m = re.match(r"looks like dew from (\S+ ut)", low)
@@ -183,8 +188,10 @@ class SystemsPage:
                            ("Merge with another…", self.merge), ("Undo a merge…", self.separate),
                            ("Copy for AstroImageJ / EXOTIC / HOPS…", self.copy_for_tools)):
             b = ttk.Button(acts, text=words, command=cmd)
-            b.pack(side=tk.LEFT, padx=(0, px(app, 8)))
             self.actions[words] = b
+        self._flowed = None
+        acts.bind("<Configure>", lambda e: self._flow(acts, e.width))
+        self._flow(acts, 10 ** 6)
         nb = ttk.Notebook(f)
         nb.pack(fill=tk.BOTH, expand=True, pady=(px(app, 6), 0))
         self.nb = nb
@@ -205,6 +212,29 @@ class SystemsPage:
         self.values.on_saved = self.refresh
         nb.bind("<<NotebookTabChanged>>", lambda _e: self.show_tab())
         f.bind("<Configure>", lambda e: self.msg.configure(wraplength=max(200, e.width - px(app, 10))), add="+")
+
+    def _flow(self, bar, width: int):
+        """The buttons along the bottom, on a second line when the window is narrow."""
+        gap, x, row, col, at = px(self.app, 8), 0, 0, 0, []
+        for b in self.actions.values():
+            w = b.winfo_reqwidth() + gap
+            if x and x + w > width:
+                x, row, col = 0, row + 1, 0
+            at.append((row, col))
+            x, col = x + w, col + 1
+        if at == self._flowed:
+            return
+        self._flowed = at
+        lines: dict = {}
+        for w in bar.winfo_children():
+            if isinstance(w, ttk.Frame):
+                w.destroy()
+        for b, (r, _c) in zip(self.actions.values(), at):
+            if r not in lines:
+                lines[r] = ttk.Frame(bar, style="Card.TFrame")
+                lines[r].pack(fill=tk.X, pady=(0 if r == 0 else px(self.app, 4), 0))
+            b.pack(in_=lines[r], side=tk.LEFT, padx=(0, gap))
+            b.lift()
 
     def _table(self, parent, cols, height=7):
         t = ttk.Treeview(parent, columns=[c for c, _w, _n in cols[1:]], show="tree headings", height=height,
@@ -259,9 +289,14 @@ class SystemsPage:
         t.tag_configure("off", foreground="#8a969c")
         vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=t.yview)
         hb = ttk.Scrollbar(wrap, orient=tk.HORIZONTAL, command=t.xview)
-        t.configure(yscrollcommand=vb.set, xscrollcommand=hb.set)
-        hb.pack(side=tk.BOTTOM, fill=tk.X)
+        def across(a, b):                           # only there when something is cut off
+            hb.set(a, b)
+            if float(a) > 0 or float(b) < 1:
+                hb.pack(side=tk.BOTTOM, fill=tk.X, before=vb)
+            else:
+                hb.pack_forget()
         vb.pack(side=tk.RIGHT, fill=tk.Y)
+        t.configure(yscrollcommand=vb.set, xscrollcommand=across)
         t.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         t.bind("<<TreeviewSelect>>", lambda _e: self._night_buttons())
         t.bind("<Double-1>", lambda _e: self.look())
@@ -304,7 +339,7 @@ class SystemsPage:
     def _title(self):
         """The page's heading: the system that is open, or Systems."""
         from flux_app import PAGES, SUBTITLES
-        if self.app.page_index != 0:
+        if self.app.page_index != 0 or self.app.on_credits:
             return
         s = self.system() if self.opened else None
         if s is None:
@@ -497,6 +532,13 @@ class SystemsPage:
         return [r for r in history.recent_runs(100000, "onsky", removed=True) if r["run_key"] in mine
                 and str(history._summary(r).get("band") or "").upper() == self.filter()]
 
+    def _set_aside(self, st) -> dict:
+        """The nights whose zero point the setting's last save left out, and why (this filter)."""
+        key = ((st.system_doc or {}).get("learning") or {}).get("last_onsky_run") if st else None
+        rows = history._rows("SELECT summary FROM runs WHERE run_key = ?", (key,)) if key else []
+        band = ((history._summary(rows[0]) if rows else {}).get("bands") or {}).get(self.filter()) or {}
+        return {str(k): str(v) for k, v in (band.get("zp_out") or {}).items()}
+
     def show_nights(self):
         st = self.setting()
         tr = self.night_tree
@@ -504,6 +546,7 @@ class SystemsPage:
         self.night_rows = {}
         rows = sorted(self.runs(), key=lambda r: str(history._summary(r).get("night")), reverse=True)
         seen = set()
+        aside = self._set_aside(st)
         for r in rows:
             s = history._summary(r)
             off = bool(r.get("out"))
@@ -516,7 +559,7 @@ class SystemsPage:
                 v = sp._finite(s.get(k))
                 return "—" if v is None else f"{v:.{nd}f}"
             words = "Taken out of the profile" if off else "An older reduction of this night, not counted" if older \
-                else night_words(r) + (" (off the trends; it still counts in the profile)" if r.get("removed") else "")
+                else night_words(r, aside) + (" (off the trends; it still counts in the profile)" if r.get("removed") else "")
             iid = tr.insert("", "end", text=display.day(s.get("night") or ""), tags=("off",) if off or older else (),
                             values=(s.get("target") or "", r.get("n_frames") or "", num("zp1", 3), num("k", 3),
                                     num("fwhm_arcsec", 2), words))
