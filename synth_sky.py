@@ -1,4 +1,4 @@
-"""Synthetic on-sky logs with known truth, for the Sky page's tests and self-test.
+"""Synthetic on-sky logs with known truth, for the on-sky tests and self-test.
 
 make_log() builds one night as SHOBS-P writes it (format "shobs-onsky-log"; format_version 2 = SHOBS-P 2.3.0 with
 its per-star electrons per unit, 1 = 2.2.19.1–2.2.21 without; flat_factor = the master flat's value at the stars,

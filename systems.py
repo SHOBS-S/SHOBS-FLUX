@@ -159,6 +159,17 @@ def rename(system: "System", name: str) -> None:
     save_registry(rows)
 
 
+def adopt(system: "System", name: str, focal) -> None:
+    """A new system's first save: its name, and the focal length you gave beside the headers'."""
+    rows = load_registry(strict=True)
+    row = _entry(rows, system.members)
+    row["name"], row["not_now"] = name.strip(), False
+    camera = system.members[0]["camera"]
+    if not _member_of(row, camera, focal):
+        row["members"].append({"camera": camera, "focal": sp._finite(focal)})
+    save_registry(rows)
+
+
 def set_not_now(system: "System", hide: bool = True) -> None:
     rows = load_registry(strict=True)
     _entry(rows, system.members)["not_now"] = bool(hide)

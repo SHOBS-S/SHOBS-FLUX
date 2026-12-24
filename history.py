@@ -1,12 +1,12 @@
 """SHOBS-FLUX run history: one SQLite database (flux_runs.sqlite in the SHOBS data folder).
 
 Every run FLUX keeps (a Check image, a bench run, darks, a saved Sky night) is one row in runs, with its inputs and
-results as JSON; every value a run measures is one row in run_values, so the History page (M5) can plot any value
+results as JSON; every value a run measures is one row in run_values, so the Trends tab (M5) can plot any value
 over time and trace it back to its run. SHOBS-P's on-sky log files are recorded in onsky_files when FLUX reads them,
 so no night is counted twice.
 
 The schema has a version (PRAGMA user_version); a newer FLUX adds tables or columns and never drops data.
-Version 2 (FLUX 0.5) adds runs.removed: a run taken off the History page is only marked (it leaves the list and the
+Version 2 (FLUX 0.5) adds runs.removed: a run taken off the Trends tab is only marked (it leaves the list and the
 trend plots, and can be put back), so a log once read is never read again by mistake and nothing is lost."""
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS runs (
     n_frames    INTEGER,
     status      TEXT,                        -- ok / warn / bad / failed
     summary     TEXT,                        -- JSON
-    removed     INTEGER NOT NULL DEFAULT 0   -- 1 = taken off the History page (schema 2)
+    removed     INTEGER NOT NULL DEFAULT 0   -- 1 = taken off the Trends tab (schema 2)
 );
 CREATE INDEX IF NOT EXISTS runs_by_camera ON runs(camera_id, started);
 CREATE TABLE IF NOT EXISTS run_values (
@@ -170,7 +170,7 @@ def mark_onsky_file(path: str, size: int, mtime: float, run_key: str | None = No
 
 
 def recent_runs(limit: int = 50, kind: str | None = None, removed: bool = False) -> list[dict]:
-    """The newest runs first. removed=True also lists the runs taken off the History page."""
+    """The newest runs first. removed=True also lists the runs taken off the Trends tab."""
     try:
         con = connect()
         try:
@@ -240,9 +240,9 @@ def values_for(keys: tuple, profile_ids: list | None = None, limit: int = 2000) 
         return []
 
 
-# ---- the History page (0.5): setups, trend series, removing a run ----------------------------------------------------
+# ---- the Trends tab (0.5): setups, trend series, removing a run ----------------------------------------------------
 
-# What each value is called on the History page and in the system report, in the order the drop-down lists them.
+# What each value is called on the Trends tab and in the system report, in the order the drop-down lists them.
 VALUE_WORDS = {
     "bands.zero_point": "Zero point at airmass 1",
     "bands.zero_point_at_x": "Zero point at the night's airmass",
@@ -265,7 +265,7 @@ VALUE_WORDS = {
     "hot_pixel_ppm": "Hot pixels",
     "glow_e_per_px_s": "Edge glow",
 }
-# How a stored unit is written on the History page and the report ('' = no unit worth showing).
+# How a stored unit is written on the Trends tab and the report ('' = no unit worth showing).
 UNIT_WORDS = {"e-": "e⁻", "e": "e⁻", "e-/ADU": "e⁻/ADU", "e-/px/s": "e⁻/px/s", "arcsec": "″", "″": "″",
               "mag for 1 e-/s": "mag, 1 e⁻/s", "mag/arcsec2": "mag/″²", "mag/airmass": "mag/airmass",
               "Young C_Y": "", "ADU": "ADU", "s": "s", "ppm": "ppm"}
@@ -419,7 +419,7 @@ def _rows(q: str, args=()) -> list[dict]:
 
 
 def setups() -> list[dict]:
-    """Every setup the History page can show: each saved system and camera profile, and any setup the run history
+    """Every setup the Trends tab can show: each saved system and camera profile, and any setup the run history
     knows without a profile. [{"kind": "system"|"camera", "id", "words", "path" or None}], systems first."""
     out: list[dict] = []
     seen_sys: list[str] = []
@@ -544,7 +544,7 @@ def series_points(kind: str, sid: str, key: str | None = None, channel: str | No
 
 
 def set_removed(run_key: str, removed: bool = True) -> bool:
-    """Take a run off the History page (or put it back). Its rows stay in the database, and an on-sky log it read
+    """Take a run off the Trends tab (or put it back). Its rows stay in the database, and an on-sky log it read
     stays known, so the next Sky run does not read that night again. Returns False when it could not be written."""
     try:
         con = connect()
@@ -628,10 +628,10 @@ def remove_unsaved_folder_runs() -> list[dict]:
 # ---- judging older runs again by today's rules (0.5.1) ---------------------------------------------------------------
 #
 # A run's stored values are what the FLUX that logged it made of its data. When the rules change (0.4.1 made a
-# drifting night "marginal"; 0.5 judges a lone night's focus against the setup's own seeing), the History page would
+# drifting night "marginal"; 0.5 judges a lone night's focus against the setup's own seeing), the Trends tab would
 # keep showing the old verdicts. rejudge() reads every run logged before RULES_VERSION again:
 #   on-sky nights  their log (still under ~/.shobs/onsky) goes through today's onsky engine with the rest of its
-#                  setup's nights, exactly as the Sky page reads them; the run's values are REPLACED by the fresh ones
+#                  setup's nights, exactly as Add data reads them; the run's values are REPLACED by the fresh ones
 #                  and the old values and summary are kept in the run's summary under "before_rejudge" (traceable).
 #                  When the log is gone the stored values stay, and their points say "judged by FLUX <version>".
 #   dark runs      gain the read noise their summary measured (read_noise_e, source "darks").
@@ -644,7 +644,7 @@ RULES_VERSION = "1.1.0"
 # 1.1.0: nights judged in photometric stretches (GitHub #5): a night with cloud or dew in part of it gives the zero
 #        point and extinction of its clear stretches; a cloudy night is a plain note, not a ⚠. Every system profile
 #        with on-sky values is then learned again from its setup's logs and saved as a NEW revision (relearn_profiles;
-#        the one before stays in history/, so Roll back on the Profiles page puts it back).
+#        the one before stays in history/, so Roll back on the Systems page puts it back).
 
 
 def _version(text) -> tuple | None:
@@ -754,7 +754,7 @@ def _check_verdict(s: dict, camera_id: str | None) -> tuple[str, str]:
 
 
 def _tel_numbers(cam: str, focal, profile: dict | None) -> tuple:
-    """(aperture mm, site elevation m) for a setup: the Sky page's Telescope boxes saved for it, else the profile's
+    """(aperture mm, site elevation m) for a setup: the on-sky Telescope boxes saved for it, else the profile's
     aperture (the elevation is then not known)."""
     ap = el = None
     try:
@@ -775,7 +775,7 @@ def _tel_numbers(cam: str, focal, profile: dict | None) -> tuple:
 
 
 def _night_status(r) -> str:
-    """ok / warn / bad for one night, as the Sky page records it (1.3.0, FLUX-11: from onsky.py, no Tk)."""
+    """ok / warn / bad for one night, as Add data records it (1.3.0, FLUX-11: from onsky.py, no Tk)."""
     import onsky
     return onsky.night_status(r)
 
@@ -830,7 +830,7 @@ def rejudge(step=None) -> dict:
     if sky_runs:
         if step:
             step(f"Judging {len(sky_runs)} older night{'s' if len(sky_runs) != 1 else ''} by today's rules")
-        try:                                       # as the Sky page: folder-run logs never saved are not context nights
+        try:                                       # as Add data: folder-run logs never saved are not context nights
             import settings
             skip = {str(n).lower() for n in (settings.load().get("sky_scratch_logs") or [])}
         except Exception:
@@ -887,7 +887,7 @@ def rejudge(step=None) -> dict:
 
 def _judge_night(ds, all_logs: list, row: dict, cache: dict):
     """The NightResult for one night's dataset judged with the rest of its setup (newest log per night, the setup's
-    system profile), as the Sky page would today."""
+    system profile), as Add data would today."""
     import onsky
     setup = [d for d in all_logs if _same_setup(d, ds)]
     if not any(d is ds for d in setup):
@@ -1007,7 +1007,7 @@ def relearn_needed() -> list[str]:
 
 
 def relearn_profiles(step=None) -> list[dict]:
-    """Learn every system profile that needs it again from ALL of its setup's on-sky logs, as the Sky page's Run
+    """Learn every system profile that needs it again from ALL of its setup's on-sky logs, as the on-sky Run
     and Save would today, and save each as a new revision (values you typed are kept; the revision before is kept in
     history/ for Roll back). A profile whose logs are all gone only gets its rules mark. Returns [{"profile",
     "revision", "nights", "changes"}]. Never raises for one profile (it is left as it was)."""

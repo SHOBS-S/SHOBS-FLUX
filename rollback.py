@@ -1,9 +1,9 @@
-"""Profile roll-back (Profiles page, 0.5): put an earlier revision of a camera or system profile back.
+"""Profile roll-back (Systems page): put an earlier revision of a camera or system profile back.
 
 Every save keeps the previous revision in the data folder's history/ (shobs_profile.save_profile). Rolling back
 saves the chosen revision's values as a NEW revision: the profile in use now goes to history/ like any other save, so
 a roll-back can itself be undone, and the revision number only ever goes up. The rolled-back profile says what it
-came from in "rolled_back" ({"to_revision", "from_revision", "as_revision", "on"}), shown on the Profiles page while
+came from in "rolled_back" ({"to_revision", "from_revision", "as_revision", "on"}), shown on the Systems page while
 that revision is the one in use (a later save keeps the key but has a higher revision, so it is no longer shown)."""
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import re
 import shobs_profile as sp
 
 
-# Plain names for the values in a profile (the Roll back window; the Profiles page can use the same map).
+# Plain names for the values in a profile (the Roll back window; the Systems page can use the same map).
 VALUE_NAMES = {
     "gain_e_per_adu": "Gain", "read_noise_e": "Read noise", "full_well_e": "Full well", "saturation_adu": "Saturation",
     "linear_limit_adu": "Linear limit", "bias_level_adu": "Bias level", "dark_current_e_per_px_s": "Dark current",

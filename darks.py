@@ -23,7 +23,7 @@ exposure (minus the bias pattern); edge glow from whole frames, shrunk, longest 
 shortest darks). Darks at several sensor temperatures are measured temperature by temperature, and the doubling
 temperature comes out when two or more are measured.
 
-Nothing here draws or writes; the Camera page shows the result and apply_to_profile() puts it in a camera profile."""
+Nothing here draws or writes; the bench page shows the result and apply_to_profile() puts it in a camera profile."""
 from __future__ import annotations
 
 import math
@@ -1033,7 +1033,7 @@ def run_values(res: DarkResult, profile_id: str) -> list:
         add("dark_current_e_per_px_s", tr.rate, "e-/px/s", None if tr.upper_limit else tr.sigma, tag)
         add("hot_pixel_ppm", tr.hot_ppm, "ppm", None, tag)
         add("glow_e_per_px_s", tr.glow_e_s, "e-/px/s", None, tag)
-    # the read noise the noise line measured (a check on the bench run's), so the History page trends it too
+    # the read noise the noise line measured (a check on the bench run's), so the Trends tab trends it too
     if res.read_noise_e is not None and math.isfinite(res.read_noise_e):
         rows.append({"key": "read_noise_e", "value": float(res.read_noise_e), "sigma": None, "unit": "e-",
                      "source": "darks", "channel": None, "profile_id": profile_id, "date": res.date})

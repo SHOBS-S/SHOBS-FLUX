@@ -142,7 +142,7 @@ def source_words(rec) -> str:
 # ---- gathering -------------------------------------------------------------------------------------------------------
 
 def site_for(prefs: dict | None, cam_id: str, focal) -> dict:
-    """The site the Sky page holds for this setup (lat, lon, elevation_m); {} when it holds none. Never in profiles."""
+    """The site Add data holds for this setup (lat, lon, elevation_m); {} when it holds none. Never in profiles."""
     f = _f(focal)
     for t in (prefs or {}).get("sky_telescopes") or []:
         if not isinstance(t, dict) or t.get("camera_id") != cam_id:
@@ -818,7 +818,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
                 f"latitude {site['lat']:.4f}°" if "lat" in site else "",
                 f"longitude {site['lon']:.4f}°" if "lon" in site else "",
                 f"elevation {num(site['elevation_m'])} m" if "elevation_m" in site else "") if x)
-                or "not set on the Sky page"])
+                or "not set in Add data"])
         dr = info["date_range"]
         n_n = len({d for d, _t in info["nights"]})
         rows.append(["On-sky data", f"{n_n} night{'s' if n_n != 1 else ''}, {date_span(*dr)}" if dr else

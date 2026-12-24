@@ -27,7 +27,8 @@ class LearnError(Exception):
 @dataclass
 class NewSystem:
     """The boxes of the New system window."""
-    name: str = ""
+    name: str = ""                          # what FLUX calls it
+    telescope: str = ""                     # the telescope alone: SHOBS-SCHED finds the profile by it
     aperture_mm: float | None = None
     focal_mm: float | None = None
     camera: str = ""
@@ -216,7 +217,7 @@ class Batch:
             name = ((s.system_doc or {}).get("telescope") or {}).get("name")
             if name:
                 return name
-        return self.name
+        return (self.box.telescope if self.box else "") or self.name
 
     def save(self, keep_user: bool = False) -> dict:
         """Write the profile(s), then the run history. Returns {"path", "revision", "nights"}. LearnError when nothing
@@ -258,6 +259,11 @@ class Batch:
             raise LearnError(f"the profile could not be saved ({exc})") from None
         self.saved = True
         self._keep_telescope(ap, el, focal)
+        if self.box:
+            try:
+                systems.adopt(self.system, self.box.name, focal)
+            except (systems.RegistryError, OSError) as exc:
+                settings.log(f"the name {self.box.name} was not kept: {exc!r}")
         problem = self._write_logs()
         done = self._record(use, pid)
         history.record_run("sky", newest.path, onsky.sky_summary(s), camera_id=self.camera_id, system_id=pid,
@@ -370,3 +376,55 @@ def nights_words(row: dict) -> str:
     if row["key"] == "overhead_s":                             # its n counts frames, not nights
         return ""
     return f"{a} → {b}" if a is not None else str(b if b is not None else "")
+
+
+def take_out(system, camera_id: str, run_key: str, infos: list, out: bool = True) -> dict:
+    """Leave one saved night out of its system's profile (or put it back): its run is marked, and the sky values are
+    worked out again from the nights that stay, as a new revision. A measured value none of them gives goes; typed values
+    stay. LearnError, with nothing changed, when it cannot be done."""
+    st = system.setting(systems.split_camera_id(camera_id)[1:])
+    if st is None or not st.system_doc:
+        raise LearnError("there is no system profile to work out again")
+    gone = systems.missing_logs(system, camera_id)
+    if gone:
+        raise LearnError(f"{gone} saved night{'s have' if gone != 1 else ' has'} no log left to read, so the profile "
+                         "cannot be worked out again without losing what they gave")
+    if not history.set_removed(run_key, out):
+        raise LearnError("the run history could not be written (is another FLUX open?)")
+    try:
+        paths = systems.saved_logs(system, camera_id, infos)
+        b = Batch(system, camera_id, [], paths, old=st.system_doc)
+        data, _bad = onsky.read_logs(paths, b._camera)
+        b.datasets = data
+        ap, el = b.telescope_numbers() if data else (None, None)
+        s = onsky.run_all(data, st.system_doc, ap, el)
+        key = history.new_run_key("sky")
+        doc = onsky.apply_to_profile(s, st.system_doc, settings.WRITTEN_BY, key, keep_user=True)
+        bands, cad = onsky.measured_records(s)
+        for band in list(doc.get("bands") or {}):
+            slot = doc["bands"][band]
+            for name in list(slot):
+                have = (bands.get(band) or {}).get(name)
+                if name == "fwhm_defocus" and isinstance(slot[name], dict):
+                    for dk in [k for k, r in slot[name].items() if r.get("source") == "measured" and k not in (have or {})]:
+                        del slot[name][dk]
+                    if not slot[name]:
+                        del slot[name]
+                elif have is None and sp.is_record(slot[name]) and slot[name].get("source") == "measured":
+                    del slot[name]
+            if not slot:
+                del doc["bands"][band]
+        for name in [k for k, r in (doc.get("cadence") or {}).items()
+                     if sp.is_record(r) and r.get("source") == "measured" and k not in cad]:
+            del doc["cadence"][name]
+        path = sp.save_profile(doc, settings.WRITTEN_BY)
+        if data:
+            history.record_run("sky", max(data, key=lambda d: (d.night, d.written)).path, onsky.sky_summary(s),
+                               camera_id=camera_id, system_id=doc["profile_id"],
+                               n_frames=sum(r.n_frames for r in s.nights), status=onsky.sky_status(s),
+                               app=settings.WRITTEN_BY, values=onsky.sky_values(s, doc["profile_id"]), run_key=key)
+    except Exception as exc:
+        history.set_removed(run_key, not out)                  # as it was
+        raise LearnError(f"the profile could not be worked out again ({exc}); nothing was changed") from exc
+    settings.log(f"night {run_key} {'taken out of' if out else 'put back into'} {path}")
+    return sp.load(path)

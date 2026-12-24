@@ -1,4 +1,4 @@
-"""The History page's picture: one value of one setup over time (no Tk needed: the tests, the self-test and the system
+"""The Trends tab's picture: one value of one setup over time (no Tk needed: the tests, the self-test and the system
 report draw it with Agg).
 
 draw_trend(fig, points, words, unit, now=None, spec=None, event=None) fills a Figure with one axis:

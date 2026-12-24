@@ -26,7 +26,7 @@ def citation_text(version: str) -> str:
 # (section, [(name, used for, citation / acknowledgment, web address)])
 CREDITS = [
     ("Catalogs", [
-        ("APASS DR9", "Catalog magnitudes (B, V, g′, r′, i′) of the field stars the Sky page's zero point is measured "
+        ("APASS DR9", "Catalog magnitudes (B, V, g′, r′, i′) of the field stars the on-sky zero point is measured "
          "against.",
          "Henden, A. A. et al. 2016, VizieR On-line Data Catalog II/336. This research was made use of the AAVSO "
          "Photometric All-Sky Survey (APASS), funded by the Robert Martin Ayers Sciences Fund and NSF AST-1412587.",
@@ -43,7 +43,7 @@ CREDITS = [
     ]),
     ("Methods", [
         ("Photon transfer", "Gain, read noise, full well, linearity and the exposure-timing offset from pairs of "
-         "flats and bias frames (the Camera page's bench run: the variance of each pair's difference against its "
+         "flats and bias frames (the bench run: the variance of each pair's difference against its "
          "signal); dark current from darks, by their level and by their noise (the dark run); the electron counts "
          "on the Check image page.",
          "Janesick, J. R. 2007, Photon Transfer, SPIE Press, doi:10.1117/3.725073.", ""),
@@ -58,7 +58,7 @@ CREDITS = [
          "u′g′r′i′z′ system.",
          "Gaia DR3 documentation, section 5.5.1 (Carrasco, J. M. & Bellazzini, M.); Tucker, D. L. et al. 2006, "
          "AN 327, 821.", ""),
-        ("Scintillation", "Young's C_Y from each star's frame-to-frame scatter (the Sky page), with the modified "
+        ("Scintillation", "Young's C_Y from each star's frame-to-frame scatter (Add data), with the modified "
          "Young approximation SHOBS-P uses.",
          "Young, A. T. 1967, AJ 72, 747; Osborn, J. et al. 2015, MNRAS 452, 1707.", ""),
         ("Photon zero points", "The photons a magnitude-0 star sends through each band, for the system report's "
@@ -75,7 +75,7 @@ CREDITS = [
          "Armbrust, J. W., and Shiloh Hill Observatory, SHOBS-SCHED: Shiloh Hill Observatory Photometry Scheduler, "
          "Zenodo, doi:10.5281/zenodo.23674791 (all versions).", "https://github.com/SHOBS-S/SHOBS-SCHED"),
         # 1.3.0 (Fable X-19): FLUX reads SHOBS-DATA (1.2.0, M6), so it credits it, in the same form as the others
-        ("SHOBS-DATA", "The library folder pickers open in, and a night's quality-check verdict shown on the Sky page "
+        ("SHOBS-DATA", "The library folder pickers open in, and a night's quality-check verdict shown in Add data "
          "(read only; FLUX works the same without it).",
          "Armbrust, J. W., and Shiloh Hill Observatory, SHOBS-DATA: Shiloh Hill Observatory Data Ingest and Library, "
          "Zenodo, doi:10.5281/zenodo.24841136 (all versions).", "https://github.com/SHOBS-S/SHOBS-DATA"),
@@ -90,9 +90,9 @@ CREDITS = [
         ("NumPy", "Array math throughout.", "Harris, C. R. et al. 2020, Nature 585, 357.", "https://numpy.org"),
         ("SciPy", "Star finding filters and the FWHM fit.", "Virtanen, P. et al. 2020, Nature Methods 17, 261.",
          "https://scipy.org"),
-        ("Astropy", "Reading FITS files; WCS plate solutions, times and sky coordinates (the Sky page).", "Astropy Collaboration 2022, ApJ 935, 167.", "https://www.astropy.org"),
+        ("Astropy", "Reading FITS files; WCS plate solutions, times and sky coordinates (Add data).", "Astropy Collaboration 2022, ApJ 935, 167.", "https://www.astropy.org"),
         ("Matplotlib", "The frame picture on the Check image page; the photon transfer, linearity, dark and "
-         "measured-against-spec plots; the Sky page's night plots; the History page's trend plots and the system report "
+         "measured-against-spec plots; the on-sky night plots; the trend plots and the system report "
          "(PDF).",
          "Hunter, J. D. 2007, Computing in Science & Engineering 9, 90.", "https://matplotlib.org"),
     ]),

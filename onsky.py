@@ -23,7 +23,7 @@ frames' zero points are fitted against airmass (3-sigma clipping): ZP(X) = ZP1 �
                 illuminated fraction at mid-night.
   Scintillation Young's C_Y (modified Young approximation, Osborn et al. 2015, as SHOBS-P uses it) from the
                 frame-to-frame scatter of each star against the others, after taking out photon, sky and read noise.
-                Needs the telescope aperture and the site elevation (typed on the Sky page; the site is never stored
+                Needs the telescope aperture and the site elevation (typed in Add data; the site is never stored
                 in a profile).
   Cadence       median time between frames minus the exposure = the time between frames (gaps and flips left out).
                 It holds any delay set in the capture software, which the headers do not record; so across nights
@@ -95,7 +95,7 @@ class OnSkyNewerError(OnSkyError):
     behind. Leave it where it is and update SHOBS-FLUX."""
 
 
-NEWER_WORDS = "written by a newer SHOBS-P"     # how a newer-format log is named on the Sky page
+NEWER_WORDS = "written by a newer SHOBS-P"     # how a newer-format log is named in Add data
 
 # what the electron scale of a log rests on (Dataset.scale)
 SCALE_LOG = "log"            # format 2: SHOBS-P wrote electrons per unit at each star (gain, binning, flat in)
@@ -734,7 +734,7 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
             # 14-bit camera's EGAIN cannot be divided by it here
             L.append(("info", "This folder run was saved by a SHOBS-FLUX older than 1.3.0 and does not say the "
                               "camera's bit depth: for a 12- or 14-bit camera its electrons are 16× (or 4×) too "
-                              "high. Run the folder again (Sky page) for the right numbers."))
+                              "high. Run the folder again (Add data) for the right numbers."))
     if ds.scale == SCALE_LOG:
         L.append(("info", "Electrons per image unit from SHOBS-P's log, at each star (gain, binning and the master "
                           "flat's factor are in it)."))
@@ -854,9 +854,9 @@ def analyse(ds: Dataset, k_prior: tuple | None = None, aperture_mm: float | None
     if aperture_mm and elevation_m is not None:
         _scintillation(res, zp, good, aperture_mm / 1000.0, elevation_m)
     elif not aperture_mm:
-        L.append(("info", "Scintillation not worked out: type the telescope aperture on the Sky page."))
+        L.append(("info", "Scintillation not worked out: the telescope aperture is not known (a new system's window asks for it)."))
     else:
-        L.append(("info", "Scintillation not worked out: type the site elevation on the Sky page."))
+        L.append(("info", "Scintillation not worked out: the site elevation is not known (SHOBS-P's settings, or a new system's window)."))
     return res
 
 
@@ -1951,7 +1951,7 @@ def _locked_out(results: list) -> list:
                                   f"{ref - float(np.median(zps)):.2f} mag below your established zero point "
                                   f"{ref:.3f} ({float(np.median(zps)):.3f} ± {spread:.3f}), so none counted as "
                                   "clear. Dusty optics, or is the established value off? If your system changed, set "
-                                  "the zero point on the Profiles page (Set a value…) and these nights will count."))
+                                  "the zero point on the Systems page (Set a value…) and these nights will count."))
     return lines
 
 
@@ -2202,7 +2202,7 @@ def apply_to_profile(s: Summary, doc: dict | None, written_by: str, run_key: str
 
 
 def night_values(r: NightResult, system_id: str) -> list:
-    """One night's numbers for the run history (date = the night), so the History page can trend them."""
+    """One night's numbers for the run history (date = the night), so the Trends tab can trend them."""
     rows = []
 
     def add(key, v, unit, sigma=None):
@@ -2282,7 +2282,7 @@ def sky_summary(s) -> dict:
         worst = "⚠ no photometric night yet"
     newest = sorted(s.nights, key=lambda r: (r.ds.night, r.ds.written), reverse=True)
     logs = []
-    for r in newest:                                 # the logs it read, newest first (the History page names them)
+    for r in newest:                                 # the logs it read, newest first (the Trends tab names them)
         b = os.path.basename(r.ds.path or "")
         if b and b not in logs:
             logs.append(b)

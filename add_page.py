@@ -12,17 +12,16 @@ from __future__ import annotations
 import math
 import os
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 import display
-import history
 import lco_header
 import learn
 import onsky
 import settings
 import shobs_data_link as data_link
 import shobs_profile as sp
-import sky_page
+import sky_words
 import style
 import systems
 from style import px
@@ -192,8 +191,8 @@ class AddPage:
 
     def scan(self) -> list:
         """Look at the on-sky logs again (only files that changed are read)."""
-        self.infos, self.bad = self.index.read(self.app.prefs.get(sky_page.SCRATCH_PREF))
-        self.systems = systems.build(self.infos, sky_page.shobs_p_telescope().get("name") or "")
+        self.infos, self.bad = self.index.read(self.app.prefs.get(sky_words.SCRATCH_PREF))
+        self.systems = systems.build(self.infos, sky_words.shobs_p_telescope().get("name") or "")
         return self.systems
 
     def waiting(self, hidden: bool = False) -> int:
@@ -444,7 +443,7 @@ class AddPage:
             import sky_folder
             info = sky_folder.scan(folder, site=site)
             try:
-                words = sky_page.quality_words(data_link.find_quality(folder))
+                words = sky_words.quality_words(data_link.find_quality(folder))
             except Exception:                              # noqa: BLE001 - a plain note, never in the way
                 words = ""
             return info, words
@@ -453,15 +452,15 @@ class AddPage:
             if folder != self.folder_var.get():
                 return
             if exc is not None:
-                self.scan_var.set(f"⚠ The folder could not be looked at: {sky_page.why_words(exc)}.")
+                self.scan_var.set(f"⚠ The folder could not be looked at: {sky_words.why_words(exc)}.")
                 return
             self.scan_info, words = got
-            self.scan_var.set(display.live(sky_page.scan_line(self.scan_info)) + (f"\n{words}" if words else ""))
+            self.scan_var.set(display.live(sky_words.scan_line(self.scan_info)) + (f"\n{words}" if words else ""))
             self._folder_buttons()
         self.app.jobs.run(work, done, "Looking at the folder of lights")
 
     def _site(self) -> dict | None:
-        tel = sky_page.shobs_p_telescope()
+        tel = sky_words.shobs_p_telescope()
         if tel.get("lat") is None or tel.get("lon") is None:
             return None
         return {"lat": tel["lat"], "lon": tel["lon"], "elevation": tel.get("elevation_m")}
@@ -497,7 +496,7 @@ class AddPage:
         def done(fr, exc):
             self._set_busy(False)
             if exc is not None:
-                self.say(f"✖ The folder could not be read: {sky_page.why_words(exc)}.")
+                self.say(f"✖ The folder could not be read: {sky_words.why_words(exc)}.")
                 return
             doc = getattr(fr, "doc", None)
             lines = list(getattr(fr, "lines", None) or [])
@@ -512,10 +511,10 @@ class AddPage:
     def _folder_read(self, doc: dict, lines: list, known: dict):
         """A measured folder as a night of its system: the same questions and the same What will change."""
         self.scan()
-        path = sky_page.folder_log_path(doc)
+        path = sky_words.folder_log_path(doc)
         info = systems.LogIndex.info_of(doc, path)
         night = systems.night_of(info)
-        all_ = systems.build(self.infos + [info], sky_page.shobs_p_telescope().get("name") or "")
+        all_ = systems.build(self.infos + [info], sky_words.shobs_p_telescope().get("name") or "")
         s = next(x for x in all_ if any(n.path == path for n in x.waiting))
         box = None
         if not s.saved:
@@ -846,8 +845,8 @@ class NewSystemDialog(tk.Toplevel):
         n = nights[0]
         s = n.setup
         lco = lco_header.is_lco_camera_id(n.camera_id)
-        tel = {} if lco else sky_page.shobs_p_telescope()
-        kept = sky_page.tel_entry(app.prefs.get("sky_telescopes"), n.camera_id, n.focal) or {}
+        tel = {} if lco else sky_words.shobs_p_telescope()
+        kept = sky_words.tel_entry(app.prefs.get("sky_telescopes"), n.camera_id, n.focal) or {}
         known = known or {}
 
         def first(key, *more):
@@ -855,9 +854,11 @@ class NewSystemDialog(tk.Toplevel):
         aperture = first("aperture_mm") or (lco_header.DELTARHO_MM if lco and n.camera.startswith("sq") else None)
         self.elevation = first("elevation_m")
         self.vars = {}
-        head = {"name": self.system.name, "aperture": aperture, "focal": round(n.focal) if n.focal else None,
+        scope = first("name") or n.telescop or ""
+        head = {"name": self.system.name, "telescope": scope, "aperture": aperture, "focal": round(n.focal) if n.focal else None,
                 "camera": n.instrume or n.camera, "pixel": s.get("pixel_um"), "elevation": self.elevation}
-        for i, (key, words) in enumerate((("name", "Name"), ("aperture", "Aperture (mm)"), ("focal", "Focal length (mm)"),
+        for i, (key, words) in enumerate((("name", "Name in SHOBS-FLUX"),
+                                          ("telescope", "Telescope (as in SHOBS-SCHED)"), ("aperture", "Aperture (mm)"), ("focal", "Focal length (mm)"),
                                           ("camera", "Camera"), ("pixel", "Pixel size (µm)"),
                                           ("elevation", "Site elevation (m)"))):
             v = tk.StringVar(value="" if head[key] is None else (str(head[key]) if isinstance(head[key], str)
@@ -868,9 +869,9 @@ class NewSystemDialog(tk.Toplevel):
             ttk.Label(cell, text=words, style="Card.TLabel").pack(anchor="w")
             ttk.Entry(cell, textvariable=v, width=26, state="readonly" if key == "camera" else "normal").pack(anchor="w")
         settings_ = sorted({systems.setting_words(x.camera_id) for x in nights})
-        ttk.Label(f, text="Starting camera numbers", style="Section.TLabel").grid(row=2, column=0, columnspan=3,
+        ttk.Label(f, text="Starting camera numbers", style="Section.TLabel").grid(row=3, column=0, columnspan=3,
                                                                                   sticky="w")
-        ttk.Label(f, text="; ".join(settings_), style="Hint.TLabel").grid(row=3, column=0, columnspan=3, sticky="w")
+        ttk.Label(f, text="; ".join(settings_), style="Hint.TLabel").grid(row=4, column=0, columnspan=3, sticky="w")
         gain = sp._finite(s.get("e_per_adu_header"))
         many = len(settings_) > 1                       # each gain setting has its own numbers: none is typed for all
         for i, (key, words, value, how) in enumerate((
@@ -879,15 +880,15 @@ class NewSystemDialog(tk.Toplevel):
                 ("limit", "Linear limit (ADU)", None, "type it, or measure it from flat pairs"))):
             v = tk.StringVar(value="" if value is None or many else f"{value:g}")
             self.vars[key] = v
-            ttk.Label(f, text=words, style="Card.TLabel").grid(row=4 + i, column=0, sticky="w", pady=px(app, 2))
-            ttk.Entry(f, textvariable=v, width=14, state="disabled" if many else "normal").grid(row=4 + i, column=1,
+            ttk.Label(f, text=words, style="Card.TLabel").grid(row=5 + i, column=0, sticky="w", pady=px(app, 2))
+            ttk.Entry(f, textvariable=v, width=14, state="disabled" if many else "normal").grid(row=5 + i, column=1,
                                                                                                 sticky="w")
             ttk.Label(f, text="each setting takes its header's" if many else how, style="Hint.TLabel").grid(
-                row=4 + i, column=2, sticky="w")
+                row=5 + i, column=2, sticky="w")
         self.header_gain = gain
         ttk.Label(f, text="Blanks are fine. Nothing is kept until you save its nights on the next screen. The site "
                           "elevation is for scintillation; it is never stored in a profile.", style="Hint.TLabel",
-                  wraplength=px(app, 620), justify=tk.LEFT).grid(row=7, column=0, columnspan=3, sticky="w",
+                  wraplength=px(app, 620), justify=tk.LEFT).grid(row=8, column=0, columnspan=3, sticky="w",
                                                                  pady=(px(app, 6), 0))
 
     def _show(self):
@@ -914,9 +915,11 @@ class NewSystemDialog(tk.Toplevel):
         try:
             if not v["name"].strip():
                 raise ValueError("the system needs a name")
+            if not v["telescope"].strip():
+                raise ValueError("the telescope needs a name (the one in SHOBS-SCHED's Setup, when it is yours)")
             gain = number(v["gain"], "Gain", 0)
             box = learn.NewSystem(
-                name=v["name"].strip(), aperture_mm=number(v["aperture"], "Aperture", 0),
+                name=v["name"].strip(), telescope=v["telescope"].strip(), aperture_mm=number(v["aperture"], "Aperture", 0),
                 focal_mm=number(v["focal"], "Focal length", 0), camera=v["camera"],
                 pixel_um=number(v["pixel"], "Pixel size", 0), read_noise=number(v["read_noise"], "Read noise", 0),
                 linear_limit=number(v["limit"], "Linear limit", 0), elevation_m=number(v["elevation"], "Site elevation"),

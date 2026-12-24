@@ -423,7 +423,7 @@ def s5_window():
         for i in range(len(app.pages)):
             app.show_page(i)
             app.update()
-        check("the Sky page is built", getattr(app, "sky_page", None) is not None
+        check("Add data is built", getattr(app, "sky_page", None) is not None
               and app.pages[2] is app.sky_page and app.title_var.get() != "")
         app.show_credits()
         app.update()

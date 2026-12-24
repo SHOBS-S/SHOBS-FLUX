@@ -631,7 +631,7 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
                 res.add("warn", f"⚠ The sky noise fits {what} {raw:.4g} per FILE ADU, not ÷ {f_step} "
                                 f"(measured / predicted {', '.join(f'{r:.2f}' for r in r_raw)} against "
                                 f"{', '.join(f'{r:.2f}' for r in r_div)}): this capture program may write "
-                                "EGAIN per 16-bit file ADU. A bench run (Camera page) measures the gain.",
+                                "EGAIN per 16-bit file ADU. A bench run (Add data) measures the gain.",
                         why="EGAIN may already be per file ADU")
             elif ok and within(r_div):
                 agreed = True
@@ -661,7 +661,7 @@ def check_image(path: str, step=None, fill: dict | None = None) -> CheckResult:
             if fixed:
                 cam.notes.append(f"Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's "
                                  f"own ADU ({fixed[1]:g}); it now holds {fixed[2]:g} e⁻ per file ADU, so SHOBS-P and "
-                                 "SHOBS-SCHED read it right too. Roll back (Profiles page) puts the old one back, and "
+                                 "SHOBS-SCHED read it right too. Roll back (Systems page) puts the old one back, and "
                                  "it is then left as you chose.")
         elif old_prof and not egain_fits_raw:
             # 1.3.0 (Fable F130-30, F130-32): divided as it is read, the profile not saved yet: say so, and what would
@@ -882,7 +882,7 @@ def _calibration_frame(res: CheckResult, data, lin: float, sat: float, gain: flo
             res.add("ok", f"✔ Flat level fine: colors from {f_low:.0%} to {f_top:.0%} of the linear limit "
                           f"({lin:.0f} ADU).")
     else:
-        res.add("info", f"Bias and darks are measured on the Camera page (bias in the bench run, darks in the dark "
+        res.add("info", f"Bias and darks are measured in Add data (bias in the bench run, darks in the dark "
                         f"run). The read noise "
                         f"here would be about {min(c['noise_adu'] for c in res.channels.values()) * gain:.2f} e⁻ "
                         "if this is a bias frame and the gain in use is right.")

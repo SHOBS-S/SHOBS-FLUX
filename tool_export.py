@@ -1,4 +1,4 @@
-"""Copy for AstroImageJ / EXOTIC / HOPS (0.6.0, Profiles page): a camera or system profile's values in the words
+"""Copy for AstroImageJ / EXOTIC / HOPS (0.6.0; a button on the Systems page): a camera or system profile's values in the words
 those three photometry programs use, ready to type (or paste) into them.
 
 For the chosen profile (a system profile brings its camera profile; a camera profile alone has no telescope, so no
@@ -167,7 +167,7 @@ def values(doc: dict) -> dict:
     if fw is not None:
         put("fwhm", fw, f"seeing in focus, {fw_band}")
     else:
-        out["fwhm"] = (None, NOT_YET + (" (from the Sky page's nights)" if sysd else " (needs a system profile)"))
+        out["fwhm"] = (None, NOT_YET + (" (from the on-sky nights)" if sysd else " (needs a system profile)"))
     out["binning"] = (int(b), "camera profile")
     bayer = camera.get("bayer_pattern")
     out["bayer"] = (bayer if bayer else None, "camera profile")
@@ -253,7 +253,7 @@ def text(doc: dict) -> str:
               ("2 for a color camera, as HOPS advises" if osc else "1 for a mono camera") +
               " (HOPS scales its saturation limit by it itself)", None),
              ("Telescope Name", *name_words(v["telescope_name"], "a camera profile has no telescope"
-                                            if doc.get("format") == sp.CAMERA_FORMAT else "type it on the Sky page"),
+                                            if doc.get("format") == sp.CAMERA_FORMAT else "type it in Add data"),
               None),
              ("Camera Name", *name_words(v["camera_name"], "no INSTRUME in the camera profile"), None),
              "  HOPS asks for no read noise or dark current."]

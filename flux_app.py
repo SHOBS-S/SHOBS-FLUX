@@ -1,9 +1,8 @@
 """SHOBS-FLUX: Shiloh Hill Observatory Optical System Characterization.
 
-The window: a blue sidebar with the six pages, a white card in the middle, the status strip with the busy bar at the
-bottom (SHOBS House Style, as SHOBS-SCHED). Milestone 0.1 (M1) brings the Check image page, the Profiles page and
-the foundation every later page stands on; 0.2–0.3 add the Camera page (bench and dark runs), 0.4 the Sky page
-(on-sky runs), 0.5 the History page (trend plots, PNG / CSV export, the system report) and profile roll-back.
+The window: a blue sidebar, a white card in the middle, the status strip with the busy bar at the bottom (SHOBS House
+Style, as SHOBS-SCHED). 1.4.0 (John, 24 Dec 2026): two pages, Systems (what is saved) and Add data (what is waiting, and
+the one way in), and two tools, Check image and Spec curves.
 
 Start it with the Desktop shortcut (Create shortcuts.bat), run_windows.bat, or `python flux_app.py`."""
 from __future__ import annotations
@@ -26,23 +25,21 @@ import credits as cr          # noqa: E402
 import display                # noqa: E402  1.3.0 (FLUX-15): Dates and Temperatures choices
 import history                # noqa: E402
 import settings               # noqa: E402
+import sky_words              # noqa: E402
 import shobs_profile as sp    # noqa: E402
 import style                  # noqa: E402
 import shobs_data_link as data_link   # 1.2.0 (SHOBS-DATA M6)
 from style import px          # noqa: E402
 
 APP_USER_MODEL_ID = "ShilohHill.SHOBS-FLUX"
-PAGES = ("Check image", "Camera", "Sky", "Profiles", "History")
+PAGES = ("Systems", "Add data", "Check image", "Spec curves")
+N_MAIN = 2                                    # the numbered pages; the others are tools
 SUBTITLES = {
+    "Systems": "What is saved: one entry per telescope and camera, with each gain, offset and binning inside it.",
+    "Add data": "The one way in. FLUX finds the telescope from the headers and shows you what will change before anything "
+                "is saved.",
     "Check image": "Open one frame: photon counts, saturation, the sky and the stars, judged against your camera's "
                    "values. Every number says where it came from.",
-    "Camera": "Bench runs: flat pairs and bias frames → gain, read noise, full well, linearity; darks → dark "
-              "current, hot pixels, edge glow (per color for one-shot-color cameras), against the maker's spec.",
-    "Sky": "Learns from your nights (SHOBS-P's on-sky logs or a folder of lights): zero point, extinction, seeing, "
-           "sky brightness, scintillation and cadence per band, judging each night, into your system profile.",
-    "Profiles": "The camera and system profiles SHOBS-P and SHOBS-SCHED read, value by value with its source.",
-    "History": "Any value of any setup over time, from the runs in FLUX's history; export the plot or its numbers, and "
-               "make a system report of a telescope + camera.",
 }
 SOURCE_TAG = {"measured": "measured", "header": "header", "spec": "spec", "estimate": "estimate", "user": "you",
               "derived": "worked out", "none": "—"}
@@ -440,7 +437,7 @@ class CheckPage:
             return
         doc = instrument.starting_camera_profile(res.cam, res.frame.header, settings.WRITTEN_BY)
         if os.path.exists(sp.profile_path("cameras", doc["profile_id"])):
-            set_msg(self.msg_var, self.msg, "⚠ A camera profile with this name already exists: see the Profiles page.")
+            set_msg(self.msg_var, self.msg, "⚠ A camera profile with this name already exists: see the Systems page.")
             return
         try:
             path = sp.save_profile(doc, settings.WRITTEN_BY)
@@ -450,7 +447,7 @@ class CheckPage:
         settings.log(f"saved starting camera profile {path}")
         set_msg(self.msg_var, self.msg, f"✔ Saved camera profile {doc['profile_id']}. Its values are labeled "
                                         "header / spec / estimate until bench runs measure them; type your own on "
-                                        "the Profiles page.")
+                                        "the Systems page.")
         self.check(res.path, keep_msg=True)
 
 
@@ -518,24 +515,14 @@ class ProfilesPage:
         self.frame = ttk.Frame(parent, style="Card.TFrame")
         top = ttk.Frame(self.frame, style="Card.TFrame")
         top.pack(fill=tk.X)
-        ttk.Label(top, text="Profile", style="Card.TLabel").pack(side=tk.LEFT)
+        self.only: dict | None = None         # {words: path} of the setting the Systems page has open
+        self.on_saved = None                  # called after a value was set or a revision put back
+        ttk.Label(top, text="Show", style="Card.TLabel").pack(side=tk.LEFT)
         self.pick_var = tk.StringVar()
         self.pick = ttk.Combobox(top, textvariable=self.pick_var, state="readonly", width=60)
         self.pick.pack(side=tk.LEFT, padx=px(app, 8))
         self.pick.bind("<<ComboboxSelected>>", lambda _e: self.show())
-        self.set_btn = style.green_button(top, "Set a value…", self.set_value)
-        self.set_btn.pack(side=tk.LEFT)
-        ttk.Button(top, text="Spec curves…", command=self.spec_curves).pack(side=tk.LEFT, padx=(px(app, 8), 0))
-        self.roll_btn = ttk.Button(top, text="Roll back…", command=self.roll_back)
-        self.roll_btn.pack(side=tk.LEFT, padx=(px(app, 8), 0))
-
         ttk.Button(top, text="Open the data folder", command=lambda: open_folder(sp.data_dir())).pack(side=tk.RIGHT)
-        row2 = ttk.Frame(self.frame, style="Card.TFrame")
-        row2.pack(fill=tk.X, pady=(px(app, 6), 0))
-        self.export_btn = ttk.Button(row2, text="Copy for AstroImageJ / EXOTIC / HOPS…", command=self.copy_for_tools)
-        self.export_btn.pack(side=tk.LEFT)
-        ttk.Label(row2, text="this profile's camera values and plate scale, in each program's own field names",
-                  style="Hint.TLabel").pack(side=tk.LEFT, padx=(px(app, 8), 0))
         self.msg_var = tk.StringVar()
         self.msg = ttk.Label(self.frame, textvariable=self.msg_var, style="Card.TLabel")
         self.msg.pack(anchor="w", fill=tk.X, pady=(px(app, 4), 0))
@@ -557,11 +544,8 @@ class ProfilesPage:
         vb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         hint = ttk.Label(self.frame, style="Hint.TLabel", justify=tk.LEFT,
-                         text="Spec curves… shows, types, imports and exports the maker's curves. Every save keeps "
-                              "the previous revision; Roll back… puts an earlier one back (as a new revision, so a "
-                              "roll-back can be undone too). Copy for AstroImageJ / EXOTIC / HOPS… copies this "
-                              "profile's gain, read noise, dark current, linear limit, saturation and plate scale "
-                              "in those programs' own words.")
+                         text="Pick a value and Set a value… to type your own. Every save keeps the previous revision; "
+                              "Roll back… puts an earlier one back (as a new revision, so a roll-back can be undone too).")
         hint.pack(anchor="w", fill=tk.X, pady=(px(app, 4), 0))
         follow_wrap(hint, self.frame, px(app, 10))
         self.paths: dict[str, str] = {}
@@ -573,8 +557,8 @@ class ProfilesPage:
         self.show()
 
     def refresh(self):
-        self.paths = {}
-        for kind, word in (("cameras", "Camera"), ("systems", "System"), ("specs", "Spec")):
+        self.paths = dict(self.only or {})
+        for kind, word in () if self.only is not None else (("cameras", "Camera"), ("systems", "System"), ("specs", "Spec")):
             for p in sp.list_profiles(kind):
                 self.paths[f"{word}: {os.path.basename(p)[:-5]}"] = p
         names = list(self.paths)
@@ -651,7 +635,7 @@ class ProfilesPage:
         """Copy the chosen profile's values for AstroImageJ, EXOTIC and HOPS to the clipboard, and show them (with
         Save as .txt…)."""
         if not self.doc or self.doc[1].get("format") not in (sp.CAMERA_FORMAT, sp.SYSTEM_FORMAT):
-            set_msg(self.msg_var, self.msg, "⚠ Pick a camera or system profile first.")
+            set_msg(self.msg_var, self.msg, "⚠ Nothing is saved for this setting yet.")
             return
         import tool_export
         doc = self.doc[1]
@@ -674,7 +658,7 @@ class ProfilesPage:
 
     def roll_back(self):
         if not self.doc or self.doc[1].get("format") not in (sp.CAMERA_FORMAT, sp.SYSTEM_FORMAT):
-            set_msg(self.msg_var, self.msg, "⚠ Pick a camera or system profile first.")
+            set_msg(self.msg_var, self.msg, "⚠ Nothing is saved for this setting yet.")
             return
         import rollback
         path = self.doc[0]
@@ -684,23 +668,20 @@ class ProfilesPage:
         self.roll_dialog = RollbackDialog(self.app, path, self._rolled)
 
     def _rolled(self, doc):
-        self.show()
+        self._changed()
         set_msg(self.msg_var, self.msg, f"✔ Revision {doc['rolled_back']['to_revision']} put back as revision "
                                         f"{doc['revision']}; the one it replaced is kept in the history folder.")
         self.app.set_status(f"✔ {doc.get('profile_id')} rolled back to revision {doc['rolled_back']['to_revision']}.")
 
-    def spec_curves(self):
-        import spec_editor
-        inst = None
-        if self.doc and self.doc[1].get("format") == sp.CAMERA_FORMAT:
-            inst = (self.doc[1].get("camera") or {}).get("instrume")
-        self.spec_dialog = spec_editor.SpecDialog(self.app, select_instrume=inst)
-        self.spec_dialog.bind("<Destroy>", lambda e: self.refresh() if e.widget is self.spec_dialog else None,
-                              add="+")
+    def _changed(self):
+        """A saved number changed: this list, and the page around it."""
+        self.show()
+        if self.on_saved is not None:
+            self.on_saved()
 
     def set_value(self):
         if not self.doc:
-            set_msg(self.msg_var, self.msg, "⚠ Pick a profile first.")
+            set_msg(self.msg_var, self.msg, "⚠ Nothing is saved for this setting yet.")
             return
         sel = self.tree.selection()
         if not sel or sel[0] not in self.rec_paths:
@@ -728,14 +709,14 @@ class ProfilesPage:
             set_msg(self.msg_var, self.msg, f"✖ “{ans}” is not a number.")
             return
         rec.update(sp.record(val, rec.get("unit") or "", "user", date=sp.now_iso()[:10],
-                             note="typed on the Profiles page"))
+                             note="typed in SHOBS-FLUX"))
         try:
             sp.save_profile(doc, settings.WRITTEN_BY)
         except (sp.ProfileError, OSError) as exc:
             set_msg(self.msg_var, self.msg, f"✖ Not saved ({exc}).")
             return
         settings.log(f"user value {'.'.join(str(p) for p in rpath)} = {val:g} in {path}")
-        self.show()
+        self._changed()
         done = sp.load(path) if os.path.exists(path) else doc
         redone = [rollback.value_name(("values", k)) for k in ("full_well_e", "linear_limit_adu")
                   if (doc.get("values") or {}).get(k) != (done.get("values") or {}).get(k)]
@@ -1131,8 +1112,8 @@ class App(tk.Tk):
         if not testing:
             self.check_for_update()
             # 1.1.0: runs and profiles from an older FLUX are judged again by today's rules once, at start (not only
-            # when the History page opens), so the Sky page's Now column already shows the new revision
-            self.after(1500, self.history_page.rejudge_older)
+            # when the Trends tab opens), so the numbers already are the new revision
+            self.after(1500, self.systems_page.trends.rejudge_older)
 
     def check_for_update(self):
         """GitHub SHOBS-FLUX #2: ask, in the background, whether a newer release is out (once a day at most)."""
@@ -1283,7 +1264,11 @@ class App(tk.Tk):
         ttk.Label(side, text="PAGES", style="SideHead.TLabel").pack(anchor="w", padx=px(self, 16))
         self.step_buttons = []
         for i, name in enumerate(PAGES):
-            b = ttk.Button(side, text=f"{i + 1}   {name}", style="Step.TButton", command=lambda n=i: self.show_page(n))
+            if i == N_MAIN:
+                ttk.Label(side, text="TOOLS", style="SideHead.TLabel").pack(anchor="w", padx=px(self, 16),
+                                                                            pady=(px(self, 12), 0))
+            b = ttk.Button(side, text=f"{i + 1}   {name}" if i < N_MAIN else name, style="Step.TButton",
+                           command=self.spec_curves if name == "Spec curves" else lambda n=i: self.show_page(n))
             b.pack(fill=tk.X, padx=px(self, 10), pady=px(self, 2))
             self.step_buttons.append(b)
         ttk.Label(side, text=f"Version {settings.APP_VERSION}", style="SideHint.TLabel").pack(
@@ -1305,32 +1290,25 @@ class App(tk.Tk):
         holder = ttk.Frame(card, style="Card.TFrame")
         holder.pack(fill=tk.BOTH, expand=True)
         self.check_page = CheckPage(self, holder)
-        self.profiles_page = ProfilesPage(self, holder)
-        self.pages = [self.check_page,
-                      self._camera_page(holder),
-                      self._sky_page(holder),
-                      self.profiles_page,
-                      self._history_page(holder)]
+        import add_page
+        import systems_page
+        sky_words.cleanup_unsaved_folder_runs(self.prefs)
+        self.add_page = add_page.AddPage(self, holder)
+        self.systems_page = systems_page.SystemsPage(self, holder)
+        self.camera_page = self.add_page.camera
+        self.pages = [self.systems_page, self.add_page, self.check_page]
         for p in self.pages:
             p.frame.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.credits_page = CreditsPage(self, holder)
         self.credits_page.frame.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.page_index = None
 
-    def _camera_page(self, holder):
-        import camera_page
-        self.camera_page = camera_page.CameraPage(self, holder)
-        return self.camera_page
-
-    def _history_page(self, holder):
-        import history_page
-        self.history_page = history_page.HistoryPage(self, holder)
-        return self.history_page
-
-    def _sky_page(self, holder):
-        import sky_page
-        self.sky_page = sky_page.SkyPage(self, holder)
-        return self.sky_page
+    def spec_curves(self):
+        """The maker's curves, in a window of their own (for the camera of the system that is open)."""
+        import spec_editor
+        st = self.systems_page.setting() if self.page_index == 0 and self.systems_page.opened else None
+        inst = ((st.camera_doc or {}).get("camera") or {}).get("instrume") if st else None
+        self.spec_dialog = spec_editor.SpecDialog(self, select_instrume=inst)
 
     def _place_window(self):
         try:

@@ -22,7 +22,7 @@ greens together) or once for a mono camera:
   panel stability                the two frames of each pair, and pairs repeated at one exposure, must agree
 
 Every result comes with its uncertainty, how many pairs it rests on, and plain-words findings. Nothing here draws or
-writes; the Camera page shows the result and apply_to_profile() turns it into a camera profile."""
+writes; the bench page shows the result and apply_to_profile() turns it into a camera profile."""
 from __future__ import annotations
 
 import math
@@ -1506,7 +1506,7 @@ def summary_of(res: BenchResult) -> dict:
 
 
 def run_values(res: BenchResult, profile_id: str, run_key: str | None = None) -> list:
-    """The measured values as rows for the run database (History page)."""
+    """The measured values as rows for the run database (Trends tab)."""
     date = res.date
     rows = []
 
@@ -1766,7 +1766,7 @@ def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs:
     lines += ["",
               "ASIAIR: use the flat frame type with the exposure typed by hand (not auto-flat), or a Plan with one "
               "line per exposure.",
-              "Put every frame in one folder (the bias frames may go in a folder of their own), then Camera page → "
+              "Put every frame in one folder (the bias frames may go in a folder of their own), then Add data → Flats, bias and darks → "
               "Flats folder… (and Bias folder…) → Run."]
     lines += [""] + plan["notes"] if plan["notes"] else []
     return "\n".join(lines)

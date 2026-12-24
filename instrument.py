@@ -133,7 +133,7 @@ def repair_old_profile(cam_id: str, file_step, written_by: str):
     """1.3.0 (Fable F130-15): a starting profile saved by FLUX 1.2.0 or earlier for a 12- or 14-bit camera holds the
     undivided EGAIN (or chart gain) with adu_step 1, and SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is.
     Once a frame shows the camera's step, the profile is saved again per file ADU (a new revision: Roll back on the
-    Profiles page puts the old one back). Returns (path, old gain, new gain) or None when nothing needed doing."""
+    Systems page puts the old one back). Returns (path, old gain, new gain) or None when nothing needed doing."""
     import copy
     fs = _step_of(file_step)
     if not fs or fs == 1:
@@ -236,7 +236,7 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
         rec = sp.record(DEFAULT_GAIN, "e-/ADU", "estimate",
                         note="no EGAIN in the header and no spec for this camera: 1 e-/ADU assumed")
         cam.notes.append("⚠ The gain (e⁻ per ADU) is a plain guess: every electron count on this page is only as "
-                         "good as that. A bench run (Camera page) measures it.")
+                         "good as that. A bench run (Add data) measures it.")
     _set(cam, "gain_e_per_adu", rec)
     gain = sp.value_of(rec, DEFAULT_GAIN)
 

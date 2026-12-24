@@ -7,7 +7,7 @@ measured points on it:
   gain (e⁻/ADU) against the gain setting           read noise (e⁻) against the gain setting (an HCG jump shows)
   full well (e⁻) against the gain setting          dark current (e⁻/px/s) against the sensor temperature
 An upper limit is drawn as a downward triangle at the limit. With no spec for the camera the measured points are
-drawn alone, and the Spec curves… editor (Profiles page) can add one."""
+drawn alone, and the Spec curves… editor (Systems page) can add one."""
 from __future__ import annotations
 
 import math
@@ -170,7 +170,7 @@ def draw(fig, spec: dict | None, points: dict, title: str | None = None) -> None
     gs = fig.add_gridspec(2, 2, wspace=0.26, hspace=0.48, left=0.08, right=0.985, top=0.9, bottom=0.1)
     model = (spec or {}).get("model")
     fig.suptitle(title or (f"Measured against the spec: {model}" if model else
-                           "Measured points (no spec for this camera: add one with Spec curves… on the Profiles page)"),
+                           "Measured points (no spec for this camera: add one with Spec curves (Tools))"),
                  fontsize=10.5, color=bp.INK, x=0.01, ha="left")
     for i, (key, ylab, xlab, logy) in enumerate(PANELS):
         ax = fig.add_subplot(gs[i // 2, i % 2])

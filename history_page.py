@@ -1,4 +1,4 @@
-"""The History page (0.5): the runs in FLUX's history (Check images, bench and dark runs, saved Sky nights), and any value of any setup over time.
+"""The Trends tab (0.5): the runs in FLUX's history (Check images, bench and dark runs, saved Sky nights), and any value of any setup over time.
 
 Top: the setup (a system = telescope + camera, or a camera on its own), the value, the dates, and an optional event
 date (a mirror cleaning, a collimation) to compare before and after. Export PNG (stamped with the date-time group)
@@ -190,6 +190,7 @@ class HistoryPage:
         self.app = app
         self.frame = ttk.Frame(parent, style="Card.TFrame")
         self.setups: list[dict] = []
+        self.only: list | None = None         # the setting the Systems page has open (its sky and its camera)
         self.series: list[tuple] = []
         self.points: list[dict] = []
         self.fig = self.canvas = None
@@ -197,7 +198,7 @@ class HistoryPage:
 
         top = ttk.Frame(self.frame, style="Card.TFrame")
         top.pack(fill=tk.X)
-        ttk.Label(top, text="Setup", style="Card.TLabel").pack(side=tk.LEFT)
+        ttk.Label(top, text="Show", style="Card.TLabel").pack(side=tk.LEFT)
         self.setup_var = tk.StringVar()
         self.setup_box = ttk.Combobox(top, textvariable=self.setup_var, state="readonly", width=48)
         self.setup_box.pack(side=tk.LEFT, padx=(px(app, 6), px(app, 12)))
@@ -232,9 +233,7 @@ class HistoryPage:
             e.bind("<FocusOut>", lambda _e: self.typed_dates())
         row3 = ttk.Frame(self.frame, style="Card.TFrame")
         row3.pack(fill=tk.X, pady=(px(app, 6), 0))
-        self.report_btn = style.green_button(row3, "System report…", self.open_report)
-        self.report_btn.pack(side=tk.LEFT)
-        ttk.Button(row3, text="Export PNG…", command=self.export_png).pack(side=tk.LEFT, padx=(px(app, 12), 0))
+        ttk.Button(row3, text="Export PNG…", command=self.export_png).pack(side=tk.LEFT)
         ttk.Button(row3, text="Export CSV…", command=self.export_csv).pack(side=tk.LEFT, padx=(px(app, 6), 0))
         self.msg_var = tk.StringVar()
         self.msg = ttk.Label(row3, textvariable=self.msg_var, style="Card.TLabel", justify=tk.LEFT)
@@ -247,9 +246,8 @@ class HistoryPage:
         self.pic = ttk.Frame(self.pane, style="Card.TFrame")
         self.pane.add(self.pic, weight=3)
         self.hint = ttk.Label(self.pic, style="Hint.TLabel", justify=tk.LEFT,
-                              text="Pick a setup and a value. A camera's history holds its checks, bench and dark runs; a "
-                                   "telescope + camera's holds the Sky nights you save (Save to system profile…), "
-                                   "not every Sky run.")
+                              text="Pick what to show and a value: the telescope and sky from the saved nights, or the "
+                                   "camera from its checks, bench and dark runs.")
         self.hint.pack(anchor="nw", fill=tk.X)
         from flux_app import follow_wrap
         follow_wrap(self.hint, self.pic, px(app, 10))       # 1.0.1: wraps, never widens the page
@@ -264,7 +262,7 @@ class HistoryPage:
         self.removed_box.pack(side=tk.LEFT, padx=px(app, 12))
         self.restore_btn = ttk.Button(bar, text="Put back", command=lambda: self.take_off(False))
         self.restore_btn.pack(side=tk.RIGHT)
-        self.remove_btn = ttk.Button(bar, text="Take off the page…", command=lambda: self.take_off(True))
+        self.remove_btn = ttk.Button(bar, text="Take off the trends…", command=lambda: self.take_off(True))
         self.remove_btn.pack(side=tk.RIGHT, padx=px(app, 6))
         tf = ttk.Frame(lower, style="Card.TFrame")
         tf.pack(fill=tk.BOTH, expand=True)
@@ -331,7 +329,7 @@ class HistoryPage:
 
         def work(step):
             # 1.1.0: each system profile learned again by today's rules first, saved as a new revision (Roll back
-            # is there), so the older runs are then judged against the zero point the Sky page now uses
+            # is there), so the older runs are then judged against the zero point Add data now uses
             profiles = history.relearn_profiles(step)
             got = {}
             if n:
@@ -352,9 +350,9 @@ class HistoryPage:
             except tk.TclError:
                 return
             self._show()
-            try:                                     # the Profiles page shows the new revision (1.1.0)
+            try:                                     # the Systems page shows the new revision (1.1.0)
                 if got.get("profiles"):
-                    self.app.profiles_page.refresh()
+                    self.app.systems_page.refresh()
             except Exception:
                 pass
             bits = []
@@ -371,7 +369,7 @@ class HistoryPage:
             if prof:
                 text += (" " if text else "") + (
                     "✔ System profile " + ", ".join(f"{p['profile']} (revision {p['revision']})" for p in prof)
-                    + " learned again from its nights by today's rules; Roll back on the Profiles page puts the "
+                    + " learned again from its nights by today's rules; Roll back on the Systems page puts the "
                     "revision before back.")
             if text:
                 if got.get("kept"):
@@ -385,7 +383,7 @@ class HistoryPage:
 
     def _show(self):
         old = self.setup()
-        self.setups = history.setups()
+        self.setups = history.setups() if self.only is None else list(self.only)
         self.setup_box.configure(values=[s["words"] for s in self.setups])
         idx = 0
         if old:
@@ -475,8 +473,7 @@ class HistoryPage:
         d_from, d_to, event = dts
         if not st:
             self.points = []
-            self.say("Nothing in the history yet: Check image, the Camera page and the Sky page each record their "
-                     "runs here.")
+            self.say("Nothing in the history yet: saved nights, bench and dark runs and Check image record here.")
             return
         if not ser:
             self.points = []
@@ -583,8 +580,12 @@ class HistoryPage:
             self.detail_var.set(f"{vals[1]}  {vals[0]}:  {vals[2]}\nRead: {vals[3]}" if len(vals) >= 4 else "")
         else:
             self.detail_var.set("Pick a run to see its status and what it read in full." if self.run_rows else "")
-        self.remove_btn.state(["!disabled"] if r and not r.get("removed") else ["disabled"])
-        self.restore_btn.state(["!disabled"] if r and r.get("removed") else ["disabled"])
+        night = bool(r) and r["kind"] == "onsky"          # a night counts in the profile: the Nights tab takes it out
+        self.remove_btn.state(["!disabled"] if r and not night and not r.get("removed") else ["disabled"])
+        self.restore_btn.state(["!disabled"] if r and not night and r.get("removed") else ["disabled"])
+        if night:
+            self.detail_var.set(self.detail_var.get() + "\nThe Nights tab takes a night out of the profile, or puts it "
+                                "back.")
 
     def take_off(self, remove: bool):
         sel = self.tree.selection()
@@ -592,10 +593,9 @@ class HistoryPage:
         if not r:
             return
         if remove and not self.app.testing and not messagebox.askyesno(
-                settings.APP_NAME, f"Take this {KIND_WORDS.get(r['kind'], r['kind'])} off the History page?\n\n"
+                settings.APP_NAME, f"Take this {KIND_WORDS.get(r['kind'], r['kind'])} off the trends?\n\n"
                 f"{r.get('source') or ''}\n\nIts values leave the trend plots and the system report. Nothing is "
-                "deleted: tick “Show runs taken off” to put it back. (The system profile itself does not change: "
-                "re-run the Sky page and save to leave a night out of it.)", parent=self.app):
+                "deleted: tick “Show runs taken off” to put it back. No saved number changes.", parent=self.app):
             return
         if not history.set_removed(r["run_key"], remove):
             self.say("✖ The run history could not be written (is another FLUX open?).")
@@ -604,13 +604,7 @@ class HistoryPage:
         before = self.value_var.get().split("   (")[0]
         self.pick_setup(keep_value=True)
         after = self.value_var.get().split("   (")[0]
-        text = "✔ Taken off the page." if remove else "✔ Put back."
-        if not remove:
-            scratch = {str(n).lower() for n in (self.app.prefs.get("sky_scratch_logs") or [])}
-            log = str(r.get("source") or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
-            if log and log in scratch:
-                text += (" This run was never saved, so the Sky page still leaves its night out: run that folder "
-                         "again on the Sky page and Save to use it.")
+        text = "✔ Taken off the trends." if remove else "✔ Put back."
         if before and after != before:
             text += f" {before} has no point left, so {after or 'nothing'} is shown."
         self.say(text)
@@ -618,7 +612,7 @@ class HistoryPage:
     # ---- saving
     def _export_name(self, ext: str) -> str:
         st, ser = self.setup(), self.chosen()
-        return safe_name(f"{st['words'] if st else 'FLUX'} - {ser[2] if ser else 'history'} - "
+        return safe_name(f"{(st.get('title') or st['words']) if st else 'FLUX'} - {ser[2] if ser else 'history'} - "
                          f"{datetime.now():%d %b %Y}") + ext
 
     def export_png(self):
@@ -637,7 +631,7 @@ class HistoryPage:
         try:
             self.fig.set_size_inches(10, 5.4, forward=False)
             st = self.setup()
-            mark = trend_plots.stamp(self.fig, settings.APP_VERSION, st["words"] if st else "")
+            mark = trend_plots.stamp(self.fig, settings.APP_VERSION, (st.get("title") or st["words"]) if st else "")
             self.fig.savefig(path, dpi=130, facecolor="#ffffff")
         except OSError as exc:
             self.say(f"✖ Not saved ({exc.strerror or exc}).")
@@ -662,25 +656,12 @@ class HistoryPage:
     def save_csv(self, path: str) -> bool:
         st = self.setup()
         try:
-            history.write_csv(path, self.points, st["words"] if st else "", settings.APP_VERSION)
+            history.write_csv(path, self.points, (st.get("title") or st["words"]) if st else "", settings.APP_VERSION)
         except OSError as exc:
             self.say(f"✖ Not saved ({exc.strerror or exc}: is the file open in Excel?).")
             return False
         self.say(f"✔ Saved {os.path.basename(path)} ({len(self.points)} rows).")
         return True
-
-    def open_report(self):
-        old = getattr(self, "report_dialog", None)
-        try:
-            if old is not None and old.winfo_exists():
-                old.lift()
-                old.focus_set()
-                return
-        except tk.TclError:
-            pass
-        st = self.setup()
-        pick = st["path"] if st and st["kind"] == "system" else None
-        self.report_dialog = ReportDialog(self.app, pick, event=parse_date(self.event_var.get()) or "")
 
 
 # ---- the system report window ----------------------------------------------------------------------------------------
@@ -751,7 +732,7 @@ class ReportDialog(tk.Toplevel):
         self.make_btn.pack(side=tk.LEFT)
         ttk.Button(btns, text="Close", command=self.destroy).pack(side=tk.RIGHT)
         if not self.paths:
-            self.say("⚠ No system profile yet: run the Sky page on your nights and save to a system profile first.")
+            self.say("⚠ No system is saved yet: Add data saves its first nights.")
             self.make_btn.state(["disabled"])
         else:
             i = self.paths.index(system_path) if system_path in self.paths else 0

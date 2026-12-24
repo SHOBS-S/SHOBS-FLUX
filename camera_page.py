@@ -1,4 +1,4 @@
-"""The Camera page: what the camera does on the bench, measured from folders of frames.
+"""The bench page: what the camera does on the bench, measured from folders of frames.
 
 Measure (a drop-down) picks the run:
   Gain and linearity (flat pairs)   the bench run: the photon transfer curve from flat pairs and bias pairs
@@ -648,7 +648,7 @@ class CameraPage:
         path = sp.profile_path("cameras", pid, make=False)
         if old is None and os.path.exists(path):
             self._say(f"✖ The camera profile {pid} exists but cannot be read, so it was not replaced. Fix or move "
-                      f"{path} first (Profiles page shows why).")
+                      f"{path} first (the Systems page, All values, shows why).")
             return
         mod = darks if self.kind == "dark" else bench
         changes = mod.changes_for(res, old)

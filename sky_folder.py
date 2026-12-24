@@ -1,4 +1,4 @@
-"""The "folder of lights" run: FLUX's Sky page without SHOBS-P. A folder of raw light frames becomes an on-sky log
+"""The "folder of lights" run: FLUX's Add data without SHOBS-P. A folder of raw light frames becomes an on-sky log
 (format "shobs-onsky-log", exactly as SHOBS-P writes one), which onsky.py then learns from like any other night.
 
 WHAT IS MEASURED. One band and one camera setup per run. A color (OSC) camera is measured in one Bayer color: each
@@ -244,13 +244,13 @@ def _lights(folder: str):
 
 
 def scan(folder: str, site: dict | None = None) -> dict:
-    """A quick look at a folder (headers only) for the Sky page before Run: {"folder", "n_files", "n_lights",
+    """A quick look at a folder (headers only) for Add data before Run: {"folder", "n_files", "n_lights",
     "others" {kind: count}, "osc" (True / False), "bayer", "filters" {FILTER: count}, "bands" {band: count},
     "band" (mono: the band a run measures; None for color, where the page's color choice decides),
     "n_wcs" (lights with a plate solution), "has_wcs" = "solved" (all of them), "projection" ('TAN', 'TAN-SIP', ''
     for none; 'TAN-SIP/TAN' when they differ, the most common first), "has_pointing", "target", "night",
     "exposures" [s], "camera", "camera_id" (the setup's camera id), "focal" (median FOCALLEN, mm, or None),
-    "lines" [(kind, text)]}. site {lat, lon, ...}: the Sky page's site, for the night's date when no frame says
+    "lines" [(kind, text)]}. site {lat, lon, ...}: the on-sky site, for the night's date when no frame says
     its SITELONG (as the run). SkyFolderError when there are no light frames."""
     if not folder or not os.path.isdir(folder):
         raise SkyFolderError("That folder is not there.")
@@ -1132,9 +1132,9 @@ def run_folder(folder: str, channel: str = "G", step=None, catalog=None, cam_loo
                 L.append(("warn", f"⚠ The airmass could not be worked out ({exc})."))
         else:
             L.append(("warn", "⚠ The frames have no AIRMASS and no site position (SITELAT/SITELONG): type the site's "
-                              "latitude and longitude on the Sky page so the airmass, and so the extinction, can be "
+                              "latitude and longitude in Add data so the airmass, and so the extinction, can be "
                               "worked out."))
-    # 1.3.0 (Fable FLUX-2): the night by the site's longitude (the frames' SITELONG, else the Sky page's site);
+    # 1.3.0 (Fable FLUX-2): the night by the site's longitude (the frames' SITELONG, else the on-sky site);
     # read here, before each frame's _site is dropped below
     night_lon = next((fm["_site"][1] for fm in out_frames if fm.get("_site") and fm["_site"][1] is not None),
                      onsky._f((site or {}).get("lon")))

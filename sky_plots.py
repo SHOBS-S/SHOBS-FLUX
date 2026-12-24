@@ -1,4 +1,4 @@
-"""The Sky page's pictures: one night's zero points and every night's zero point and seeing.
+"""The on-sky pictures: one night's zero points and every night's zero point and seeing.
 
 draw(fig, summary, selected) fills a matplotlib Figure (no Tk needed, so the tests and the self-test render it with
 Agg), 2 × 2:
