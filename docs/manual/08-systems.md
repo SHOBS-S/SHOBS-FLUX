@@ -20,7 +20,9 @@ Pick a system and press **Open**, or double-click it. **Add data** at the top ri
 ## One system
 
 **What to look at** has five pulldowns: **System**, **Gain**, **Offset**, **Binning** and **Filter**. They list saved data
-only. A grayed one has a single choice, so there is nothing to choose. If your camera has only V nights saved, V is the
+only. A grayed one has a single choice, so there is nothing to choose. When
+two profiles share one gain, offset and binning (a telescope saved under two names, say), both are listed under **Gain**,
+the second with what sets it apart, for example *100 (no focal length)*. If your camera has only V nights saved, V is the
 only filter.
 
 **Add data (… waiting)** lists this system's waiting nights. **System report…** makes the PDF (chapter 9). **‹ All systems**
@@ -39,7 +41,10 @@ goes back to the list.
 On the **Nights** tab, pick a night. **Look at this night…** opens its findings and pictures. **Take out of the profile…**
 leaves it out: the sky numbers are worked out again from the nights that stay, and saved as a new revision. A number that
 no remaining night gives goes too; numbers you typed stay. The night stays in the list, in gray, and **Put back into the
-profile…** undoes it. Nothing is deleted.
+profile…** undoes it. If you reduced the night more than once, every reduction goes out. Nothing is deleted.
+
+A night cannot come back when its on-sky log is gone, and no night can be taken out while another one's log is missing:
+the numbers could not be worked out again without losing what that night gave.
 
 ## All values
 
@@ -90,6 +95,11 @@ always read the newest revision.
 
 Changes what SHOBS-FLUX calls the system. The telescope's name in the profile, which SHOBS-SCHED looks for, does not
 change.
+
+### Telescope…
+
+The telescope's **aperture** and your **site elevation**, for the scintillation. The aperture goes into every setting of the
+system; the elevation stays in SHOBS-FLUX and is never stored in a profile. They count from the next nights you save.
 
 ### Merge with another… and Undo a merge…
 

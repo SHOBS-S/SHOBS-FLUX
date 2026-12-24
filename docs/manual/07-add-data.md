@@ -59,6 +59,9 @@ lights of one field** with cataloged stars (any field: a transit, a variable, an
 - **Color**: which color of a one-shot-color camera to measure (**Green (TG)**, **Red (TR)** or **Blue (TB)**). A mono
   camera uses each frame's **FILTER** instead, and the choice is grayed.
 
+- **Site latitude, longitude and elevation**: where the frames were shot, for the airmass when they do not carry it. They
+  start from SHOBS-P's settings; frames that carry their own site use that.
+
 Press **Read the folder**. SHOBS-FLUX measures it itself and, when you save, writes the same kind of on-sky log, so both
 sources are learned from in exactly the same way. It uses the frames' plate solution (ASIAIR writes one); without one it matches the first frame
 to the catalog by itself, from the RA and Dec, pixel size and focal length in the header. It asks VizieR for the
@@ -88,10 +91,12 @@ SHOBS-DATA nothing changes.
 
 ## A new system
 
-When a ticked night comes from a telescope and camera SHOBS-FLUX has nothing saved for, the **New system** window opens,
-its boxes filled from the headers and from SHOBS-P's settings. Change any of them:
+When a ticked night comes from a telescope SHOBS-FLUX does not know, the **New system** window opens, its boxes filled from
+the headers. Your own telescope's name, aperture and elevation are filled in when the focal length fits it. This window
+also opens for the first night of a camera you have only measured on the bench. Change any box:
 
 - **Name in SHOBS-FLUX**: what you want to call it. Only SHOBS-FLUX uses it, and you can change it at any time.
+  Two systems cannot have one name.
 - **Telescope (as in SHOBS-SCHED)**: the telescope alone, for example *iOptron 14 RC*. SHOBS-SCHED finds the profile by
   this name, so for your own telescope it must read as it does in SHOBS-SCHED's Setup.
 - **Aperture (mm)** and **Site elevation (m)**, for the scintillation. The site is never stored in a profile.
@@ -115,6 +120,8 @@ The table has, for each filter, every number **Now**, **With these nights**, the
 (*28 → 30*). The new numbers are worked out from the nights you have saved for this setting plus the ones still ticked
 here. A night that is still waiting is never in them.
 
+Only the filters of the nights you are adding are listed, and only they change.
+
 **The nights** lists what you are adding and what SHOBS-FLUX says of each: *used*, its worst finding, or why its zero
 point is set aside.
 
@@ -128,8 +135,8 @@ point is set aside.
 - **every night's zero point**, the chosen night marked;
 - **every night's seeing**.
 
-Above **After you save**, SHOBS-FLUX says what needs a look before you go on, for example that several steady nights all
-sit below your established zero point. **After you save** says what the other SHOBS programs will use. If you typed some of
+Above the table, SHOBS-FLUX says what needs a look before you go on, for example that several steady nights all sit below
+your established zero point, or that saved nights can no longer be read. **After you save** says what the other SHOBS programs will use. If you typed some of
 these values yourself, **Keep the values you typed yourself (don't replace them)** appears; tick it to keep them.
 
 - **Save to this system** keeps the numbers, and the old ones as an earlier revision (**Roll back…**, chapter 8).
@@ -207,7 +214,8 @@ stretch is *not photometric*; one with fewer than three bins is *too short to ju
 |---|---|
 | *SHOBS-P's nights (none waiting)* | Everything is saved, or SHOBS-P has not written any log: it needs 2.2.19.1 or later, and a reduction. Or use A folder of lights. |
 | *this system was saved again since these nights were read …* | Another SHOBS-FLUX window saved it meanwhile. Nothing was written over: press Back and read the nights again. |
-| *⚠ … saved nights of this setting have no log left to read …* | Their files were moved or deleted from the `onsky` folder. Saving now would rest the numbers on fewer nights than before. Put the files back, or skip. |
+| *⚠ … nights behind the numbers now cannot be read again …* | Their logs were moved or deleted from the `onsky` folder, or are damaged. Saving now would rest the numbers on fewer nights than before, so SHOBS-FLUX asks first. Put the files back, or skip. |
+| *✖ The run history cannot be read …* | SHOBS-FLUX cannot tell which nights are saved, so it reads and saves nothing. Close any other SHOBS-FLUX window and try again; if it stays, see chapter 12. |
 | *not photometric: clouds or haze* | Cloud or haze all through: no 30-minute stretch held steady. It still counts for seeing, sky and C_Y. |
 | *⚠ Looks like dew from … UT* | The zero point faded smoothly and did not come back, with the stars growing or the sky brightening. Check the dew heater; the clear part before it still counts. |
 | *Probably thin cloud …* | A steady stretch, but more than 0.05 mag fainter than your usual zero point. If a whole field always does this, its catalog stars may be off rather than the sky. |

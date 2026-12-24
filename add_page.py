@@ -268,6 +268,8 @@ class AddPage:
     def source_changed(self):
         self.say("")
         self.panels[self.source_var.get()].tkraise()
+        if self.source_var.get() == "bench":
+            self.app.after_idle(self.camera._balance)          # its two halves in proportion before the first run too
 
     def shown(self) -> list:
         pick = self.show_var.get()

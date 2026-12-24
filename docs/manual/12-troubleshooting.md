@@ -73,6 +73,12 @@ Chapters 5 and 6 list the findings that ask you to shoot again, and what to chan
   camera: check both on the Systems page (All values).
 - SHOBS-P reads the profiles from 2.4.0. Until then, type the linear limit in SHOBS-P's settings too.
 
+## The run history cannot be read
+
+`flux_runs.sqlite` in the data folder says which nights are saved. If SHOBS-FLUX cannot read it, both pages say so and
+nothing is read or saved. Close every other SHOBS-FLUX window first. If the message stays, the file is damaged: put a copy
+from a backup in its place. Your profiles are separate files and are not affected.
+
 ## Starting afresh
 
 To start SHOBS-FLUX's settings afresh, close it and delete `flux_settings.json` in the data folder. To start the

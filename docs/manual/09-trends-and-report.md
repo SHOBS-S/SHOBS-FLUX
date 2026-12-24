@@ -40,7 +40,8 @@ in full under the list.
 plots and the system report. **Nothing is deleted.** Tick **Show runs taken off** to see them (in gray) and **Put back** to
 bring one back. No saved number changes.
 
-A **night** is taken out on the **Nights** tab instead (chapter 8), because it counts in the profile.
+A **night** is taken out on the **Nights** tab instead (chapter 8), because it counts in the profile. A night you
+took off the page in 1.3.0 or earlier still counts in the profile, as it did then; **Put back** brings it back to the plots.
 
 **After an update.** When a new SHOBS-FLUX judges nights differently (1.1.0 judges them in clear stretches,
 chapter 7), it judges every saved run again the first time it starts, on the busy bar. Each run keeps the values it
