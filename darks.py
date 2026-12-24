@@ -220,7 +220,7 @@ def scan_darks(folder: str, bias_folder: str | None = None, step=None, max_per_e
         if why:
             sc.left_out.append((os.path.basename(p), why))
             continue
-        if not p.lower().endswith(".xisf"):
+        if not p.lower().endswith((".xisf", ".fz")):   # 1.4.0 (#10): a compressed file is smaller than its pixels
             need = _data_bytes(h)
             try:
                 size = os.path.getsize(p)

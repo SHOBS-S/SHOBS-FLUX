@@ -51,8 +51,12 @@ leaves out the overscan strip, and fills the Telescope boxes with that telescope
 holds the site (*LCO ELP 0m4-15* is in Texas, TFN is Tenerife, OGG is Hawaii), and so does the camera's
 (*sq41 ELP 0m4-15*), because LCO moves cameras between sites: each telescope gets its own setup and its own profile,
 never mixed with yours or another site's. For SHOBS-P's logs of LCO nights, type the aperture (350 mm for the 0.4 m
-telescopes with a QHY600) and the site once per telescope. A raw frame of an LCO 1 m camera comes in several pieces
-and is skipped with a line saying so: use the reduced frame (`e91`).
+telescopes with a QHY600) and the site once per telescope. A raw frame's sky coordinates only say
+where the telescope was told to point, so FLUX places the stars by matching them to the catalog. That needs stars in
+focus: on a strongly defocused night (HD 219134 at 0.25 mm, for example) the run stops and says there are too few
+round stars. Reduce such a night in SHOBS-P and use its on-sky log. A raw frame of an LCO 1 m camera comes in several
+pieces and is skipped with a line saying so. LCO's reduced frames (`e91`) can be used, but like any frames calibrated
+by other software they give seeing and sky shape only, no zero point.
 
 **If you use SHOBS-DATA** (from 1.2.0): the **Folder of lights…** picker opens in SHOBS-DATA's library when FLUX has no
 folder of its own to start from. When SHOBS-DATA's **Quality check** has been run on that night, the line under the

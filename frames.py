@@ -289,7 +289,7 @@ def read_header(path: str) -> dict:
                             header["NAXIS1"], header["NAXIS2"] = hh.get("ZNAXIS1"), hh.get("ZNAXIS2")
                         header["NAXIS"] = 2
                         break
-            return lco_header.translate(header)   # 1.4.0 (#10)
+            return lco_header.trim_header(lco_header.translate(header))   # 1.4.0 (#10)
     except FileNotFoundError:
         raise FrameError("the file is not there") from None
     except OSError as exc:
@@ -354,10 +354,9 @@ def read_frame(path: str) -> Frame:
         if data.ndim != 2:
             raise FrameError(f"it is not a 2-D image (shape {data.shape})")
         header = lco_header.translate(header)   # 1.4.0 (#10)
-        area = lco_header.good_area(header, data.shape)
-        if area:   # the overscan strip is no sky; it lies above and right, so positions keep their place
-            data = np.ascontiguousarray(data[:area[0], :area[1]])
-            header.update(NAXIS1=area[1], NAXIS2=area[0], TRIMSEC="")
+        data, header = lco_header.trim(data, header)   # the overscan strip is neither sky nor stars
+        if lco_header.strip_words(header):
+            notes.append(lco_header.strip_words(header))
     step = adu_step(data)
     fr = Frame(path=path, data=data, header=header, kind=kind_of(header, path), exptime=exptime_of(header),
                bayer=bayer_of(header), adu_step=step, bits=native_bits(step), setup=sp.setup_key(header),

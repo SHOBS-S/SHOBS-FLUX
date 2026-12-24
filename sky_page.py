@@ -323,6 +323,9 @@ class SkyPage:
         # another telescope never runs with this one's aperture and site. Older settings had one set: it belongs to
         # the logs setup last run.
         self._tel_owner = None           # (camera id, focal mm) the boxes hold now
+        was = prefs.get("sky_tel_owner")   # 1.4.0 (#10): whose values the boxes were saved with, so a network
+        if isinstance(was, (list, tuple)) and len(was) == 2 and was[0]:   # telescope's are never taken for yours
+            self._tel_owner = (str(was[0]), sp._finite(was[1]) or None)
         self._folder_info = None         # the folder scan (camera id, focal, mono or color)
         self._mono = False
         self._scan_failed = None         # a folder whose look failed: its telescope is not known
@@ -805,6 +808,7 @@ class SkyPage:
         p["sky_aperture_mm"] = aperture
         p["sky_elevation_m"] = elevation
         p["sky_source"] = self.mode
+        p["sky_tel_owner"] = list(self._tel_owner) if self._tel_owner else None   # 1.4.0 (#10)
         if not self._mono:
             p["sky_color"] = self.channel
         settings.save(p)

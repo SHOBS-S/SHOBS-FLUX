@@ -3,7 +3,9 @@
 LCO's headers say what the apps need, under LCO's own names: OBSTYPE (EXPOSE, BIAS, DARK, SKYFLAT) for the frame
 type, LATITUDE / LONGITUD / HEIGHT for the site, GAIN in electrons per ADU (elsewhere GAIN is the camera's gain
 SETTING), CCDXPIXE in meters, no focal length and no aperture. translate() adds the usual keywords beside them. It
-never replaces a usual keyword a frame already has, except TELESCOP and INSTRUME, which get the site:
+never replaces a usual keyword a frame already has, with three exceptions. FILTER B and R become Johnson B and Cousins R
+(a bare B or R means an imaging filter elsewhere). The sky coordinates (WCS) of a frame LCO has not solved are left out:
+they only say where the telescope was told to point, an arcminute or more off. TELESCOP and INSTRUME get the site:
 
     TELESCOP  0m4-15  ->  LCO ELP 0m4-15
     INSTRUME  sq41    ->  sq41 ELP 0m4-15
@@ -18,7 +20,7 @@ from __future__ import annotations
 import math
 import re
 
-VERSION = "1.0"
+VERSION = "1.1"
 
 FRAME_TYPES = {"EXPOSE": "Light Frame", "STANDARD": "Light Frame", "EXPERIMENTAL": "Light Frame",
                "BIAS": "Bias Frame", "DARK": "Dark Frame", "SKYFLAT": "Flat Field", "LAMPFLAT": "Flat Field"}
@@ -29,6 +31,8 @@ PIXEL_UM = {"qhy600": 3.76}
 APERTURE_MM = {"1m0": 1000.0, "2m0": 2000.0}
 DELTARHO_MM = 350.0
 
+FILTERS = {"B": "Johnson B", "R": "Cousins R"}
+_WCS = re.compile(r"^(CTYPE|CRVAL|CRPIX|CUNIT|CDELT|CROTA)[12]$|^(CD|PC)[12]_[12]$|^(A|B|AP|BP)_(ORDER|\d_\d)$")
 _CAM_ID = re.compile(r"^[a-z]{2}\d{1,3}-[a-z]{3}-(\dm\d)-")
 
 
@@ -51,6 +55,18 @@ def is_lco(header) -> bool:
     return _word(h.get("ORIGIN")).upper() in ("LCOGT", "LCO") and bool(_word(h.get("SITEID")))
 
 
+def is_reduced(header) -> bool:
+    """True for a file LCO's pipeline made (RLEVEL 11 or 91), False for a raw frame."""
+    return (_num((header or {}).get("RLEVEL")) or 0) > 0
+
+
+def is_master(header) -> bool:
+    """True for LCO's own master bias, dark or flat."""
+    h = header or {}
+    return is_lco(h) and (h.get("ISMASTER") is True or (
+        is_reduced(h) and _word(h.get("OBSTYPE")).upper() in ("BIAS", "DARK", "SKYFLAT", "LAMPFLAT")))
+
+
 def translate(header: dict) -> dict:
     """The header with the usual keywords added (a new dict), or the header itself when it is not LCO's."""
     if not is_lco(header):
@@ -67,7 +83,16 @@ def translate(header: dict) -> dict:
         if cam:
             h["INSTRUME"] = f"{cam} {site} {scope}"
         h["TELESCOP"] = f"LCO {site} {scope}"
-    put("IMAGETYP", FRAME_TYPES.get(_word(h.get("OBSTYPE")).upper()))
+    kind = FRAME_TYPES.get(_word(h.get("OBSTYPE")).upper())
+    put("IMAGETYP", f"Master {kind}" if kind and is_master(h) else kind)
+    if is_reduced(h) and kind == "Light Frame":
+        put("CALSTAT", "BDF")                    # bias, dark and flat are done
+    if _num(h.get("WCSERR")) != 0:               # LCO writes WCSERR = 0 when its solution worked
+        for key in [k for k in h if _WCS.match(str(k))]:
+            del h[key]
+    h["FILTER"] = FILTERS.get(_word(h.get("FILTER")), h.get("FILTER"))
+    if h["FILTER"] is None:
+        del h["FILTER"]
     put("SITELAT", _num(h.get("LATITUDE")))
     put("SITELONG", _num(h.get("LONGITUD")))     # LCO: degrees, east positive
     put("SITEELEV", _num(h.get("HEIGHT")))
@@ -90,11 +115,11 @@ def translate(header: dict) -> dict:
         scale = _num(h.get("PIXSCALE"))          # arcsec per stored pixel
         if scale and scale > 0:
             put("FOCALLEN", round(206.264806 * pixel * b / scale))
-    kind = _word(h.get("TELID")).lower()[:3]
-    if kind == "0m4" and (detector.startswith("qhy600") or cam.lower().startswith("sq")):
+    size = _word(h.get("TELID")).lower()[:3]
+    if size == "0m4" and (detector.startswith("qhy600") or cam.lower().startswith("sq")):
         put("APTDIA", DELTARHO_MM)
     else:
-        put("APTDIA", APERTURE_MM.get(kind))
+        put("APTDIA", APERTURE_MM.get(size))
     return h
 
 
@@ -115,6 +140,45 @@ def good_area(header, shape):
     if w > full_w or h > full_h or (w == full_w and h == full_h):
         return None
     return h // b, w // b
+
+
+def trim(data, header):
+    """(the image without its overscan strip, the header with NAXIS1 / NAXIS2 to match). The strip lies above and to
+    the right, so every position stays where it was."""
+    area = good_area(header, data.shape)
+    if not area:
+        return data, header
+    return data[:area[0], :area[1]].copy(), trim_header(header)
+
+
+def trim_header(header: dict) -> dict:
+    """The header trim() would give, for a reader that leaves the pixels alone."""
+    try:
+        area = good_area(header, (int(header.get("NAXIS2") or 0), int(header.get("NAXIS1") or 0)))
+    except (AttributeError, TypeError, ValueError):
+        area = None
+    return dict(header, NAXIS1=area[1], NAXIS2=area[0]) if area else header
+
+
+def strip_words(header) -> str:
+    """A plain note when a raw LCO frame has an overscan strip these apps do not know how to leave out ('' else)."""
+    text = _word((header or {}).get("TRIMSEC"))
+    if not is_lco(header) or is_reduced(header) or not text or re.match(r"\[\s*1\s*:[^,]*,\s*1\s*:", text):
+        return ""
+    return (f"These LCO frames keep an overscan strip (the header's TRIMSEC is {text}): keep the stars and their sky "
+            "rings away from the frame's edges.")
+
+
+def bare_name(text) -> str:
+    """'LCO ELP 0m4-15 / sq41 ELP 0m4-15' -> '0m4-15 / sq41': the names as LCO writes them, without the site."""
+    t = re.sub(r"\bLCO [A-Za-z]{3} (?=\dm\d-)", "", str(text or ""), flags=re.I)
+    return re.sub(r"\b([a-z]{2}\d{1,3}) [A-Za-z]{3} \dm\d-\d+", r"\1", t, flags=re.I)
+
+
+def frame_number(name: str):
+    """The frame's own number from an LCO file name ('elp0m400-sq41-20261220-0112-e00.fits.fz' -> 112), or None."""
+    m = re.search(r"-\d{8}-(\d{4})-[a-z]\d\d(?:\.|$)", str(name).lower())
+    return int(m.group(1)) if m else None
 
 
 def pieces_problem(hdus) -> str:

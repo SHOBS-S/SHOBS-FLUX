@@ -9,6 +9,8 @@ HEADER = {"ORIGIN": "LCOGT", "SITEID": "elp", "SITE": "LCOGT node at McDonald Ob
           "OBSTYPE": "EXPOSE", "DATE-OBS": "2026-12-21T01:30:17.397", "EXPTIME": 2.2, "FILTER": "V",
           "INSTRUME": "sq41", "DETECTID": "qhy600m", "GAIN": 0.78, "RDNOISE": 3.15, "SATURATE": 60000.0,
           "CCDSUM": "1 1", "CCDXPIXE": 3.8e-06, "CCDYPIXE": 3.8e-06, "PIXSCALE": 0.74, "CCDATEMP": 5.0,
+          "CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN", "CRPIX1": 100.0, "CRPIX2": 60.0, "CRVAL1": 348.35, "CRVAL2": 57.17,
+          "CD1_1": -0.0002055, "CD1_2": 0.0, "CD2_1": 0.0, "CD2_2": 0.0002055,
           "RA": "23:13:23.852", "DEC": "+57:10:13.85", "OBJECT": "TOI-1469", "AIRMASS": 1.153}
 
 
@@ -29,6 +31,10 @@ def write(path: str, shape=(120, 200), strip=(8, 10), level=500.0, fz=True, piec
     for k, v in header(TRIMSEC=f"[1:{w - strip[1]},1:{h - strip[0]}]", **kw).items():
         hdr[k] = v
     kind = fits.CompImageHDU if fz else fits.ImageHDU
-    hdus = [fits.PrimaryHDU()] + [kind(data.astype(np.uint16), hdr, name="SCI") for _ in range(pieces)]
+    if kw.get("RLEVEL"):                      # LCO's reduced frame: no strip, electrons
+        data = data[:h - strip[0], :w - strip[1]].astype(np.float32) + 0.25
+    else:
+        data = data.astype(np.uint16)
+    hdus = [fits.PrimaryHDU()] + [kind(data, hdr, name="SCI") for _ in range(pieces)]
     fits.HDUList(hdus).writeto(path, overwrite=True)
     return path
