@@ -67,7 +67,7 @@ equation (Howell)    Full list: Credits and sources*.
 | *✖ … failed (…). Details are in …\flux.log.* | A run stopped with an error. The log has the details; please report it (chapter 12). |
 | *⚠ Pick a value in the list first (a row with a unit).* | On the All values tab, pick a row before Set a value…. |
 | *⚠ A camera profile with this name already exists: see the Systems page.* | Save as starting camera profile does not overwrite: run the bench, or type values on the Systems page. |
-| *✖ Not kept: …flux_systems.json cannot be read …* | The file with your system names is damaged, so it was not written over. Move it away; the names go back to the worked-out ones, and no number is touched. |
+| *⚠ The file with your system names is damaged …* (or *✖ Not kept: …*) | `flux_systems.json` cannot be read, so your names, merges and Not now are not in use, and it is not written over. Move it away; the names go back to the worked-out ones, and no number is touched. |
 | *✖ "…" is not a number.* | Set a value… wants a plain number (commas are fine). |
 | *✖ The run history could not be written (is another FLUX open?).* | Close the other SHOBS-FLUX window. |
 | *⚠ This folder gave no night to add: …* | See chapter 7. |

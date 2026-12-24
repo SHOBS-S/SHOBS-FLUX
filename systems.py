@@ -18,9 +18,11 @@ the same system (a driver that changed its name), and Not now. The names there a
 never changes with them, because SHOBS-SCHED finds a profile by it."""
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 
 import history
@@ -30,6 +32,7 @@ import shobs_profile as sp
 
 REG_FORMAT = "shobs-flux-systems"
 FOCAL_TOL = 0.03
+_LOCK = threading.RLock()                     # flux_systems.json is read, changed and written in one go
 LCO_SITES = {"ELP": "Texas", "TFN": "Tenerife", "OGG": "Hawaii", "LSC": "Chile", "CPT": "South Africa",
              "COJ": "Australia"}
 MOBS_TELESCOPES = ("annie", "ben", "cecilia", "donald", "ed")
@@ -111,6 +114,23 @@ class HistoryError(Exception):
 
 
 
+def _one_at_a_time(fn):
+    @functools.wraps(fn)
+    def locked(*a, **kw):
+        with _LOCK:
+            return fn(*a, **kw)
+    return locked
+
+
+def registry_trouble() -> str:
+    """Why your names, merges and Not now are not in use: '' when all is well."""
+    try:
+        load_registry(strict=True)
+        return ""
+    except RegistryError as exc:
+        return str(exc)
+
+
 def load_registry(strict: bool = False) -> list[dict]:
     """[{"name", "members": [{"camera", "focal"}], "not_now"}]. A damaged file reads as empty; strict raises instead."""
     try:
@@ -169,12 +189,14 @@ def _entry(rows: list[dict], members: list[dict]) -> dict:
     return row
 
 
+@_one_at_a_time
 def rename(system: "System", name: str) -> None:
     rows = load_registry(strict=True)
     _entry(rows, system.members)["name"] = name.strip()
     save_registry(rows)
 
 
+@_one_at_a_time
 def adopt(system: "System", name: str, focal) -> None:
     """A new system's first save: its name, and the focal length you gave beside the headers'."""
     rows = load_registry(strict=True)
@@ -186,12 +208,14 @@ def adopt(system: "System", name: str, focal) -> None:
     save_registry(rows)
 
 
+@_one_at_a_time
 def set_not_now(system: "System", hide: bool = True) -> None:
     rows = load_registry(strict=True)
     _entry(rows, system.members)["not_now"] = bool(hide)
     save_registry(rows)
 
 
+@_one_at_a_time
 def merge(keep: "System", other: "System") -> None:
     """other's telescope + camera names are keep's from now on. No profile file is changed."""
     rows = load_registry(strict=True)
@@ -205,6 +229,7 @@ def merge(keep: "System", other: "System") -> None:
     save_registry(rows + [new])
 
 
+@_one_at_a_time
 def separate(system: "System") -> None:
     """Undo merges: what was merged in is a system of its own again, under the name it had."""
     rows = load_registry(strict=True)
@@ -579,8 +604,9 @@ def build(infos: list[dict], own: dict | None = None, skip=None) -> list[System]
     if more:                                        # kept, so that a night taken out later cannot change the answer
         renamed = dict(renamed, **more)
         try:
-            save_registry(load_registry(strict=True), renamed)
-        except (RegistryError, OSError):
+            with _LOCK:
+                save_registry(load_registry(strict=True), dict(load_renamed(), **more))
+        except (RegistryError, OSError):            # worked out again at the next look; the page says what is wrong
             pass
 
     def now(pid: str) -> str:

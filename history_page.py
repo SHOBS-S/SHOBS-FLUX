@@ -351,7 +351,7 @@ class HistoryPage:
                 return
             self._show()
             try:                                     # the Systems page shows the new revision (1.1.0)
-                if got.get("profiles"):
+                if any(not p.get("lost") for p in got.get("profiles") or []):
                     self.app.systems_page.refresh()
             except Exception:
                 pass
@@ -375,7 +375,7 @@ class HistoryPage:
             if gone:
                 text += (" " if text else "") + (
                     "⚠ Not learned again: " + ", ".join(p["profile"] for p in gone) + ". The logs of some of its nights are "
-                    "missing from the onsky folder; its numbers stay as they are.")
+                    "missing from the onsky folder; its numbers stay as they are. Put the logs back and open FLUX again.")
             if text:
                 if got.get("kept"):
                     text += (f" ⚠ {got['kept']} night{'s' if got['kept'] != 1 else ''} kept as judged then: "

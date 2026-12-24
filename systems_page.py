@@ -135,7 +135,8 @@ class SystemsPage:
                 self.rows[iid] = (s, None)
         add = self.app.add_page
         from flux_app import set_msg
-        set_msg(self.list_msg, self.list_msg_label, add.error)
+        names = systems.registry_trouble()
+        set_msg(self.list_msg, self.list_msg_label, add.error or (f"⚠ {names[:1].upper()}{names[1:]}." if names else ""))
         n, new = add.waiting(), [s for s in add.systems if not s.saved and s.to_add]
         self.add_btn.configure(text=f"Add data ({n} waiting)" if n else "Add data")
         if new:
@@ -521,7 +522,12 @@ class SystemsPage:
                 num("k", 3), num("fwhm_arcsec", 2), words))
             self.night_rows[iid] = r
         n = len(seen)
-        self.night_words.set(f"{plural(n, 'saved night')} in {systems.filter_words(self.filter())}." if n else
+        # an older FLUX saved a night under the telescope's earlier name after this profile was last saved
+        pid = st.system_doc.get("profile_id") if st and st.system_doc else None
+        late = sum(1 for r in rows if not r.get("out") and r.get("system_id") != pid
+                   and onsky._utc(r.get("started")) > onsky._utc(st.system_doc.get("updated"))) if pid else 0
+        self.night_words.set(f"{plural(n, 'saved night')} in {systems.filter_words(self.filter())}." + (
+                             f" {late} of them count{'s' if late == 1 else ''} from your next save on." if late else "") if n else
                              f"The nights saved under this earlier name count under {st.now_under} now."
                              if st and st.now_under else "No saved nights here.")
         self._night_buttons()

@@ -1011,6 +1011,9 @@ def _onsky_profile(doc) -> bool:
     return False
 
 
+_lost_once: set = set()                         # profiles with a lost night, tried already since FLUX was opened
+
+
 def relearn_needed() -> list[str]:
     """The system profiles (paths) whose on-sky values were learned before RULES_VERSION (cheap: profiles only)."""
     out = []
@@ -1021,7 +1024,7 @@ def relearn_needed() -> list[str]:
             continue
         if doc.get("format") != sp.SYSTEM_FORMAT or not _onsky_profile(doc):
             continue
-        if (doc.get("learning") or {}).get("rules") != RULES_VERSION:
+        if (doc.get("learning") or {}).get("rules") != RULES_VERSION and _norm(path) not in _lost_once:
             out.append(path)
     return out
 
@@ -1067,7 +1070,8 @@ def relearn_profiles(step=None) -> list[dict]:
             home, st = homes.get(_norm(path), (None, None))
             if not old_way and st is not None and st.now_under:        # its nights count under the newer name: left alone
                 mine = []
-            elif not old_way and st is not None and st.lost():         # no mark: tried again when the logs are back
+            elif not old_way and st is not None and st.lost():         # no mark: tried again the next time FLUX opens
+                _lost_once.add(_norm(path))
                 out.append({"profile": pid, "revision": old.get("revision"), "nights": 0, "changes": 0,
                             "lost": len(st.lost())})
                 continue

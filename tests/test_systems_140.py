@@ -577,6 +577,8 @@ class TestReview(Case):
         sp.write_json(self.d["system_path"], doc)
         (got,) = history.relearn_profiles()
         self.assertEqual((got["lost"], sp.load(self.d["system_path"])["revision"]), (1, 1))
+        self.assertEqual((history.relearn_needed(), history.relearn_profiles()), ([], []))      # once, not over and over
+        history._lost_once.clear()                                                              # FLUX opened again
         os.rename(os.path.join(self.tmp, "away.json"), self.saved["2026-10-19"][0])
         (got,) = history.relearn_profiles()
         self.assertEqual((got["nights"], history.relearn_needed()), (3, []))
@@ -880,6 +882,46 @@ class TestPages(Case):
         self.assertEqual(got, [1])
         self.assertIn("none waiting", page.radios["logs"].cget("text"))
         app.testing = True
+
+    def test_j1_a_lost_night_does_not_start_learning_again_over_and_over(self):
+        import shutil
+        shutil.rmtree(os.path.join(self.tmp, "logs"))
+        os.remove(self.saved["2026-10-19"][0])
+        doc = sp.load(self.d["system_path"])
+        doc["learning"]["rules"] = "1.0.0"
+        sp.write_json(self.d["system_path"], doc)
+        app = self.open()
+        page = app.systems_page
+        page.open(page.systems[0])
+        real, calls = history.relearn_profiles, []
+        with mock.patch("history.relearn_profiles", side_effect=lambda step=None: (calls.append(1), real(step))[1]):
+            page.nb.select(page.tabs["Trends"])
+            for _ in range(5):
+                app.update()
+                app.jobs.wait(30)
+                page.refresh()
+        self.assertEqual(len(calls), 1)
+
+    def test_j2_a_damaged_names_file_is_said(self):
+        with open(systems.registry_path(), "w") as fh:
+            fh.write("{")
+        app = self.open()
+        self.assertIn("system names is damaged", app.systems_page.list_msg.get())
+
+    def test_j4_a_night_an_older_flux_added_since_is_said(self):
+        import sqlite3
+        con = sqlite3.connect(sp.runs_db_path())
+        with con:
+            con.execute("UPDATE runs SET system_id=?, started='2099-01-01T00:00:00+00:00' WHERE run_key=?",
+                        (sp.system_id("Old name", 2900, CAM), self.saved["2026-10-19"][1]))
+        con.close()
+        systems.save_registry([], {sp.system_id("Old name", 2900, CAM): self.d["system_id"]})
+        app = self.open()
+        page = app.systems_page
+        page.open(page.systems[0])
+        page.nb.select(page.tabs["Nights"])
+        app.update()
+        self.assertIn("1 of them counts from your next save on", page.night_words.get())
 
     def test_h5_a_folder_that_cannot_be_read_is_said(self):
         app = self.open()
