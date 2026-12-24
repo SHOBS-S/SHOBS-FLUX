@@ -544,6 +544,23 @@ class TestReview(Case):
         systems.rename(s, "My scope")                       # the file's other half stays
         self.assertEqual(systems.load_renamed(), {self.d["system_id"]: pid})
 
+    def test_k1_the_earlier_name_used_once_more(self):
+        """The profile learned last holds every night, whichever name it has."""
+        self.renamed()
+        old = [i["path"] for i in self.index.read()[0]]
+        cam = sp.load(self.d["camera_path"])
+        a = log(night="2026-11-15", seed=7, n=60)
+        ds, _b = onsky.read_logs(old + [a], cam_lookup=lambda _c: cam)
+        s = onsky.run_all(ds, None, 356, 300)
+        doc = onsky.apply_to_profile(s, sp.load(self.d["system_path"]), "1.3.0", "k", system_id=self.d["system_id"], cam_id=CAM)
+        doc["updated"] = "2099-02-01T00:00:00Z"
+        sp.write_json(self.d["system_path"], doc)
+        k = history.record_run("onsky", a, {"night": "2026-11-15", "target": ds[-1].target, "band": "TG"}, camera_id=CAM,
+                               system_id=self.d["system_id"], app="t")
+        st = os.stat(a)
+        history.mark_onsky_file(a, st.st_size, st.st_mtime, k)
+        self.assertEqual({n: len(v) for n, v in self.nights_of().items()}, {"14in RC": 6, "iOptron 14 RC": 0})
+
     def test_h1_three_names_in_a_row(self):
         self.renamed()
         self.look()
@@ -578,7 +595,6 @@ class TestReview(Case):
         (got,) = history.relearn_profiles()
         self.assertEqual((got["lost"], sp.load(self.d["system_path"])["revision"]), (1, 1))
         self.assertEqual((history.relearn_needed(), history.relearn_profiles()), ([], []))      # once, not over and over
-        history._lost_once.clear()                                                              # FLUX opened again
         os.rename(os.path.join(self.tmp, "away.json"), self.saved["2026-10-19"][0])
         (got,) = history.relearn_profiles()
         self.assertEqual((got["nights"], history.relearn_needed()), (3, []))
@@ -912,9 +928,12 @@ class TestPages(Case):
         import sqlite3
         con = sqlite3.connect(sp.runs_db_path())
         with con:
-            con.execute("UPDATE runs SET system_id=?, started='2099-01-01T00:00:00+00:00' WHERE run_key=?",
+            con.execute("UPDATE runs SET system_id=?, run_key='onsky-20990101-000000-abcd' WHERE run_key=?",
                         (sp.system_id("Old name", 2900, CAM), self.saved["2026-10-19"][1]))
         con.close()
+        doc = sp.load(self.d["system_path"])
+        doc["learning"]["last_onsky_run"] = "sky-20261101-000000-abcd"
+        sp.save_profile(doc, "t")
         systems.save_registry([], {sp.system_id("Old name", 2900, CAM): self.d["system_id"]})
         app = self.open()
         page = app.systems_page

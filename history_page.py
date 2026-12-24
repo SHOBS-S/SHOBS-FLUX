@@ -375,7 +375,7 @@ class HistoryPage:
             if gone:
                 text += (" " if text else "") + (
                     "⚠ Not learned again: " + ", ".join(p["profile"] for p in gone) + ". The logs of some of its nights are "
-                    "missing from the onsky folder; its numbers stay as they are. Put the logs back and open FLUX again.")
+                    "missing from the onsky folder; its numbers stay as they are. Put the logs back and it is done then.")
             if text:
                 if got.get("kept"):
                     text += (f" ⚠ {got['kept']} night{'s' if got['kept'] != 1 else ''} kept as judged then: "

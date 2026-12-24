@@ -699,8 +699,9 @@ def _label(settings: list[Setting]) -> None:
 def _find_renames(runs: list, systems: list["System"], where, renamed: dict) -> dict:
     """{old profile id: new one} not known yet. SHOBS-FLUX 1.3.0 learned a profile from every night of its camera and focal
     length, also the ones saved under the telescope's earlier name. That is a rename when all of the earlier name's nights
-    came before the first one saved under the new name, and the new profile counts more nights than were saved in it and
-    names some of theirs. (Two real telescopes take turns, or do not name each other's nights.)"""
+    came before the first one saved under the new name (or the focal length is the same to 1 mm), and the new profile
+    counts more nights than were saved in it and names some of theirs. (Two real telescopes take turns, or do not name
+    each other's nights.)"""
     groups: dict = {}
     for n in runs:
         if n.system_id:
@@ -727,8 +728,9 @@ def _find_renames(runs: list, systems: list["System"], where, renamed: dict) -> 
             for old, nights in groups.items():
                 if old == pid or old in renamed or old in got or updated.get(old, "") > updated[pid]:
                     continue
+                focal = history.parse_system_id(old)[1]
                 if nights[0].camera_id == st.camera_id and where(nights[0]) is s \
-                        and max(n.key[0] for n in nights) < first and any(st.names(n.key[0]) for n in nights):
+                        and (max(n.key[0] for n in nights) < first or (focal and abs(focal - st.focal) <= 1)) and any(st.names(n.key[0]) for n in nights):
                     got[old] = pid
     return got
 

@@ -5,6 +5,7 @@ pulldowns (System, Gain, Offset, Binning, Filter) list saved data only and are g
 and five tabs show the setting picked: Overview, Nights, Camera bench, Trends, All values."""
 from __future__ import annotations
 
+import re
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
@@ -45,6 +46,12 @@ def best_filter(st) -> str:
     """The filter whose zero point rests on the most nights."""
     bands = (st.system_doc or {}).get("bands") or {}
     return max(st.filters, key=lambda b: ((bands[b].get("zero_point") or {}).get("n") or 0), default="")
+
+
+def _key_time(run_key) -> str:
+    """When a run was made, from its key ("onsky-20261027-101530-3f2a"), as text that sorts by time; '' = not known."""
+    m = re.search(r"-(\d{8}-\d{6})-", str(run_key or ""))
+    return m.group(1) if m else ""
 
 
 class SystemsPage:
@@ -525,7 +532,8 @@ class SystemsPage:
         # an older FLUX saved a night under the telescope's earlier name after this profile was last saved
         pid = st.system_doc.get("profile_id") if st and st.system_doc else None
         late = sum(1 for r in rows if not r.get("out") and r.get("system_id") != pid
-                   and onsky._utc(r.get("started")) > onsky._utc(st.system_doc.get("updated"))) if pid else 0
+                   and _key_time(r["run_key"]) > _key_time((st.system_doc.get("learning") or {}).get("last_onsky_run"))
+                   > "") if pid else 0
         self.night_words.set(f"{plural(n, 'saved night')} in {systems.filter_words(self.filter())}." + (
                              f" {late} of them count{'s' if late == 1 else ''} from your next save on." if late else "") if n else
                              f"The nights saved under this earlier name count under {st.now_under} now."
