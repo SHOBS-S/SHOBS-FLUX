@@ -11,11 +11,9 @@ and each **filter** inside a setting holds the sky's numbers. So:
 
 ## The list
 
-Each system has its settings under it, with the best-known filter's **Zero point** and how many nights it rests on, the
-**Linear limit** and where it came from, the date of the last **Bench** run, and the **Nights waiting** for it in Add data.
-*Settings not saved yet* counts waiting nights at a gain, offset or binning you have nothing saved for.
+One line per system: its name, how many **nights** are saved and the **last** of them. Press **Open** to see its numbers.
 
-Pick a system and press **Open**, or double-click it. **Add data** at the top right says how many new nights wait in all.
+Waiting nights are not on this page. The number beside **Add data** in the sidebar says how many systems have some.
 
 ## One system
 
@@ -29,14 +27,14 @@ that: all the nights count under the newer name, and new ones go there. The prof
 numbers it had, and says so. If your camera has only V nights saved, V is the
 only filter.
 
-**Add data (… waiting)** lists this system's waiting nights. **System report…** makes the PDF (chapter 9). **‹ All systems**
-goes back to the list.
+The heading gives the system's name, its saved nights and the last of them. **System report…** makes the PDF (chapter 9).
+**‹ All systems**, or **Systems** in the sidebar, goes back to the list.
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | The zero point night by night, the telescope and sky numbers SHOBS-SCHED uses, the camera's numbers SHOBS-P and SHOBS-SCHED use, and a line saying what has not been measured yet. |
-| **Nights** | Every saved night of this filter and what SHOBS-FLUX says of it. |
-| **Camera bench** | The camera's numbers with where each came from, its date and the maker's spec. **Measure it…** goes to the bench (chapters 5 and 6). |
+| **Overview** | The telescope and sky numbers SHOBS-SCHED uses, the camera's numbers SHOBS-P and SHOBS-SCHED use, each with where it came from (*30 nights*, *Flats, 9 Nov 2026*, *Header*, *Data sheet*), and the zero point night by night. |
+| **Nights** | Every saved night of this filter, newest first, and what SHOBS-FLUX says of it in a few words: *Used*, *Cloudy, zero point not used*, *Hazy, zero point kept in reserve* (used only when there is no clean night). |
+| **Camera bench** | The camera's numbers with where each came from, its date and the maker's spec. To measure them again: **Add data**, **Flats, bias and darks…** (chapters 5 and 6). |
 | **Trends** | Any value over time, and the runs behind it (chapter 9). |
 | **All values** | Every value of the profile with its source, date and note. |
 
@@ -178,7 +176,7 @@ The profiles are small JSON files in a shared format (version 1), defined in `sh
 unchanged into each SHOBS program, so SHOBS-P and SHOBS-SCHED read the profiles exactly as SHOBS-FLUX writes them. You do not need to open them; if you do, never edit them by hand while a
 SHOBS program is running.
 
-The names and merges you give systems, the ones you put aside with **Not now**, and a renamed telescope SHOBS-FLUX
+The names and merges you give systems, the nights you put on **Not now**, and a renamed telescope SHOBS-FLUX
 recognized, are kept apart from the profiles, in `flux_systems.json` in the data folder.
 
 ---

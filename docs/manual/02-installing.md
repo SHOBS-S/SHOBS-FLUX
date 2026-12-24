@@ -155,7 +155,7 @@ folder. An update never touches it.
 | `onsky\` | The on-sky logs: one file per SHOBS-P reduction, and those of folders of lights you saved. |
 | `data_quality\` | SHOBS-DATA's quality-check results for folders of lights outside its library. SHOBS-DATA writes them; SHOBS-FLUX only reads them (chapter 7). Not there if you do not use SHOBS-DATA. |
 | `cache\` | Saved catalog answers from VizieR (kept 30 days), so a field asked for once works offline. |
-| `flux_systems.json` | The names you gave systems, the ones you merged and the ones you put aside, and telescopes you renamed. |
+| `flux_systems.json` | The names you gave systems, the ones you merged, the nights you put on Not now, and telescopes you renamed. |
 | `flux_runs.sqlite` | The run history: every bench run, dark run and Check image, and each night you save. |
 | `flux_settings.json` | SHOBS-FLUX's own settings: the last folders used, your answers to header questions, the new-version check. |
 | `flux.log` | What SHOBS-FLUX did, and any error with its details (chapter 12). |

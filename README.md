@@ -93,7 +93,7 @@ Highlights:
   site, gain and plate scale, and one setup and profile per site, telescope and camera (LCO moves cameras between
   sites). The New system window fills itself from the frames.
 - **What else changed with the layout:** FLUX opens on Systems. A profile is learned from the nights you saved and the
-  ones you tick, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
+  ones you add, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
   keep their format and names, so SHOBS-P and SHOBS-SCHED read them as before.
 
 ## New in 1.3.0

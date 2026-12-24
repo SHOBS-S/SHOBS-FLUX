@@ -32,6 +32,7 @@ import shobs_profile as sp
 
 REG_FORMAT = "shobs-flux-systems"
 FOCAL_TOL = 0.03
+OLDER_DAYS, JUST_DONE_DAYS = 30, 7           # Add data folds a night shot longer ago, unless SHOBS-P just finished it
 _LOCK = threading.RLock()                     # flux_systems.json is read, changed and written in one go
 LCO_SITES = {"ELP": "Texas", "TFN": "Tenerife", "OGG": "Hawaii", "LSC": "Chile", "CPT": "South Africa",
              "COJ": "Australia"}
@@ -75,7 +76,20 @@ def plain_camera(slug_or_name) -> str:
     if m:
         rest = m[3].replace("-", " ").strip()
         return f"ASI{m[1]}{m[2].upper()}" + (f" {rest.title()}" if rest else "")
+    if re.search(r"(?i)\bandor\b", t.replace("-", " ")):          # "Ascom Driver for Andor CCD Cameras", and the like
+        return "Andor"
     return t
+
+
+def looks_like(system: "System", systems: list["System"]) -> "System | None":
+    """The known system a stranger is most likely to be: the same telescope and make of camera under another driver name."""
+    if system.known or lco_header.is_lco_camera_id(system.members[0]["camera"]):
+        return None
+    m = system.members[0]
+    fits = [s for s in systems if s.known and s is not system and m["focal"] and any(
+        same_focal(x["focal"], m["focal"]) and x["focal"] and plain_camera(x["camera"]) == plain_camera(m["camera"])
+        for x in s.members)]
+    return fits[0] if len(fits) == 1 else None
 
 
 def suggest_name(camera: str, telescope: str = "", telescop: str = "") -> str:
@@ -132,7 +146,7 @@ def registry_trouble() -> str:
 
 
 def load_registry(strict: bool = False) -> list[dict]:
-    """[{"name", "members": [{"camera", "focal"}], "not_now"}]. A damaged file reads as empty; strict raises instead."""
+    """[{"name", "members": [{"camera", "focal"}], }]. A damaged file reads as empty; strict raises instead."""
     try:
         with open(registry_path(), encoding="utf-8") as fh:
             got = json.load(fh)
@@ -153,7 +167,7 @@ def load_registry(strict: bool = False) -> list[dict]:
         members = [{"camera": str(m["camera"]), "focal": sp._finite(m.get("focal")), "from": str(m.get("from") or "")}
                    for m in r.get("members") or [] if isinstance(m, dict) and m.get("camera")]
         if members:
-            out.append({"name": str(r.get("name") or ""), "members": members, "not_now": bool(r.get("not_now"))})
+            out.append({"name": str(r.get("name") or ""), "members": members})
     return out
 
 
@@ -166,9 +180,19 @@ def load_renamed() -> dict:
         return {}
 
 
-def save_registry(rows: list[dict], renamed: dict | None = None) -> None:
+def load_aside() -> set:
+    """The nights you pressed Not now on, as Night.key words."""
+    try:
+        with open(registry_path(), encoding="utf-8") as fh:
+            return {str(x) for x in json.load(fh)["aside"]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return set()
+
+
+def save_registry(rows: list[dict], renamed: dict | None = None, aside: set | None = None) -> None:
     sp.write_json(registry_path(), {"format": REG_FORMAT, "format_version": 1, "systems": rows,
-                                    "renamed": load_renamed() if renamed is None else renamed})
+                                    "renamed": load_renamed() if renamed is None else renamed,
+                                    "aside": sorted(load_aside() if aside is None else aside)})
 
 
 def _member_of(row: dict, camera: str, focal) -> bool:
@@ -181,7 +205,7 @@ def _entry(rows: list[dict], members: list[dict]) -> dict:
         if any(_member_of(row, m["camera"], m["focal"]) for m in members):
             break
     else:
-        row = {"name": "", "members": [], "not_now": False}
+        row = {"name": "", "members": []}
         rows.append(row)
     for m in members:
         if not _member_of(row, m["camera"], m["focal"]):
@@ -201,7 +225,7 @@ def adopt(system: "System", name: str, focal) -> None:
     """A new system's first save: its name, and the focal length you gave beside the headers'."""
     rows = load_registry(strict=True)
     row = _entry(rows, system.members)
-    row["name"], row["not_now"] = name.strip(), False
+    row["name"] = name.strip()
     camera = system.members[0]["camera"]
     if not _member_of(row, camera, focal):
         row["members"].append({"camera": camera, "focal": sp._finite(focal)})
@@ -209,10 +233,11 @@ def adopt(system: "System", name: str, focal) -> None:
 
 
 @_one_at_a_time
-def set_not_now(system: "System", hide: bool = True) -> None:
+def set_aside(nights: list, on: bool = True) -> None:
+    """Not now: these nights move to Add data's older nights (or back). Later nights of the system are not touched."""
     rows = load_registry(strict=True)
-    _entry(rows, system.members)["not_now"] = bool(hide)
-    save_registry(rows)
+    keys = {n.key for n in nights}
+    save_registry(rows, aside=load_aside() | keys if on else load_aside() - keys)
 
 
 @_one_at_a_time
@@ -222,7 +247,7 @@ def merge(keep: "System", other: "System") -> None:
     row = _entry(rows, keep.members)
     name = row["name"] or keep.name
     rows = [r for r in rows if r is not row and not any(_member_of(r, m["camera"], m["focal"]) for m in other.members)]
-    new = {"name": name, "members": [], "not_now": False}
+    new = {"name": name, "members": []}
     for m in list(row["members"]) + [dict(m, **{"from": m.get("from") or other.name}) for m in other.members]:
         if not _member_of(new, m["camera"], m["focal"]):
             new["members"].append(dict(m))
@@ -239,7 +264,7 @@ def separate(system: "System") -> None:
     for m in row["members"]:
         groups.setdefault(m.get("from") or "", []).append(dict(m, **{"from": ""}))
     for was, members in groups.items():
-        rows.append({"name": was or row["name"], "members": members, "not_now": False})
+        rows.append({"name": was or row["name"], "members": members})
     save_registry(rows)
 
 
@@ -335,6 +360,19 @@ class Night:
     setup: dict = field(default_factory=dict)
     size: int = 0
     mtime: float = 0.0
+    written: str = ""                           # when SHOBS-P finished it
+
+    @property
+    def key(self) -> str:
+        """The night, whichever of its logs is the newest."""
+        return "|".join((self.night, onsky.name_key(self.target), self.band, self.camera_id))
+
+    def older(self, aside: set, now: float) -> bool:
+        """Listed under Older nights: put aside, only reduced again, or shot over 30 days ago and not reduced this week."""
+        if self.again or self.key in aside:
+            return True
+        shot, done = onsky._utc(self.night), onsky._utc(self.written)
+        return bool(shot) and now - shot > OLDER_DAYS * 86400 and now - done > JUST_DONE_DAYS * 86400
 
 
 @dataclass
@@ -343,7 +381,6 @@ class System:
     members: list                               # [{"camera", "focal"}]
     settings: list = field(default_factory=list)
     waiting: list = field(default_factory=list)
-    not_now: bool = False
     named: bool = False                         # the name was given, not worked out
 
     @property
@@ -366,10 +403,10 @@ class System:
         m = self.members[0]
         return f"{m['camera']}@{int(round(m['focal'])) if m['focal'] else 0}"
 
-    @property
-    def to_add(self) -> list:
-        """The waiting nights Add data lists: none while the system is on Not now."""
-        return [] if self.not_now else self.waiting
+    def nights(self) -> tuple[int, str]:
+        """(how many different nights are saved, the last of them)"""
+        got = {n.key[0] for st in self.settings for n in st.saved if not n.out and n.key[0]}
+        return len(got), max(got, default="")
 
     def has(self, camera: str, focal) -> bool:
         return _member_of({"members": self.members}, camera, focal)
@@ -520,7 +557,7 @@ def saved_nights(infos: list[dict], skip=()) -> list[SavedNight]:
 def night_of(i: dict, again: bool = False) -> Night:
     return Night(i["path"], i["camera_id"], i["camera"], i["focal"], i["night"], i["target"], i["band"], i["frames"],
                  again, str(i["setup"].get("instrume") or ""), str(i["setup"].get("telescop_header") or ""), i["setup"],
-                 i["size"], i["mtime"])
+                 i["size"], i["mtime"], i["written"])
 
 
 def _load(path: str) -> dict | None:
@@ -562,7 +599,7 @@ def build(infos: list[dict], own: dict | None = None, skip=None) -> list[System]
     runs = saved_nights(infos, scratch_logs() if skip is None else skip)
     out: list[System] = []
     for row in load_registry():
-        out.append(System(row["name"], [dict(m) for m in row["members"]], not_now=row["not_now"],
+        out.append(System(row["name"], [dict(m) for m in row["members"]],
                           named=bool(row["name"])))
 
     def find(camera, focal) -> System | None:

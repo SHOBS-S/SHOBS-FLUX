@@ -1,8 +1,9 @@
 """The Systems page (1.4.0, John's layout of 24 Dec 2026): what is saved, and only that.
 
-The list: one entry per telescope + camera, its gain / offset / binning settings under it. Open shows one system: the
-pulldowns (System, Gain, Offset, Binning, Filter) list saved data only and are grayed when there is nothing to choose,
-and five tabs show the setting picked: Overview, Nights, Camera bench, Trends, All values."""
+The list: one line per telescope + camera, its number of saved nights and the last of them. Nothing here is about waiting
+nights: adding is done on Add data. Open shows one system: the pulldowns (System, Gain, Offset, Binning, Filter) list saved
+data only and are grayed when there is nothing to choose, and five tabs show the setting picked: Overview, Nights, Camera
+bench, Trends, All values."""
 from __future__ import annotations
 
 import re
@@ -19,6 +20,7 @@ import shobs_profile as sp
 import style
 import systems
 from add_page import number, plural
+from row_list import RowList
 from style import px
 
 TABS = ("Overview", "Nights", "Camera bench", "Trends", "All values")
@@ -42,6 +44,41 @@ def shown(rec, unit: str, nd) -> str:
     return (f"{v:.2g}" if nd is None else f"{v:,.{nd}f}") + (f" {unit}" if unit else "")
 
 
+FROM = {"user": "Typed", "header": "Header", "spec": "Data sheet", "estimate": "Estimate", "derived": "Worked out"}
+
+
+def camera_from(key: str, rec) -> str:
+    """Where a camera number came from: 'Flats, 9 Nov 2026', 'Header', 'Data sheet'."""
+    src = (rec or {}).get("source")
+    words = ("Darks" if key.startswith("dark") else "Flats") if src == "measured" else FROM.get(src, "Not known")
+    return words + (f", {display.day(rec['date'])}" if (rec or {}).get("date") and src in ("measured", "user") else "")
+
+
+def night_words(row: dict) -> str:
+    """What FLUX made of a saved night, in a few plain words (Look at this night has the whole of it)."""
+    t = display.text(history.status_text(row)).strip()
+    low = t.lower().lstrip("✔⚠✖ ")
+    clear = history._summary(row).get("photometric")
+    if low in ("", "ok", "used"):
+        return "Used"
+    if low.startswith("not photometric"):
+        return ("Thin cloud" if "thin cloud" in low else "Cloudy") + ", zero point not used"
+    if low.startswith("marginal"):
+        return "Hazy, zero point kept in reserve"
+    if low.startswith("zero point scale"):
+        return ("Used. " if clear else "Zero point not used. ") + "Zero point may be too faint"
+    m = re.match(r"looks like dew from (\S+ ut)", low)
+    if m:
+        return f"Dew from {m.group(1).upper()}" + ("" if clear else ", zero point not used")
+    return t
+
+
+def nights_from(rec) -> str:
+    if (rec or {}).get("source") != "measured":
+        return FROM.get((rec or {}).get("source"), "")
+    return plural(int(rec["n"]), "night") if rec.get("n") else ""
+
+
 def best_filter(st) -> str:
     """The filter whose zero point rests on the most nights."""
     bands = (st.system_doc or {}).get("bands") or {}
@@ -61,7 +98,7 @@ class SystemsPage:
         self.app = app
         self.frame = ttk.Frame(parent, style="Card.TFrame")
         self.pick = {}                                # what is open: {"id", "key", "filter"}
-        self.rows: dict = {}
+        self.buttons: dict = {}                       # system id → its Open button
         self.list_frame = ttk.Frame(self.frame, style="Card.TFrame")
         self.view = ttk.Frame(self.frame, style="Card.TFrame")
         for f in (self.list_frame, self.view):
@@ -78,102 +115,42 @@ class SystemsPage:
     # ---- the list
     def _build_list(self):
         app, f = self.app, self.list_frame
-        top = ttk.Frame(f, style="Card.TFrame")
-        top.pack(fill=tk.X)
-        self.add_btn = style.green_button(top, "Add data", lambda: self.add_data(None))
-        self.add_btn.pack(side=tk.RIGHT)
-        self.open_btn = ttk.Button(top, text="Open", command=self.open_selected, state="disabled")
-        self.open_btn.pack(side=tk.LEFT)
-        ttk.Label(top, text="Pick a system and Open it, or double-click it.", style="Hint.TLabel").pack(
-            side=tk.LEFT, padx=px(app, 10))
         self.list_msg = tk.StringVar()
         self.list_msg_label = ttk.Label(f, textvariable=self.list_msg, style="Card.TLabel", justify=tk.LEFT)
-        self.list_msg_label.pack(anchor="w", fill=tk.X, pady=(px(app, 4), 0))
-        foot = ttk.Frame(f, style="Card.TFrame")
-        foot.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(app, 8), 0))
-        self.more_var = tk.StringVar()
-        ttk.Label(foot, textvariable=self.more_var, style="Card.TLabel").pack(side=tk.LEFT)
-        self.more_btn = ttk.Button(foot, text="See them in Add data", command=lambda: self.add_data(None))
-        wrap = ttk.Frame(f, style="Card.TFrame")
-        wrap.pack(fill=tk.BOTH, expand=True, pady=(px(app, 6), 0))
-        cols = (("zp", "Zero point", 250), ("limit", "Linear limit", 210), ("bench", "Bench", 130),
-                ("wait", "Nights waiting", 160))
-        self.tree = ttk.Treeview(wrap, columns=[c for c, _w, _n in cols], show="tree headings", selectmode="browse")
-        self.tree.heading("#0", text="System and its settings")
-        self.tree.column("#0", width=px(app, 360), minwidth=px(app, 220))
-        for c, words, w in cols:
-            self.tree.heading(c, text=words)
-            self.tree.column(c, width=px(app, w), minwidth=px(app, 80))
-        self.tree.tag_configure("system", background="#e7eef2", font=style.font(11, "bold"))
-        vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=self.tree.yview)
-        hb = ttk.Scrollbar(wrap, orient=tk.HORIZONTAL, command=self.tree.xview)
-        self.tree.configure(yscrollcommand=vb.set, xscrollcommand=hb.set)
-        hb.pack(side=tk.BOTTOM, fill=tk.X)
-        vb.pack(side=tk.RIGHT, fill=tk.Y)
-        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.tree.bind("<<TreeviewSelect>>", lambda _e: self.open_btn.configure(
-            state="normal" if self.tree.selection() else "disabled"))
-        style.fit_headings(self.tree)
-        self.tips = style.HeadingTips(self.tree, {}, cells=True)
-        self.tree.bind("<Double-1>", self._double)
-        self.tree.bind("<Return>", lambda _e: self.open_selected())
-
-    def _double(self, e):
-        if self.tree.identify_row(e.y):
-            self.open_selected()
-            return "break"
+        self.list_msg_label.pack(anchor="w", fill=tk.X)
+        f.bind("<Configure>", lambda e: self.list_msg_label.configure(wraplength=max(200, e.width - px(app, 10))), add="+")
+        self.list = RowList(app, f)
+        self.list.pack(fill=tk.BOTH, expand=True, pady=(px(app, 6), 0))
 
     def fill_list(self):
-        tr = self.tree
-        tr.delete(*tr.get_children())
-        self.rows = {}
-        for s in self.systems:
-            top = tr.insert("", "end", text=s.name, open=True, tags=("system",),
-                            values=("", "", "", len(s.to_add) or ""))
-            self.rows[top] = (s, None)
-            for st in s.settings:
-                here = [n for n in s.to_add if s.setting_for(n.camera_id, n.focal) is st]
-                iid = tr.insert(top, "end", text=st.words, values=(self.zp_words(st), self.limit_words(st),
-                                                                   self.bench_words(st), len(here) or ""))
-                self.rows[iid] = (s, st)
-            other = [n for n in s.to_add if s.setting_for(n.camera_id, n.focal) is None]
-            if other:
-                iid = tr.insert(top, "end", text="Settings not saved yet", values=("", "", "", len(other)))
-                self.rows[iid] = (s, None)
-        add = self.app.add_page
+        app, li, body = self.app, self.list, self.list.body
+        s = lambda n: px(app, n)
+        add = app.add_page
         from flux_app import set_msg
         names = systems.registry_trouble()
         set_msg(self.list_msg, self.list_msg_label, add.error or (f"⚠ {names[:1].upper()}{names[1:]}." if names else ""))
-        n, new = add.waiting(), [s for s in add.systems if not s.saved and s.to_add]
-        self.add_btn.configure(text=f"Add data ({n} waiting)" if n else "Add data")
-        if new:
-            self.more_var.set(f"{plural(len(new), 'more system')} {'has' if len(new) == 1 else 'have'} nights waiting. "
-                              "A system joins this list when you save its first data.")
-            self.more_btn.pack(side=tk.LEFT, padx=px(self.app, 14))
-        else:
-            self.more_var.set("" if self.systems or add.error else "Nothing is saved yet. Add data starts here: SHOBS-P's nights, a "
-                              "folder of lights, or flats, bias and darks.")
-            self.more_btn.pack_forget()
-        self.open_btn.configure(state="disabled")
-
-    @staticmethod
-    def zp_words(st) -> str:
-        b = best_filter(st)
-        rec = (((st.system_doc or {}).get("bands") or {}).get(b) or {}).get("zero_point") if b else None
-        if sp.value_of(rec) is None:
-            return "None yet"
-        return f"{b} {learn.value_words(rec, 3)}" + (f", {plural(rec['n'], 'night')}" if rec.get("n") else "")
-
-    @staticmethod
-    def limit_words(st) -> str:
-        v, rec = sp.camera_value(st.camera_doc, "linear_limit_adu")
-        return "None yet" if v is None else f"{v:,.0f} ADU, {SOURCE.get(rec.get('source'), rec.get('source'))}"
-
-    @staticmethod
-    def bench_words(st) -> str:
-        days = [r.get("date") for r in ((st.camera_doc or {}).get("values") or {}).values()
-                if sp.is_record(r) and r.get("source") == "measured" and r.get("date")]
-        return display.day(max(days)) if days else "None yet"
+        li.clear()
+        self.buttons = {}
+        if not self.systems:
+            if not add.error:
+                li.label(body, "Looking at your systems…" if add._loading else
+                         "Nothing is saved yet. Your first system shows up here when you add its nights on Add data.",
+                         0.9).grid(row=0, column=0, sticky="w", pady=s(16))
+            li.done()
+            return
+        body.columnconfigure(0, weight=1)
+        li.head(0, ["System", "Saved nights", "Last night", ""])
+        for i, x in enumerate(self.systems):
+            n, last = x.nights()
+            row = 1 + 2 * i
+            li.label(body, x.name, 0.5, style="Section.TLabel").grid(row=row, column=0, sticky="w", padx=s(12), pady=s(12))
+            for c, t in enumerate((str(n) if n else "None yet", display.day(last) if last else ""), 1):
+                li.label(body, t).grid(row=row, column=c, sticky="w", padx=(s(12), s(40)))
+            b = ttk.Button(body, text="Open", command=lambda x=x: self.open(x))
+            b.grid(row=row, column=3, sticky="e", padx=s(16))
+            self.buttons[x.id] = b
+            li.rule(row + 1, 4)
+        li.done()
 
     # ---- one system
     def _build_view(self):
@@ -182,13 +159,9 @@ class SystemsPage:
         top.pack(fill=tk.X)
         self.back_btn = ttk.Button(top, text="‹ All systems", command=self.show_list)
         self.back_btn.pack(side=tk.LEFT)
-        self.name_var = tk.StringVar()
-        ttk.Label(top, textvariable=self.name_var, style="Title.TLabel").pack(side=tk.LEFT, padx=px(app, 14))
-        self.sys_add_btn = style.green_button(top, "Add data", lambda: self.add_data(self.system()))
-        self.sys_add_btn.pack(side=tk.RIGHT)
         self.report_btn = ttk.Button(top, text="System report…", command=self.report)
-        self.report_btn.pack(side=tk.RIGHT, padx=px(app, 10))
-        picks = ttk.LabelFrame(f, text="What to look at (saved data only)", style="Group.TLabelframe", padding=px(app, 8))
+        self.report_btn.pack(side=tk.RIGHT)
+        picks = ttk.LabelFrame(f, text="What to look at", style="Group.TLabelframe", padding=px(app, 8))
         picks.pack(fill=tk.X, pady=(px(app, 8), 0))
         self.vars, self.boxes, self.choices = {}, {}, {}
         for i, (key, w) in enumerate(zip(PICKS, (38, 10, 10, 8, 20))):
@@ -245,22 +218,22 @@ class SystemsPage:
 
     def _build_overview(self, tab):
         app = self.app
-        lower = ttk.Frame(tab, style="Card.TFrame")
-        lower.pack(side=tk.BOTTOM, fill=tk.X)
-        self.missing_var = tk.StringVar()
-        ttk.Label(lower, textvariable=self.missing_var, style="Card.TLabel").pack(side=tk.BOTTOM, anchor="w",
-                                                                                 pady=(px(app, 6), 0))
-        left, right = ttk.Frame(lower, style="Card.TFrame"), ttk.Frame(lower, style="Card.TFrame")
+        self.note_var = tk.StringVar()
+        self.note = ttk.Label(tab, textvariable=self.note_var, style="Card.TLabel", justify=tk.LEFT)
+        tab.bind("<Configure>", lambda e: self.note.configure(wraplength=max(200, e.width - px(app, 20))), add="+")
+        upper = self.upper = ttk.Frame(tab, style="Card.TFrame")
+        upper.pack(side=tk.TOP, fill=tk.X)
+        left, right = ttk.Frame(upper, style="Card.TFrame"), ttk.Frame(upper, style="Card.TFrame")
         left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, px(app, 16)))
         right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        ttk.Label(left, text="Telescope and sky, for SHOBS-SCHED", style="Section.TLabel").pack(anchor="w")
-        self.sky_table = self._table(left, (("#0", "", 190), ("v", "Value", 140), ("n", "Nights", 60)), 8)
+        ttk.Label(left, text="Telescope and sky", style="Section.TLabel").pack(anchor="w")
+        self.sky_table = self._table(left, (("#0", "", 190), ("v", "Saved value", 150), ("n", "From", 110)), 8)
         self.sky_table.pack(fill=tk.X)
-        ttk.Label(right, text="Camera, for SHOBS-P and SHOBS-SCHED", style="Section.TLabel").pack(anchor="w")
-        self.cam_table = self._table(right, (("#0", "", 150), ("v", "Value", 130), ("d", "Where from", 170)), 8)
+        ttk.Label(right, text="Camera", style="Section.TLabel").pack(anchor="w")
+        self.cam_table = self._table(right, (("#0", "", 130), ("v", "Saved value", 150), ("d", "From", 170)), 8)
         self.cam_table.pack(fill=tk.X)
         self.pic = ttk.Frame(tab, style="Card.TFrame")
-        self.pic.pack(fill=tk.BOTH, expand=True, pady=(0, px(app, 6)))
+        self.pic.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
         self.fig = self.canvas = None
 
     def _build_nights(self, tab):
@@ -275,11 +248,11 @@ class SystemsPage:
         ttk.Label(bar, textvariable=self.night_words, style="Hint.TLabel").pack(side=tk.LEFT)
         wrap = ttk.Frame(tab, style="Card.TFrame")
         wrap.pack(fill=tk.BOTH, expand=True)
-        cols = (("night", "Night", 110), ("band", "Filter", 55), ("frames", "Frames", 60), ("zp", "Zero point", 80),
-                ("k", "Extinction", 80), ("see", "Seeing ″", 70), ("status", "What FLUX says", 300))
+        cols = (("star", "Star", 190), ("frames", "Frames", 60), ("zp", "Zero point", 80), ("k", "Extinction", 80),
+                ("see", "Seeing ″", 70), ("status", "What FLUX says", 300))
         t = ttk.Treeview(wrap, columns=[c for c, _w, _n in cols], show="tree headings", selectmode="browse")
-        t.heading("#0", text="Target")
-        t.column("#0", width=px(app, 180))
+        t.heading("#0", text="Night")
+        t.column("#0", width=px(app, 130), stretch=False)
         for c, words, w in cols:
             t.heading(c, text=words)
             t.column(c, width=px(app, w), stretch=c == "status")
@@ -300,13 +273,12 @@ class SystemsPage:
         app = self.app
         bar = ttk.Frame(tab, style="Card.TFrame")
         bar.pack(fill=tk.X)
-        ttk.Button(bar, text="Measure it…", command=self.measure).pack(side=tk.RIGHT)
         self.bench_words_var = tk.StringVar()
         ttk.Label(bar, textvariable=self.bench_words_var, style="Card.TLabel").pack(side=tk.LEFT)
         self.bench_table = self._table(tab, (("#0", "", 200), ("v", "Value", 170), ("src", "Where from", 120),
                                              ("d", "Date", 120), ("spec", "Maker's spec", 150)), 11)
         self.bench_table.pack(fill=tk.X, pady=(px(app, 6), 0))
-        ttk.Label(tab, text="Every filter of this setting shares these numbers. Trends plots them over time.",
+        ttk.Label(tab, text="Every filter of this setting shares these numbers. To measure them again: Add data, Flats, bias and darks.",
                   style="Hint.TLabel").pack(anchor="w", pady=(px(app, 6), 0))
 
     # ---- picking
@@ -320,12 +292,6 @@ class SystemsPage:
     def filter(self) -> str:
         return self.pick.get("filter") or ""
 
-    def open_selected(self):
-        sel = self.tree.selection()
-        got = self.rows.get(sel[0]) if sel else None
-        if got:
-            self.open(*got)
-
     def open(self, system, setting=None, band: str = ""):
         st = setting or max(system.settings, key=lambda x: (bool(x.system_path), (x.system_doc or {}).get("updated")
                                                             or ""))
@@ -334,6 +300,21 @@ class SystemsPage:
         self.say("")
         self.show_view()
         self.view.tkraise()
+
+    def _title(self):
+        """The page's heading: the system that is open, or Systems."""
+        from flux_app import PAGES, SUBTITLES
+        if self.app.page_index != 0:
+            return
+        s = self.system() if self.opened else None
+        if s is None:
+            self.app.title_var.set(PAGES[0])
+            self.app.subtitle_var.set(SUBTITLES[PAGES[0]])
+            return
+        n, last = s.nights()
+        self.app.title_var.set(s.name)
+        self.app.subtitle_var.set((f"{plural(n, 'saved night')}, the last on {display.day(last)}. " if n else
+                                   "No saved nights yet. ") + "SHOBS-P and SHOBS-SCHED use these numbers.")
 
     def open_batch(self, batch):
         """After Add data: the setting and filter just saved."""
@@ -348,6 +329,7 @@ class SystemsPage:
         self.opened = False
         self.fill_list()
         self.list_frame.tkraise()
+        self._title()
 
     def picked(self, key: str):
         """A pulldown was used. What comes after it keeps its choice when that is still there, else takes the first."""
@@ -397,6 +379,9 @@ class SystemsPage:
 
     def refresh(self):
         self.app.add_page.load(self._refreshed)
+        self._title()
+        if self.app.add_page._loading and not self.opened:
+            self.fill_list()
 
     def _refreshed(self):
         self.fill_list()
@@ -417,9 +402,7 @@ class SystemsPage:
         s, st = self.system(), self.setting()
         if s is None or st is None:
             return
-        self.name_var.set(s.name)
-        n = len(s.to_add)
-        self.sys_add_btn.configure(text=f"Add data ({n} waiting)" if n else "Add data")
+        self._title()
         self._fill_picks()
         self.report_btn.configure(state="normal" if st.system_path else "disabled")
         self.actions["Merge with another…"].configure(state="normal" if len(self.systems) > 1 else "disabled")
@@ -442,37 +425,48 @@ class SystemsPage:
         tr = self.sky_table
         tr.delete(*tr.get_children())
         tr.heading("#0", text=systems.filter_words(band) if band else "No filter saved")
-        missing = []
         for key, words, unit, nd in SKY_ROWS:
             rec = recs.get(key)
             if key == "fwhm_defocus":
                 for dk, r in sorted((rec or {}).items()):
                     tr.insert("", "end", text=words + ("" if dk == "defocused" else " " + dk.replace(" steps", "")),
-                              values=(shown(r, unit, nd), r.get("n") or ""))
+                              values=(shown(r, unit, nd), nights_from(r)))
             elif sp.value_of(rec) is not None:
-                tr.insert("", "end", text=words, values=(shown(rec, unit, nd), rec.get("n") or ""))
-            elif key in ("zero_point", "extinction_k", "scintillation_cy"):
-                missing.append(words.split(" (")[0].lower())
+                if key == "sky_brightness" and str(rec.get("conditions") or "").startswith("Moon under"):
+                    words = "Sky, dark Moon"
+                sig = sp._finite(rec.get("sigma")) if key in ("zero_point", "extinction_k") else None
+                tr.insert("", "end", text=words, values=(
+                    shown(rec, "", nd) + f" ± {sig:.{nd}f}" if sig else shown(rec, unit, nd), nights_from(rec)))
+            elif key in ("zero_point", "extinction_k", "fwhm_in_focus", "sky_brightness"):
+                tr.insert("", "end", text=words, values=("Not measured", ""))
         over = ((st.system_doc or {}).get("cadence") or {}).get("overhead_s")
         if sp.value_of(over) is not None:
-            tr.insert("", "end", text="Time between frames", values=(shown(over, "s", 2), ""))
+            tr.insert("", "end", text="Time between frames", values=(shown(over, "s", 2), display.day(over["date"])
+                                                                     if over.get("date") else ""))
+        tr.configure(height=max(6, min(10, len(tr.get_children()))))
         tr = self.cam_table
         tr.delete(*tr.get_children())
-        tr.heading("#0", text=st.words)
+        tr.heading("#0", text=f"At gain {st.key[0]}" if st.key[0] else "Camera")
+        measured = False
         for key, words, unit, nd in CAMERA_ROWS:
             v, rec = sp.camera_value(st.camera_doc, key)
-            if v is None:
-                continue
-            src = SOURCE.get(rec.get("source"), rec.get("source"))
-            tr.insert("", "end", text=words, values=(shown(rec, unit, nd), src + (
-                f", {display.day(rec['date'])}" if rec.get("date") else "")))
-        if self.bench_words(st) == "None yet":
-            missing.append("a bench run")
+            measured = measured or (v is not None and rec.get("source") in ("measured", "user"))
+            tr.insert("", "end", text=words, values=("Not measured", "") if v is None else (
+                shown(rec, unit, nd), camera_from(key, rec)))
+        tr.configure(height=self.sky_table.cget("height"))
         if st.now_under:
-            self.missing_var.set(f"The telescope's earlier name. Its nights count under {st.now_under} now, and new ones go "
-                                 "there; the numbers here stay as they were.")
+            words = (f"This is the telescope's earlier name. Its nights count under {st.now_under} now, and new ones go there; "
+                     "the numbers here stay as they were.")
+        elif not measured:
+            words = ("The camera numbers of this setting come from the header and the maker's data sheet until you add flats: "
+                     "Add data, Flats, bias and darks.")
         else:
-            self.missing_var.set("Not measured yet: " + ", ".join(missing) + "." if missing else "Nothing missing here.")
+            words = ""
+        self.note_var.set(words)
+        if words:
+            self.note.pack(anchor="w", fill=tk.X, pady=(0, px(self.app, 8)), before=self.upper)
+        else:
+            self.note.pack_forget()
         self._plot(st, band, recs.get("zero_point"))
 
     def _plot(self, st, band, now):
@@ -521,12 +515,11 @@ class SystemsPage:
             def num(k, nd):
                 v = sp._finite(s.get(k))
                 return "—" if v is None else f"{v:.{nd}f}"
-            words = "taken out of the profile" if off else "an older reduction of this night (not counted)" if older \
-                else (display.text(history.status_text(r)) or "used") + (
-                    " (off the trends; it still counts in the profile)" if r.get("removed") else "")
-            iid = tr.insert("", "end", text=s.get("target") or "", tags=("off",) if off or older else (), values=(
-                display.day(s.get("night") or ""), s.get("band") or "", r.get("n_frames") or "", num("zp1", 3),
-                num("k", 3), num("fwhm_arcsec", 2), words))
+            words = "Taken out of the profile" if off else "An older reduction of this night, not counted" if older \
+                else night_words(r) + (" (off the trends; it still counts in the profile)" if r.get("removed") else "")
+            iid = tr.insert("", "end", text=display.day(s.get("night") or ""), tags=("off",) if off or older else (),
+                            values=(s.get("target") or "", r.get("n_frames") or "", num("zp1", 3), num("k", 3),
+                                    num("fwhm_arcsec", 2), words))
             self.night_rows[iid] = r
         n = len(seen)
         # an older FLUX saved a night under the telescope's earlier name after this profile was last saved
@@ -552,6 +545,12 @@ class SystemsPage:
                                text="Put back into the profile…" if r and r.get("out") else
                                "Take out of the profile…")
 
+    @staticmethod
+    def bench_words(st) -> str:
+        days = [r.get("date") for r in ((st.camera_doc or {}).get("values") or {}).values()
+                if sp.is_record(r) and r.get("source") == "measured" and r.get("date")]
+        return display.day(max(days)) if days else "not yet"
+
     def show_bench(self):
         st = self.setting()
         tr = self.bench_table
@@ -560,7 +559,7 @@ class SystemsPage:
         if not doc:
             self.bench_words_var.set("No camera numbers saved for this setting yet.")
             return
-        self.bench_words_var.set(f"{st.words}. Last measured: {self.bench_words(st).replace('None yet', 'not yet')}.")
+        self.bench_words_var.set(f"{st.words}. Last measured: {self.bench_words(st)}.")
         import camera_page
         import history_page
         for key, rec in (doc.get("values") or {}).items():
@@ -597,14 +596,6 @@ class SystemsPage:
         self.values.refresh()
 
     # ---- the buttons
-    def add_data(self, system):
-        self.app.show_page(1)
-        self.app.add_page.show_system(system.id if system is not None and system.to_add else None)
-
-    def measure(self):
-        self.app.show_page(1)
-        self.app.add_page.show_bench()
-
     def report(self):
         import history_page
         st = self.setting()

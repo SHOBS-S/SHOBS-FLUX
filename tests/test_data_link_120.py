@@ -80,8 +80,7 @@ class TestSkyPageNote(TempData):
                                                        "night": "2026-12-02", "target": "S033"})
         with mock.patch.dict(sys.modules, {"sky_folder": fake}):
             self.app.show_page(1)
-            self.page.source_var.set("lights")
-            self.page.source_changed()
+            self.page.show_source("lights")
             self.page.set_folder(folder)
             self.assertTrue(self.app.jobs.wait(30))
         return self.page.scan_var.get()
@@ -105,8 +104,7 @@ class TestSkyPageNote(TempData):
         folder = _result(self.path("W/Variables/S033/3Dec26"))
         with mock.patch.dict(sys.modules, {"sky_folder": boom}):
             self.app.show_page(1)
-            self.page.source_var.set("lights")
-            self.page.source_changed()
+            self.page.show_source("lights")
             self.page.set_folder(folder)
             self.assertTrue(self.app.jobs.wait(30))
         self.assertNotIn("SHOBS-DATA", self.page.scan_var.get())

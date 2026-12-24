@@ -1,17 +1,21 @@
 """The Add data page (1.4.0, John's layout of 24 Dec 2026): the one way in. It shows what is waiting; the Systems page
 shows what is saved, and saving moves a night from one to the other.
 
-  SHOBS-P's nights               the on-sky logs not saved yet, grouped by system, the newest log of each night
-  A folder of lights             one night FLUX measures itself (sky_folder.py), for nights SHOBS-P has not reduced
-  Flats, bias and darks (bench)  the camera page: gain, read noise, linear limit, dark current
+  SHOBS-P's nights        the on-sky logs not saved yet: a system on the left, its nights beside it (the newest log of
+                          each), Review and add for the lot. Old nights, nights only reduced again and nights put on Not
+                          now are folded under Older nights.
+  A folder of lights      one night FLUX measures itself (sky_folder.py), for nights SHOBS-P has not reduced
+  Flats, bias and darks   the camera page: gain, read noise, linear limit, dark current
 
-Reading the ticked nights asks about a system FLUX has nothing for (NewSystemDialog), then shows What will change, one
-system and setting at a time (ReviewView). Nothing is saved before Save to this system."""
+Review and add asks about a system FLUX has nothing for (NewSystemDialog), then shows What will change (ReviewView), one
+setting at a time. Nothing is saved before Save to this system."""
 from __future__ import annotations
 
 import math
 import os
+import time
 import tkinter as tk
+from dataclasses import dataclass
 from tkinter import filedialog, messagebox, ttk
 
 import display
@@ -24,10 +28,10 @@ import shobs_profile as sp
 import sky_words
 import style
 import systems
+from row_list import RowList
 from style import px
 
-SOURCES = (("logs", "SHOBS-P's nights"), ("lights", "A folder of lights"), ("bench", "Flats, bias and darks (bench)"))
-ALL, NEW, HIDDEN = "All systems", "New systems only", "Not now"
+OTHERS = (("lights", "A folder of lights"), ("bench", "Flats, bias and darks"))
 COLORS = (("Green (TG)", "G"), ("Red (TR)", "R"), ("Blue (TB)", "B"))
 
 
@@ -57,6 +61,18 @@ def number(text: str, what: str, low: float | None = None):
     return v
 
 
+@dataclass
+class Group:
+    """One line of the list: a system and the nights of it that are reviewed together."""
+    system: systems.System
+    nights: list
+    older: bool
+
+    @property
+    def id(self) -> tuple:
+        return self.system.id, self.older
+
+
 class AddPage:
     title = "Add data"
 
@@ -67,8 +83,10 @@ class AddPage:
         self.infos: list = []
         self.systems: list = []
         self.bad: list = []
-        self.ticks: dict = {}                       # log path → ticked (what you chose; new logs get their default)
-        self.rows: dict = {}                        # tree row → Night or System
+        self.groups: list = []                      # what the list shows: the new nights first, then the older ones
+        self.show_older = False
+        self.buttons: dict = {}                     # Group.id → (Review and add, Not now)
+        self.boxes = tick_images(app)
         self.batches: list = []
         self.busy = False
         self.error = ""                             # why nothing can be read (the run history)
@@ -79,73 +97,51 @@ class AddPage:
         self.review = ReviewView(self)
         self.review.frame.place(relx=0, rely=0, relwidth=1, relheight=1)
 
-        group = ttk.LabelFrame(self.chooser, text="Where the data comes from", style="Group.TLabelframe",
-                               padding=px(app, 8))
-        group.pack(fill=tk.X)
-        self.source_var = tk.StringVar(value="logs")
-        self.radios = {}
-        for key, words in SOURCES:
-            b = ttk.Radiobutton(group, text=words, value=key, variable=self.source_var, style="Card.TRadiobutton",
-                                command=self.source_changed)
-            b.pack(side=tk.LEFT, padx=(0, px(app, 28)))
-            self.radios[key] = b
         self.msg_var = tk.StringVar()
-        self.msg = ttk.Label(self.chooser, textvariable=self.msg_var, style="Card.TLabel", justify=tk.LEFT)
-        self.msg.pack(fill=tk.X, pady=(px(app, 6), 0))
-        self.chooser.bind("<Configure>", lambda e: self.msg.configure(wraplength=max(200, e.width - px(app, 10))),
+        row = ttk.Frame(self.chooser, style="Card.TFrame")
+        row.pack(fill=tk.X)
+        self.open_btn = ttk.Button(row, text="Open it", command=self.open_saved)
+        self.msg = ttk.Label(row, textvariable=self.msg_var, style="Card.TLabel", justify=tk.LEFT)
+        self.msg.pack(side=tk.LEFT)
+        self.chooser.bind("<Configure>", lambda e: self.msg.configure(wraplength=max(200, e.width - px(app, 120))),
                           add="+")
+        self.last = None                            # the batch saved last: Open it shows its system
         holder = ttk.Frame(self.chooser, style="Card.TFrame")
         holder.pack(fill=tk.BOTH, expand=True, pady=(px(app, 6), 0))
-        self.panels = {"logs": self._logs_panel(holder), "lights": self._lights_panel(holder)}
+        self.panels = {"logs": self._logs_panel(holder)}
         import camera_page
-        self.camera = camera_page.CameraPage(app, holder)
-        self.panels["bench"] = self.camera.frame
+        for key, words in OTHERS:
+            f = ttk.Frame(holder, style="Card.TFrame")
+            top = ttk.Frame(f, style="Card.TFrame")
+            top.pack(fill=tk.X, pady=(0, px(app, 10)))
+            ttk.Button(top, text="‹ Add data", command=lambda: self.show_source("logs")).pack(side=tk.LEFT)
+            ttk.Label(top, text=words, style="Section.TLabel").pack(side=tk.LEFT, padx=px(app, 12))
+            if key == "bench":
+                self.camera = camera_page.CameraPage(app, f)
+                self.camera.frame.pack(fill=tk.BOTH, expand=True)
+            else:
+                self._lights_panel(f).pack(fill=tk.BOTH, expand=True)
+            self.panels[key] = f
         for p in self.panels.values():
             p.place(relx=0, rely=0, relwidth=1, relheight=1)
-        self.source_changed()
+        self.source = "logs"
+        self.show_source("logs")
         self.chooser.tkraise()
 
     # ---- SHOBS-P's nights
     def _logs_panel(self, parent):
         app = self.app
         f = ttk.Frame(parent, style="Card.TFrame")
-        top = ttk.Frame(f, style="Card.TFrame")
-        top.pack(fill=tk.X)
-        ttk.Label(top, text="Show", style="Card.TLabel").pack(side=tk.LEFT)
-        self.show_var = tk.StringVar(value=ALL)
-        self.show_box = ttk.Combobox(top, textvariable=self.show_var, state="readonly", width=40, values=[ALL])
-        self.show_box.pack(side=tk.LEFT, padx=(px(app, 6), px(app, 12)))
-        self.show_box.bind("<<ComboboxSelected>>", lambda _e: self.fill())
-        self.not_now_btn = ttk.Button(top, text="Not now", command=self.not_now, state="disabled")
-        self.not_now_btn.pack(side=tk.LEFT)
-        self.read_btn = style.green_button(top, "Read the ticked nights", self.read_ticked)
-        self.read_btn.pack(side=tk.RIGHT)
-        ttk.Label(f, text="What is waiting. New systems, and nights you only reduced again, start unticked. Click a box "
-                          "to tick or untick it; a system's own box does all its nights.", style="Hint.TLabel").pack(
-            anchor="w", pady=(px(app, 4), px(app, 4)))
-        wrap = ttk.Frame(f, style="Card.TFrame")
-        wrap.pack(fill=tk.BOTH, expand=True)
-        cols = ("night", "band", "note")
-        self.tree = ttk.Treeview(wrap, columns=cols, show="tree headings", selectmode="browse")
-        self.tree.heading("#0", text="System and target")
-        self.tree.column("#0", width=px(app, 380), minwidth=px(app, 200))
-        for c, words, w in zip(cols, ("Night", "Filter", "What it is"), (130, 110, 360)):
-            self.tree.heading(c, text=words)
-            self.tree.column(c, width=px(app, w), minwidth=px(app, 40), stretch=c == "note")
-        self.tree.tag_configure("system", background="#e7eef2", font=style.font(10, "bold"))
-        self.tree.tag_configure("bad", foreground=style.BAD)
-        vb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=self.tree.yview)
-        hb = ttk.Scrollbar(wrap, orient=tk.HORIZONTAL, command=self.tree.xview)
-        self.tree.configure(yscrollcommand=vb.set, xscrollcommand=hb.set)
-        hb.pack(side=tk.BOTTOM, fill=tk.X)
-        vb.pack(side=tk.RIGHT, fill=tk.Y)
-        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.boxes = tick_images(app)
-        style.fit_headings(self.tree)
-        self.tips = style.HeadingTips(self.tree, {}, cells=True)
-        self.tree.bind("<Button-1>", self._click, add="+")
-        self.tree.bind("<space>", lambda _e: self._toggle(self.tree.focus()) or "break")
-        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._buttons())
+        foot = ttk.Frame(f, style="Card.TFrame")
+        foot.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(app, 10), 0))
+        ttk.Label(foot, text="Not from SHOBS-P?", style="Card.TLabel").pack(side=tk.LEFT, padx=(0, px(app, 12)))
+        self.other_btns = {}
+        for key, words in OTHERS:
+            b = ttk.Button(foot, text=words + "…", command=lambda k=key: self.show_source(k))
+            b.pack(side=tk.LEFT, padx=(0, px(app, 8)))
+            self.other_btns[key] = b
+        self.list = RowList(app, f)
+        self.list.pack(fill=tk.BOTH, expand=True)
         return f
 
     # ---- a folder of lights
@@ -207,6 +203,8 @@ class AddPage:
     def say(self, text: str):
         from flux_app import set_msg
         set_msg(self.msg_var, self.msg, text)
+        self.last = None
+        self.open_btn.pack_forget()
 
     def refresh(self):
         self.load(self.fill)
@@ -222,8 +220,7 @@ class AddPage:
         if self._loading:
             return
         self._loading = True
-        self._buttons()
-        self.radios["logs"].configure(text="SHOBS-P's nights (looking…)")
+        self.fill()
         skip = self.app.prefs.get(sky_words.SCRATCH_PREF)
 
         def done(_got, _exc):
@@ -254,211 +251,202 @@ class AddPage:
             self.infos, self.bad = [], []
             self.systems, self.error = [], (f"✖ The folder with SHOBS-P's on-sky logs cannot be read "
                                             f"({sp.onsky_dir(make=False)}: {exc.strerror or exc}).")
+        self.groups = self.group()
+        self.app.show_waiting(len(self.new_groups()))
         return self.systems
 
-    def waiting(self, hidden: bool = False) -> int:
-        return sum(len(s.waiting) for s in self.systems if s.not_now == hidden)
+    def group(self) -> list:
+        """The list's lines: each system's new nights, then what is folded under Older nights."""
+        aside, now = systems.load_aside(), time.time()
+        out = []
+        for older in (False, True):
+            for s in self.systems:
+                nights = [n for n in s.waiting if n.older(aside, now) == older]
+                if nights:
+                    out.append(Group(s, nights, older))
+        return out
 
-    def show_system(self, sid: str | None = None):
-        """From a system's own Add data button: that system only. None: all of them."""
-        self.source_var.set("logs")
-        self.source_changed()
-        self.chooser.tkraise()
-        s = next((x for x in self.systems if x.id == sid), None)
-        self.show_var.set(s.name if s else ALL)
-        self.fill()
+    def waiting(self) -> int:
+        return sum(len(s.waiting) for s in self.systems)
 
-    def show_bench(self):
-        self.source_var.set("bench")
-        self.source_changed()
-        self.chooser.tkraise()
+    def new_groups(self) -> list:
+        return [g for g in self.groups if not g.older]
 
-    def source_changed(self):
+    def show_source(self, key: str):
+        """The list, or one of the two ways in that are not from SHOBS-P."""
         self.say("")
-        self.panels[self.source_var.get()].tkraise()
-        if self.source_var.get() == "bench":
+        self.source = key
+        self.panels[key].tkraise()
+        if key == "bench":
             self.app.after_idle(self.camera._balance)          # its two halves in proportion before the first run too
 
-    def shown(self) -> list:
-        pick = self.show_var.get()
-        have = [s for s in self.systems if s.waiting]
-        if pick == HIDDEN:
-            return [s for s in have if s.not_now]
-        have = [s for s in have if not s.not_now]
-        if pick == NEW:
-            return [s for s in have if not s.known]
-        return have if pick == ALL else [s for s in have if s.name == pick]
-
-    def ticked(self, night) -> bool:
-        return self.ticks.get(night.path, self.default_tick(night))
-
-    def default_tick(self, night) -> bool:
-        s = next((x for x in self.systems if night in x.waiting), None)
-        return bool(s and s.known and not night.again and not s.not_now)
-
     def fill(self):
-        have = [s for s in self.systems if s.waiting]
-        hidden = any(s.not_now for s in have)
-        names = [ALL] + [s.name for s in have if not s.not_now] + ([NEW] if any(not s.known for s in have) else []) + \
-            ([HIDDEN] if hidden else [])
-        self.show_box.configure(values=names)
-        if self.show_var.get() not in names:
-            self.show_var.set(ALL)
-        n = self.waiting()
+        app, li = self.app, self.list
+        s = lambda n: px(app, n)
+        self.groups = self.group()                  # Not now may have changed since the last look
+        new, old = self.new_groups(), [g for g in self.groups if g.older]
+        app.show_waiting(len(new))
         if self.error:
             self.say(self.error)
-        self.radios["logs"].configure(text="SHOBS-P's nights (looking…)" if self._loading else
-                                      f"SHOBS-P's nights ({n} waiting)" if n else "SHOBS-P's nights (none waiting)")
-        tr = self.tree
-        closed = {self.rows[i].id for i in tr.get_children() if i in self.rows and not tr.item(i, "open")}
-        was = {self.rows[i].id for i in tr.get_children() if i in self.rows}
-        tr.delete(*tr.get_children())
-        self.rows = {}
-        for s in self.shown():
-            open_ = s.id not in closed if s.id in was else (s.known or len(self.shown()) <= 3)
-            top = tr.insert("", "end", text=f" {s.name}   {plural(len(s.waiting), 'night')}", open=open_,
-                            image=self._mark(s), values=("", "", self._head(s)), tags=("system",))
-            self.rows[top] = s
-            for n in s.waiting:
-                iid = tr.insert(top, "end", text=" " + n.target, image=self.boxes[self.ticked(n), self.busy],
-                                values=(display.day(n.night), n.band, self.note(s, n)))
-                self.rows[iid] = n
+        at = li.canvas.canvasy(0) / max(1, li.body.winfo_height())
+        li.clear()
+        self.buttons = {}
+        body = li.body
+        body.columnconfigure(4, weight=1)
+        body.columnconfigure(0, minsize=s(270))
+        body.columnconfigure(2, minsize=s(200))
+        row = 0
+        if self._loading:
+            li.label(body, "Looking at your nights…", style="Section.TLabel").grid(row=0, column=0, columnspan=6, sticky="w",
+                                                                                  pady=s(20))
+            row = 1
+        elif new:
+            li.head(0, ["System", "Nights", "", "", "", ""])
+            row = self._lines(new, 1)
+        elif not self.error:
+            card = tk.Frame(body, bg="#eef4f7")
+            card.grid(row=0, column=0, columnspan=6, sticky="ew")
+            tk.Label(card, text="You're all caught up.", bg="#eef4f7", fg=style.SIDE, font=style.font(15, "bold")).pack(
+                anchor="w", padx=s(20), pady=(s(18), 0))
+            tk.Label(card, text="When SHOBS-P finishes a night, it shows up here.", bg="#eef4f7", fg=style.TEXT).pack(
+                anchor="w", padx=s(20), pady=(s(4), s(18)))
+            row = 1
+        self.older_btn = None
+        if old and not self._loading:
+            n = sum(len(g.nights) for g in old)
+            self.older_btn = ttk.Button(body, text=f"{'▾' if self.show_older else '▸'} Older nights ({n})",
+                                        command=self.toggle_older)
+            self.older_btn.grid(row=row, column=0, columnspan=6, sticky="w", pady=(s(16), s(6)))
+            row += 1
+            if self.show_older:
+                li.label(body, "Shot over a month ago, only reduced again, or put on Not now.", style="Hint.TLabel").grid(
+                    row=row, column=0, columnspan=6, sticky="w", pady=(0, s(4)))
+                li.head(row + 1, ["System", "Nights", "", "", "", ""])
+                row = self._lines(old, row + 2)
         for path, why in self.bad:
             newer = why.startswith(onsky.NEWER_WORDS)
-            tr.insert("", "end", text=os.path.basename(path), values=("", "", ("⚠ " if newer else "✖ ") + why),
-                      tags=() if newer else ("bad",))
+            li.label(body, f"{'⚠' if newer else '✖'} {os.path.basename(path)}: {why}", 0.95,
+                     style="Card.TLabel" if newer else "Bad.TLabel").grid(row=row, column=0, columnspan=6, sticky="w",
+                                                                          pady=(s(8), 0))
+            row += 1
+        li.done()
+        li.canvas.yview_moveto(at)
         self._buttons()
 
-    def note(self, s, n) -> str:
-        bits = [plural(n.frames, "frame")]
-        if n.again:
-            bits.append("reduced again")
-        st = s.setting_for(n.camera_id, n.focal)
-        if s.known and (st is None or not st.system_path):
-            words = systems.setting_words(n.camera_id)
-            bits.append("new setting: " + words[0].lower() + words[1:])
-        elif st is not None and st.system_path and n.band not in st.filters:
-            bits.append("new filter")
-        return ", ".join(bits)
+    def _lines(self, groups: list, row: int) -> int:
+        """One system a block: its name on the left, each night on a line of its own, the buttons on the right."""
+        app, li, body = self.app, self.list, self.list.body
+        s = lambda n: px(app, n)
+        aside = systems.load_aside()
+        for g in groups:
+            k = len(g.nights)
+            left = ttk.Frame(body, style="Card.TFrame")
+            left.grid(row=row, column=0, rowspan=k, sticky="nw", padx=(s(12), s(8)), pady=s(9))
+            li.label(left, g.system.name, 0.24, style="Section.TLabel").pack(anchor="w")
+            words = self.note(g)
+            if words:
+                li.label(left, words, 0.24, style="Hint.TLabel").pack(anchor="w")
+            for i, n in enumerate(sorted(g.nights, key=lambda n: (n.night, n.target), reverse=True)):
+                pad = (s(9) if i == 0 else s(2), s(9) if i == k - 1 else s(2))
+                for c, t in enumerate((display.day(n.night), n.target, "No filter" if n.band == "CV" else n.band,
+                                       plural(n.frames, "frame") + (", reduced again" if n.again else "")), 1):
+                    li.label(body, t, 0.2 if c == 2 else 0, style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
+                        row=row + i, column=c, sticky="nw", padx=(s(12), s(4)), pady=pad)
+                body.rowconfigure(row + i, weight=0)
+            right = ttk.Frame(body, style="Card.TFrame")
+            right.grid(row=row, column=5, rowspan=k, sticky="ne", padx=(s(8), s(12)), pady=s(7))
+            put = [n for n in g.nights if n.key in aside]
+            back = g.older and put
+            no = ttk.Button(right, text="Put back" if back else "Not now", command=lambda g=g: self.not_now(g))
+            go = (ttk.Button if g.older else style.green_button)(right, text="Review and add",
+                                                                 command=lambda g=g: self.review_group(g))
+            if not g.older or back:
+                no.pack(side=tk.RIGHT, padx=(s(8), 0))
+            go.pack(side=tk.RIGHT)
+            self.buttons[g.id] = (go, no)
+            row += k
+            li.rule(row, 6)
+            row += 1
+        return row
 
-    def _mark(self, s):
-        return self.boxes[all(self.ticked(n) for n in s.waiting), self.busy]
+    def note(self, g) -> str:
+        """The small words under a system's name: what is new about these nights."""
+        s = g.system
+        if not s.known:
+            like = systems.looks_like(s, self.systems)
+            return f"New camera name. Is it {like.name}?" if like else "New system"
+        fits = [(n, s.setting_for(n.camera_id, n.focal)) for n in g.nights]
+        new = sorted({systems.setting_words(n.camera_id) for n, st in fits if st is None or not st.system_path})
+        if new:
+            return "New for this system: " + "; ".join(w[0].lower() + w[1:] for w in new)
+        if any(n.band not in st.filters for n, st in fits):
+            return "New filter for this system"
+        return ""
 
-    def _head(self, s) -> str:
-        """The system row's own words: new, and how many of its nights are ticked when only some are."""
-        n = sum(self.ticked(x) for x in s.waiting)
-        return ", ".join(([] if s.known else ["New system"]) + ([f"{n} of {len(s.waiting)} ticked"]
-                                                               if 0 < n < len(s.waiting) else []))
-
-    def _click(self, e):
-        if "image" in str(self.tree.identify_element(e.x, e.y)):
-            self._toggle(self.tree.identify_row(e.y))
-
-    def _toggle(self, iid):
-        it = self.rows.get(iid)
-        if it is None or self.busy:
-            return
-        nights = it.waiting if isinstance(it, systems.System) else [it]
-        on = not all(self.ticked(n) for n in nights)
-        for n in nights:
-            self.ticks[n.path] = on
-        self._draw_ticks()
-        self._buttons()
-
-    def _draw_ticks(self):
-        for i, x in self.rows.items():
-            if isinstance(x, systems.System):
-                self.tree.item(i, image=self._mark(x))
-                self.tree.set(i, "note", self._head(x))
-            else:
-                self.tree.item(i, image=self.boxes[self.ticked(x), self.busy])
-
-    def picked(self) -> list:
-        return [n for s in self.shown() for n in s.waiting if self.ticked(n)]
-
-    def _selected_system(self):
-        sel = self.tree.selection()
-        if not sel:
-            return None
-        it = self.rows.get(sel[0])
-        return it if isinstance(it, systems.System) else self.rows.get(self.tree.parent(sel[0]))
+    def toggle_older(self):
+        self.show_older = not self.show_older
+        self.fill()
 
     def _buttons(self):
-        n = len(self.picked())
-        self.read_btn.configure(state="normal" if n and not self.busy and not self._loading else "disabled",
-                                text=f"Read the ticked nights ({n})" if n else "Read the ticked nights")
-        s = self._selected_system()
-        self.not_now_btn.configure(state="normal" if s is not None and not self.busy else "disabled",
-                                   text="Show it again" if s is not None and s.not_now else "Not now")
+        ok = "normal" if not self.busy and not self._loading else "disabled"
+        for go, no in self.buttons.values():
+            go.configure(state=ok)
+            no.configure(state=ok)
+        for b in self.other_btns.values():
+            b.configure(state="disabled" if self.busy else "normal")
 
-    def not_now(self):
-        s = self._selected_system()
-        if s is None:
-            return
-        hide = not s.not_now
+    def not_now(self, g):
+        """These nights move under Older nights, or back. Later nights of the system still show."""
+        aside = systems.load_aside()
+        put = [n for n in g.nights if n.key in aside]
         try:
-            systems.set_not_now(s, hide)
+            systems.set_aside(put or g.nights, not put)
         except (systems.RegistryError, OSError) as exc:
             self.say(f"✖ Not kept: {exc}.")
             return
-        if hide:
-            for n in s.waiting:
-                self.ticks.pop(n.path, None)
         self.refresh()
-        self.say(f"{s.name} is put aside: Show → Not now brings it back." if hide else f"✔ {s.name} is listed again.")
+        self.say(f"✔ {plural(len(put), 'night')} of {g.system.name} put back." if put else
+                 f"{plural(len(g.nights), 'night')} of {g.system.name} moved to Older nights.")
 
     # ---- reading SHOBS-P's nights
-    def read_ticked(self):
-        if self._loading:
+    def review_group(self, g):
+        if self._loading or self.busy:
             return
-        want = {n.path for n in self.picked()}
+        self.say("")
+        want = {n.path for n in g.nights}
         self.scan()                                    # what is on disk now, not when the page opened
-        nights = [n for s in self.systems for n in s.waiting if n.path in want]
         if self.error:
             self.fill()
             return
-        if not nights:
+        s = next((s for s in self.systems if any(n.path in want for n in s.waiting)), None)
+        if s is None:
             self.fill()
-            self.say("⚠ Those nights are not waiting any more (saved, or their logs were moved).")
+            self.say("⚠ Those nights are not waiting any more (saved, reduced again, or their logs were moved).")
             return
-        got = self._ask_new(nights)
-        if got is None:
-            self.fill()
-            return
-        nights, boxes = got
-        if not nights:
-            self.fill()
-            self.say("No night left to read.")
-            return
-        self._read(learn.batches(self.systems, nights, boxes))
-
-    def _ask_new(self, nights: list):
-        """Ask about each system whose telescope FLUX does not know. (nights, {system id: NewSystem}), or None on Cancel."""
+        nights = [n for n in s.waiting if n.path in want]
         boxes: dict = {}
-        want = {n.path for n in nights}
-        asked: set = set()
-        while True:
-            s = next((x for x in self.systems if not x.known and x.id not in asked
-                      and any(n.path in want for n in x.waiting)), None)
-            if s is None:
-                break
-            asked.add(s.id)
-            dlg = NewSystemDialog(self.app, s, [n for n in s.waiting if n.path in want], self.systems)
-            what, value = dlg.ask()
+        if not s.known:
+            what, value = NewSystemDialog(self.app, s, nights, self.systems).ask()
             if what == "cancel":
-                return None
-            if what == "out":
-                want -= {n.path for n in s.waiting}
-            elif what == "same":
+                self.fill()
+                return
+            if what == "same":
                 try:
                     systems.merge(value, s)
                 except (systems.RegistryError, OSError) as exc:
                     self.say(f"✖ Not kept: {exc}.")
-                    return None
+                    return
                 self.scan()
+                nights = [n for x in self.systems for n in x.waiting if n.path in want]
             else:
                 boxes[s.id] = value
-        return [n for x in self.systems for n in x.waiting if n.path in want], boxes
+        got = learn.batches(self.systems, nights, boxes)
+        for b in got:                                  # only reduced again: unticked beside new nights, yours to tick
+            again = {n.path for n in b.nights if n.again}
+            if len(again) < len(b.nights):
+                for path in again:
+                    b.tick(path, False)
+        self._read(got)
 
     def _read(self, batches: list):
         self._set_busy(True)
@@ -487,15 +475,12 @@ class AddPage:
                 return
             self.batches = good
             self.review.open(good, f"⚠ Left out: {words}." if failed else "")
-        self.app.jobs.run(work, done, "Reading the ticked nights")
+        self.app.jobs.run(work, done, "Reading the nights")
 
     def _set_busy(self, on: bool):
         self.busy = on
-        for b in self.radios.values():
-            b.configure(state="disabled" if on else "normal")
         self.folder_btn.configure(state="disabled" if on else "normal")
         self._folder_buttons()
-        self._draw_ticks()
         self._buttons()
 
     # ---- reading a folder of lights
@@ -649,13 +634,20 @@ class AddPage:
         self.refresh()
 
     def finished(self, n: int, last):
-        """Every system was gone through: to the system just saved, or back to the list."""
+        """All gone through: back to the list, for the next system. Open it shows the one just saved."""
         self.refresh()
+        self.show_source("logs")
         self.chooser.tkraise()
         if last is not None:
-            self.app.systems_page.open_batch(last)
-            self.app.show_page(0)
+            self.say(f"✔ {plural(n, 'night')} added to {last.name}.")
+            self.last = last
+            self.open_btn.pack(side=tk.RIGHT)
             self.app.set_status(f"✔ {plural(n, 'night')} added.")
+
+    def open_saved(self):
+        if self.last is not None:
+            self.app.systems_page.open_batch(self.last)
+            self.app.show_page(0)
 
 
 # ---- What will change ------------------------------------------------------------------------------------------------
@@ -933,7 +925,7 @@ class ReviewView:
 
 class NewSystemDialog(tk.Toplevel):
     """A telescope + camera FLUX has nothing saved for: new (its boxes filled from the headers), or the same as one it
-    has. ask() waits and returns ("new", learn.NewSystem), ("same", System), ("out", None) or ("cancel", None)."""
+    has. ask() waits and returns ("new", learn.NewSystem), ("same", System) or ("cancel", None)."""
 
     def __init__(self, app, system, nights: list, all_systems: list, known: dict | None = None):
         super().__init__(app)
@@ -948,9 +940,10 @@ class NewSystemDialog(tk.Toplevel):
         body.pack(fill=tk.BOTH, expand=True)
         ttk.Label(body, text=system.name, style="Title.TLabel").pack(anchor="w")
         ttk.Label(body, text=f"FLUX does not know this telescope yet. The boxes are filled from the headers of the "
-                             f"{plural(len(nights), 'night')} you ticked; change any of them.", style="Hint.TLabel",
+                             f"{plural(len(nights), 'night')}; change any of them.", style="Hint.TLabel",
                   wraplength=px(app, 620), justify=tk.LEFT).pack(anchor="w")
-        self.what = tk.StringVar(value="new")
+        like = systems.looks_like(system, all_systems)
+        self.what = tk.StringVar(value="same" if like in saved and like else "new")
         ttk.Radiobutton(body, text="This is a new system", value="new", variable=self.what, style="Card.TRadiobutton",
                         command=self._show).pack(anchor="w", pady=(px(app, 10), 0))
         ttk.Radiobutton(body, text="It is the same as one I have", value="same", variable=self.what,
@@ -963,7 +956,7 @@ class NewSystemDialog(tk.Toplevel):
         self.same = ttk.Combobox(self.same_box, state="readonly", width=46, values=[s.name for s in saved])
         self.same.pack(anchor="w")
         if saved:
-            self.same.current(0)
+            self.same.current(saved.index(like) if like in saved else 0)
         ttk.Label(self.same_box, text="Its nights go to that system from now on, under their own gain, offset and "
                                       "binning. Use this when a driver changed the camera's name: FLUX remembers both.",
                   style="Hint.TLabel", wraplength=px(app, 560), justify=tk.LEFT).pack(anchor="w", pady=px(app, 6))
@@ -974,8 +967,7 @@ class NewSystemDialog(tk.Toplevel):
         btns.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(app, 12), 0))
         self.ok_btn = style.green_button(btns, "Looks right, read its nights", self.ok)
         self.ok_btn.pack(side=tk.LEFT)
-        ttk.Button(btns, text="Leave this one out", command=self.leave_out).pack(side=tk.LEFT, padx=px(app, 8))
-        ttk.Button(btns, text="Cancel", command=self.cancel).pack(side=tk.LEFT)
+        ttk.Button(btns, text="Cancel", command=self.cancel).pack(side=tk.LEFT, padx=px(app, 8))
         self.bind("<Escape>", lambda _e: self.cancel())
         self._show()
 
@@ -1072,10 +1064,6 @@ class NewSystemDialog(tk.Toplevel):
             set_msg(self.msg_var, self.msg, f"⚠ {exc}.")
             return
         self.answer = ("new", box)
-        self.destroy()
-
-    def leave_out(self):
-        self.answer = ("out", None)
         self.destroy()
 
     def cancel(self):

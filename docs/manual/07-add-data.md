@@ -3,13 +3,15 @@
 **Add data** is the one way in. It shows what is **waiting**; the Systems page shows what is **saved** (chapter 8). Saving
 moves a night from one to the other, and nothing is saved before you have seen what it will change.
 
-Pick where the data comes from:
+The page lists the nights **SHOBS-P** has finished. Two buttons at the bottom, after *Not from SHOBS-P?*, open the other
+ways in:
 
-- **SHOBS-P's nights**: every night SHOBS-P has reduced and you have not saved yet;
-- **A folder of lights**: one night SHOBS-FLUX measures itself;
-- **Flats, bias and darks (bench)**: what the camera does (chapters 5 and 6).
+- **A folder of lights…**: one night SHOBS-FLUX measures itself;
+- **Flats, bias and darks…**: what the camera does (chapters 5 and 6).
 
-This chapter is about the first two. For each filter (green, red or blue for a color camera; each filter of a mono
+**‹ Add data** brings you back to the list.
+
+This chapter is about SHOBS-P's nights and a folder of lights. For each filter (green, red or blue for a color camera; each filter of a mono
 camera) your nights give:
 
 | Value | What it is |
@@ -28,25 +30,26 @@ every night you reduce can add to them.
 
 SHOBS-P 2.2.19.1 and later write an **on-sky log** in the data folder's `onsky` folder after every reduction: for every
 frame, every cataloged star's light, its brightest pixel, the sky, the airmass, the seeing and the focus. The ones you
-have not saved yet are listed as soon as you open the page, grouped by telescope and camera.
+have not saved yet are listed as soon as you open the page: the **system** on the left, its **nights** beside it, one a
+line, with the date, the star, the filter and the number of frames. The small words under a system say what is new about
+it: *New system*, *New filter for this system*, or *New for this system: gain 120, offset 50, bin 1*.
 
-Each night has a check box, the target, the date, the filter and a note: how many frames, *new filter*, *new setting*
-(a gain, offset or binning you have nothing saved for), or *reduced again*. A system's own box ticks or unticks all its
-nights.
+- **Review and add** (green) reads that system's nights, with the ones already saved, and shows **What will change**.
+  Nothing is saved yet. The busy bar runs meanwhile. Afterward you are back on this list for the next system, and **Open
+  it** shows the one you just saved.
+- **Not now** moves the nights listed there under **Older nights**. The next night of that telescope still shows up.
+- **Re-runs:** only the newest log of each night, star and filter is listed.
 
-- **What starts ticked:** new nights of a system you already have. **New systems**, and nights you only **reduced
-  again**, start unticked.
-- **Re-runs:** only the newest log of each night, target and filter is listed. Save a night that says *reduced again*,
-  and the new log takes the old one's place.
-- **Show** narrows the list to one system, or to **New systems only**.
-- **Not now** puts the picked system aside (a borrowed telescope, an old camera). Its nights are not counted as waiting
-  any more. **Show** → **Not now** lists what you put aside, and **Show it again** brings it back.
+When nothing is left it says *You're all caught up.* The number beside **Add data** in the sidebar is how many systems
+have new nights to review.
+
+**Older nights** is folded; press it to open it. It holds the nights shot more than 30 days ago (unless SHOBS-P finished
+them in the last week), the nights you put on **Not now** (**Put back** lists them again), and saved nights you only
+**reduced again**: add one of those, and its new log takes the old one's place. Beside other nights, a night reduced again
+starts unticked on the next screen.
 
 A log that cannot be read is listed with ✖ and why. A log written by a newer SHOBS-P than this SHOBS-FLUX can read says
 *update SHOBS-FLUX; the file is fine*.
-
-Press the green **Read the ticked nights**. The busy bar runs while the nights, and the ones already saved with them,
-are read and judged.
 
 ## A folder of lights
 
@@ -91,7 +94,7 @@ SHOBS-DATA nothing changes.
 
 ## A new system
 
-When a ticked night comes from a telescope SHOBS-FLUX does not know, the **New system** window opens, its boxes filled from
+When the nights come from a telescope SHOBS-FLUX does not know, the **New system** window opens, its boxes filled from
 the headers. Your own telescope's name, aperture and elevation are filled in when the focal length fits it. This window
 also opens for the first night of a camera you have only measured on the bench. Change any box:
 
@@ -104,12 +107,13 @@ also opens for the first night of a camera you have only measured on the bench. 
 - **Starting camera numbers**: the gain from the header, and the read noise and linear limit if you know them. Blanks are
   fine: a bench run measures them.
 
-**Looks right, read its nights** goes on. **Leave this one out** leaves its nights waiting and reads the others.
-**Cancel** stops without reading anything.
+**Looks right, read its nights** goes on. **Cancel** goes back to the list, and the nights stay waiting. SHOBS-FLUX asks
+only the first time: later nights go straight to that system.
 
 **It is the same as one I have**: choose this when a capture program or driver changed the camera's name, so your own
 telescope turns up as a stranger. Pick the system it really is. SHOBS-FLUX remembers both names, and nights of either go
-to that system from now on.
+to that system from now on. When the telescope and the make of camera match a system you have, the list says
+*New camera name. Is it …?* and this choice is already picked; check that it is right.
 
 ## What will change
 

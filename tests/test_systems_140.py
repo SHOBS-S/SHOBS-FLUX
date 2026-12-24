@@ -133,14 +133,15 @@ class TestRegistry(Case):
         a, b = self.look()
         before = {k: v for k, v in tree_bytes(sp.data_dir()).items()}
         systems.rename(a, "My RC")
-        systems.set_not_now(b)
+        systems.set_aside(b.waiting)
         a, b = self.look()
-        self.assertEqual((a.name, b.not_now), ("My RC", True))
+        self.assertEqual((a.name, systems.load_aside()), ("My RC", {b.waiting[0].key}))
         systems.merge(a, b)
         (one,) = self.look()
         self.assertEqual((one.name, len(one.waiting), len(one.members), one.merged), ("My RC", 1, 2, True))
         after = tree_bytes(sp.data_dir())
         self.assertEqual({k: v for k, v in after.items() if not k.endswith("flux_systems.json")}, before)
+        self.assertEqual(systems.load_aside(), {b.waiting[0].key})     # kept through a rename and a merge
         systems.separate(one)
         self.assertEqual([len(s.waiting) for s in self.look()], [0, 1])
 
@@ -711,12 +712,36 @@ class TestTakeOut(Case):
 
 
 @unittest.skipUnless(HAVE_TK, "needs a display (run under xvfb-run)")
+class TestNightWords(unittest.TestCase):
+    def test_plain_words(self):
+        import systems_page
+        for worst, clear, want in (
+                ("", True, "Used"), ("not photometric: clouds or haze", False, "Cloudy, zero point not used"),
+                ("not photometric: probably thin cloud", False, "Thin cloud, zero point not used"),
+                ("⚠ Not photometric: the zero point moved 0.220 mag", False, "Cloudy, zero point not used"),
+                ("⚠ Marginal: clear for 1.7 of 2.7 h", True, "Hazy, zero point kept in reserve"),
+                ("⚠ Zero point scale: an older SHOBS-P log", True, "Used. Zero point may be too faint"),
+                ("⚠ Looks like dew from 03:42 UT: the zero point faded", False, "Dew from 03:42 UT, zero point not used"),
+                ("⚠ No zero point: too few frames.", False, "⚠ No zero point: too few frames.")):
+            row = {"kind": "onsky", "status": "ok", "summary": json.dumps({"worst": worst, "photometric": clear})}
+            self.assertEqual(systems_page.night_words(row), want)
+
+
 class TestPages(Case):
     def setUp(self):
         super().setUp()
         self.p = mock.patch("sky_words.shobs_p_telescope", return_value={"name": "14in RC", "aperture_mm": 356.0,
                                                                          "elevation_m": 300.0})
         self.p.start()
+        self.clock = mock.patch("add_page.time", types.SimpleNamespace(time=lambda: 1796083200.0))     # 1 Dec 2026
+        self.clock.start()
+
+    def review(self, night: str = ""):
+        """Press Review and add on the first line (or on the one holding this night)."""
+        page = self.app.add_page
+        g = next(g for g in page.groups if not night or any(n.night == night for n in g.nights))
+        page.buttons[g.id][0].invoke()
+        self.assertTrue(self.app.jobs.wait(60))
 
     def open(self):
         import flux_app
@@ -725,6 +750,7 @@ class TestPages(Case):
         return self.app
 
     def tearDown(self):
+        self.clock.stop()
         self.p.stop()
         try:
             self.app.destroy()
@@ -747,28 +773,39 @@ class TestPages(Case):
         page = app.systems_page
         self.assertEqual(app.title_var.get(), "Systems")
         self.assertEqual([s.name for s in page.systems], ["14in RC + ASI2600MC Air"])
-        self.assertIn("2 waiting", page.add_btn.cget("text"))
-        self.assertIn("1 more system has nights waiting", page.more_var.get())
+        self.assertEqual(app.step_buttons[1].cget("text"), "2   Add data (2)")      # the only hint: systems to review
+        words = " ".join(w.cget("text") for w in page.list.body.winfo_children() if "text" in w.keys())
+        self.assertIn("14in RC + ASI2600MC Air", words)
+        self.assertIn("20 Oct 2026", words)
+        for no in ("aiting", "Gain", "LCO", "not saved"):
+            self.assertNotIn(no, words)
         page.open(page.systems[0])
         for key in ("System", "Gain", "Offset", "Binning", "Filter"):          # one choice each: grayed
             self.assertEqual(str(page.boxes[key].cget("state")), "disabled", key)
         self.assertEqual(page.vars["Filter"].get(), "Green (TG)")
+        self.assertEqual(app.title_var.get(), "14in RC + ASI2600MC Air")
+        self.assertIn("3 saved nights, the last on 20 Oct 2026", app.subtitle_var.get())
         for t in page.tabs.values():
             page.nb.select(t)
             app.update()
         self.assertEqual(len(page.night_rows), 3)
+        self.assertEqual(sorted(page.night_tree.set(i, "status") for i in page.night_rows),
+                         ["Cloudy, zero point not used", "Used", "Used"])
+        app.step_buttons[0].invoke()                                           # Systems is always the list
+        self.assertEqual((app.title_var.get(), page.opened), ("Systems", False))
 
-    def test_defaults_tick_read_and_save(self):
+    def test_review_and_save(self):
         a = log(night="2026-11-02", seed=9, airmass=(1.1, 1.8))
-        log(night="2026-10-18", seed=8, run_id="again", written="2026-12-01T10:00:00-05:00")
+        again = log(night="2026-10-18", seed=8, run_id="again", written="2026-12-01T10:00:00-05:00")
         log(night="2026-12-19", seed=4, setup=LCO)
         app = self.open()
         app.show_page(1)
         page = app.add_page
-        self.assertEqual([n.path for n in page.picked()], [a])                 # not the re-run, not the new system
-        page.read_ticked()
-        self.assertTrue(app.jobs.wait(60))
+        self.assertEqual([([n.path for n in g.nights], g.older) for g in page.groups if g.system.known],
+                         [([a], False), ([again], True)])                      # the re-run is folded away
+        self.review("2026-11-02")
         view = page.review
+        self.assertEqual(len(view.night_rows), 1)
         self.assertIn("Zero point", " ".join(view.table.item(i, "text") for g in view.table.get_children()
                                              for i in view.table.get_children(g)))
         iid = next(iter(view.night_rows))
@@ -779,8 +816,12 @@ class TestPages(Case):
         self.assertTrue(app.jobs.wait(60))
         view.save()
         self.assertTrue(app.jobs.wait(60))
-        self.assertEqual(app.title_var.get(), "Systems")
+        self.assertEqual(app.title_var.get(), "Add data")                      # back to the list, for the next one
+        self.assertIn("1 night added to 14in RC + ASI2600MC Air", page.msg_var.get())
+        self.assertEqual([g.system.name for g in page.new_groups()], ["LCO Texas sq31"])
+        page.open_btn.invoke()
         self.assertTrue(app.systems_page.opened)
+        self.assertEqual(app.title_var.get(), "14in RC + ASI2600MC Air")
         self.assertEqual(sp.load(self.d["system_path"])["revision"], 2)
         self.assertEqual(page.waiting(), 2)
 
@@ -803,24 +844,22 @@ class TestPages(Case):
         dlg.ok()
         box = dlg.answer[1]
         self.assertIsNone(box.gain)                                             # the header's own: not marked as typed
-        page.ticks[a] = True
         with self.answer(lambda _d: ("new", box)):
-            page.read_ticked()
-        self.assertTrue(app.jobs.wait(60))
+            self.review("2026-12-19")
         page.review.save()
         self.assertTrue(app.jobs.wait(60))
+        page.open_btn.invoke()
         self.assertEqual(app.systems_page.system().name, "LCO Texas sq31")
+        self.assertIn("header and the maker's data sheet", app.systems_page.note_var.get())
+        self.assertTrue(a)
 
-    def test_cancel_and_leave_out_write_nothing(self):
-        a = log(night="2026-12-19", seed=4, setup=LCO)
+    def test_cancel_writes_nothing(self):
+        log(night="2026-12-19", seed=4, setup=LCO)
         app = self.open()
         app.show_page(1)
         before = tree_bytes(sp.data_dir())
-        for what in ("cancel", "out"):
-            app.add_page.ticks[a] = True
-            with self.answer(lambda _d, w=what: (w, None)):
-                app.add_page.read_ticked()
-            self.assertTrue(app.jobs.wait(60))
+        with self.answer(lambda _d: ("cancel", None)):
+            self.review()
         self.assertEqual(tree_bytes(sp.data_dir()), before)
 
     def test_own_new_camera_offers_shobs_ps_telescope(self):
@@ -851,8 +890,7 @@ class TestPages(Case):
         app = self.open()
         app.show_page(1)
         page, view = app.add_page, app.add_page.review
-        page.read_ticked()
-        self.assertTrue(app.jobs.wait(60))
+        self.review()
         old = list(view.list)
         view.save()
         view.list, view.at = [old[1], old[0]], 0                 # another list opened while it saves
@@ -867,7 +905,8 @@ class TestPages(Case):
         self.assertIn("run history cannot be read", app.systems_page.list_msg.get())
         app.show_page(1)
         self.assertIn("run history cannot be read", app.add_page.msg_var.get())
-        self.assertEqual(str(app.add_page.read_btn.cget("state")), "disabled")
+        self.assertEqual(app.add_page.buttons, {})
+        self.assertNotIn("caught up", self.words(app.add_page.list.body))
 
     def test_telescope_numbers_can_be_typed(self):
         app = self.open()
@@ -883,20 +922,22 @@ class TestPages(Case):
         self.assertEqual(learn.telescope_numbers(page.system(), CAM, 2900.0, None), (350.0, 310.0))
 
     def test_first_look_runs_on_the_busy_bar(self):
+        log(night="2026-11-02", seed=9)
         app = self.open()
+        (g,) = app.add_page.groups
         app.testing = False
         app.add_page.index.warm = False
         got = []
         app.add_page.load(lambda: got.append(1))
         self.assertEqual(got, [])
         page = app.add_page
-        self.assertEqual(str(page.read_btn.cget("state")), "disabled")
-        self.assertIn("looking", page.radios["logs"].cget("text"))
-        page.read_ticked()                                                       # a click meanwhile does nothing
+        self.assertEqual(page.buttons, {})
+        self.assertIn("Looking at your nights", self.words(page.list.body))
+        page.review_group(g)                                                     # a click meanwhile does nothing
         self.assertEqual(page.msg_var.get(), "")
         self.assertTrue(app.jobs.wait(60))
         self.assertEqual(got, [1])
-        self.assertIn("none waiting", page.radios["logs"].cget("text"))
+        self.assertEqual(list(page.buttons), [g.id])
         app.testing = True
 
     def test_j1_a_lost_night_does_not_start_learning_again_over_and_over(self):
@@ -958,8 +999,7 @@ class TestPages(Case):
         app = self.open()
         app.show_page(1)
         page = app.add_page
-        page.read_ticked()
-        self.assertTrue(app.jobs.wait(60))
+        self.review()
         app.testing = False
         try:
             with mock.patch("add_page.messagebox.askyesno", return_value=False) as ask:
@@ -969,20 +1009,55 @@ class TestPages(Case):
         finally:
             app.testing = True
 
-    def test_not_now_hides_and_comes_back(self):
+    def words(self, w) -> str:
+        got = [w.cget("text")] if "text" in w.keys() else []
+        return " ".join(got + [self.words(x) for x in w.winfo_children()])
+
+    def test_not_now_moves_these_nights_only(self):
         log(night="2026-12-19", seed=4, setup=LCO)
         app = self.open()
         app.show_page(1)
         page = app.add_page
-        row = next(i for i, x in page.rows.items() if isinstance(x, systems.System) and not x.saved)
-        page.tree.selection_set(row)
-        app.update()
-        page.not_now()
-        self.assertEqual(page.shown(), [])
-        self.assertEqual(page.waiting(), 0)
-        page.show_var.set("Not now")
-        page.fill()
-        self.assertEqual(len(page.shown()), 1)
+        self.assertIn("New system", self.words(page.list.body))
+        page.buttons[page.groups[0].id][1].invoke()
+        self.assertEqual([g.older for g in page.groups], [True])
+        self.assertIn("You're all caught up.", self.words(page.list.body))
+        self.assertEqual(app.step_buttons[1].cget("text"), "2   Add data")
+        self.assertEqual(page.buttons, {})                                      # folded
+        log(night="2026-12-21", seed=5, setup=LCO)                              # the next night of that telescope shows
+        page.refresh()
+        self.assertEqual([(g.older, [n.night for n in g.nights]) for g in page.groups],
+                         [(False, ["2026-12-21"]), (True, ["2026-12-19"])])
+        page.older_btn.invoke()
+        go, back = page.buttons[page.groups[1].id]
+        self.assertEqual((go.cget("text"), back.cget("text")), ("Review and add", "Put back"))
+        back.invoke()
+        self.assertEqual([len(g.nights) for g in page.groups], [2])
+
+    def test_old_nights_are_folded_unless_just_reduced(self):
+        log(night="2025-07-04", seed=4, written="2026-11-05T10:00:00-05:00")
+        fresh = log(night="2025-07-05", seed=5, written="2026-11-30T10:00:00-05:00")
+        app = self.open()
+        page = app.add_page
+        self.assertEqual([[n.path for n in g.nights] for g in page.new_groups()], [[fresh]])
+        self.assertEqual(sum(g.older for g in page.groups), 1)
+
+    def test_a_stranger_that_looks_like_yours_starts_on_the_same(self):
+        import add_page
+        doc = sp.load(self.d["system_path"])
+        doc["camera_profile"] = "andor-ccd-emccd-sdk2-ascom__g100__o50__bin1"
+        doc["profile_id"] = sp.system_id("14in RC", 2900, doc["camera_profile"])
+        sp.write_json(sp.profile_path("systems", doc["profile_id"]), doc)
+        log(night="2026-12-20", seed=4, setup=dict(synth_sky.ZWO, camera_id="ascom-driver-for-andor-ccd-cameras__g1__ona__bin1",
+                                                   instrume="Ascom Driver for Andor CCD Cameras"))
+        app = self.open()
+        page = app.add_page
+        g = next(g for g in page.new_groups() if not g.system.known)
+        self.assertIn("New camera name. Is it 14in RC + Andor", page.note(g))
+        dlg = add_page.NewSystemDialog(app, g.system, g.nights, page.systems)
+        self.assertEqual(dlg.what.get(), "same")
+        self.assertIn("14in RC + Andor", dlg.same.get())
+        dlg.destroy()
 
     def test_folder_of_lights_is_written_only_on_save(self):
         doc, _t = synth_sky.make_log(n_frames=40, night="2026-11-07", seed=3, airmass=(1.1, 1.8), run_id="flux-1")
@@ -1017,14 +1092,13 @@ class TestPages(Case):
         app = self.open()
         app.show_page(1)
         page = app.add_page
-        page.read_ticked()
-        self.assertTrue(app.jobs.wait(60))
+        self.review()
         with mock.patch("shobs_profile.save_profile", side_effect=OSError("disk full")):
             page.review.save()
             self.assertTrue(app.jobs.wait(60))
         self.assertIn("disk full", page.review.msg_var.get())
         page.back()
-        self.assertEqual([n.path for n in page.picked()], [a])
+        self.assertEqual([n.path for g in page.new_groups() for n in g.nights], [a])
 
     def test_take_out_from_the_nights_tab(self):
         app = self.open()
@@ -1063,7 +1137,7 @@ class TestPages(Case):
     def test_headings_fit(self):
         import style
         app = self.open()
-        for t in (app.add_page.tree, app.systems_page.tree, app.systems_page.night_tree, app.add_page.review.table):
+        for t in (app.systems_page.night_tree, app.systems_page.sky_table, app.add_page.review.table):
             for c in t["columns"]:
                 self.assertGreaterEqual(int(t.column(c, "width")), style.heading_width(t, t.heading(c, "text")), c)
 

@@ -64,22 +64,19 @@ SHOBS-FLUX learns the zero point, extinction, seeing, sky brightness and scintil
 shot. If you use SHOBS-P 2.2.19.1 or later, you need do nothing new: every reduction leaves an on-sky log in the data
 folder, and **Add data** lists it as a waiting night.
 
-1. Open **Add data**. **SHOBS-P's nights** is chosen, and the nights not saved yet are listed under their telescope and
-   camera.
-2. Tick the nights you want. A telescope SHOBS-FLUX has never saved is marked *New system* and starts unticked: tick
-   its box to take all its nights.
-3. Press the green **Read the ticked nights**. For a new system a window opens, its boxes filled from the headers.
-   Check the name and the **Telescope**, which should read as it does in SHOBS-SCHED's Setup, and press **Looks right,
-   read its nights**.
-4. **What will change** shows each number now and with these nights. Untick a night to see what it does to them.
-5. Press **Save to this system**. SHOBS-FLUX opens the system you saved.
+1. Open **Add data**. It lists each telescope and camera on the left, with its new nights beside it.
+2. Press the green **Review and add** beside one. For a telescope SHOBS-FLUX has never saved a window opens, its boxes
+   filled from the headers. Check the name and the **Telescope**, which should read as it does in SHOBS-SCHED's Setup, and
+   press **Looks right, read its nights**.
+3. **What will change** shows each number now and with these nights. Untick a night to see what it does to them.
+4. Press **Save to this system**. You are back on the list for the next one, and **Open it** shows the system you saved.
 
-No SHOBS-P? Choose **A folder of lights** instead and pick one night's lights of a field with cataloged stars;
+No SHOBS-P? Press **A folder of lights…** at the bottom instead and pick one night's lights of a field with cataloged stars;
 SHOBS-FLUX measures them itself. Chapter 7 has both.
 
 ## Step 4: see what you have
 
-**Systems** lists your telescope and camera, with each gain, offset and binning under it. Double-click it: the
+**Systems** lists your telescope and camera. Press **Open**: the
 **Overview** has the zero point night by night, the sky numbers and the camera's numbers; the other tabs have the rest
 (chapter 8). From now on:
 

@@ -469,7 +469,7 @@ def s5_window():
         check("every page and Credits open", app.title_var.get() == "Credits and sources")
         import style
         from tkinter import ttk
-        tree = app.add_page.tree
+        tree = app.add_page.review.table
         short = [tree.heading(c, "text") for c in tree["columns"]
                  if int(tree.column(c, "width")) < style.heading_width(tree, tree.heading(c, "text"))]
         check("Add data's headings fit", not short, ", ".join(short))

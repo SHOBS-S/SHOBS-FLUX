@@ -22,7 +22,7 @@ You see it while SHOBS-FLUX is:
 | Checking a frame (Check image) | *Checking Light_HD 219134_30.0s….fit…*, then *Reading the frame…*, *Measuring the sky…*, *Finding stars…*, *Measuring stars…* |
 | A bench run | *Bench run on Ladder 9Nov26…*, then *Reading headers… 10 of 162…* and *Reading frames… 54 of 162…* |
 | A dark run | *Dark run on Darks…* |
-| Reading SHOBS-P's nights | *Reading the ticked nights…*, then *Reading night 2 of 5…* and *Night 3 of 34: …* |
+| Reading SHOBS-P's nights | *Reading the nights…*, then *Reading night 2 of 5…* and *Night 3 of 34: …* |
 | Reading a folder of lights | *Looking at the folder of lights…*, then *Measuring Lights…*: *Reading the folder…*, *Asking the star catalog…*, *Matching the stars to the catalog…* |
 | Leaving a night out or taking one out | *Working the numbers out again…* |
 | Saving | *Saving…* |

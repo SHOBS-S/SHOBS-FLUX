@@ -59,8 +59,8 @@ Chapters 5 and 6 list the findings that ask you to shoot again, and what to chan
 
 | Problem | What to do |
 |---|---|
-| *SHOBS-P's nights (none waiting)* | They are all saved (see Systems), or there are no logs: SHOBS-P 2.2.19.1 or later writes one after each reduction. |
-| A system is missing from Add data | You put it aside: **Show** → **Not now**. |
+| Add data says *You're all caught up*, but a night is missing | They are all saved (see Systems), or there are no logs: SHOBS-P 2.2.19.1 or later writes one after each reduction. |
+| A night is not in the list | Look under **Older nights**: nights shot over 30 days ago, reduced again or put on **Not now** are there. |
 | A log listed with ✖ *cannot be read* | The file is damaged; reduce that night again in SHOBS-P. |
 | *update SHOBS-FLUX; the file is fine* | The log is from a newer SHOBS-P than this SHOBS-FLUX reads. |
 | No zero point | No photometric night in that band yet, or too few cataloged stars (a night needs at least two). |

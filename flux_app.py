@@ -35,9 +35,9 @@ APP_USER_MODEL_ID = "ShilohHill.SHOBS-FLUX"
 PAGES = ("Systems", "Add data", "Check image", "Spec curves")
 N_MAIN = 2                                    # the numbered pages; the others are tools
 SUBTITLES = {
-    "Systems": "What is saved: one entry per telescope and camera, with each gain, offset and binning inside it.",
-    "Add data": "The one way in. FLUX finds the telescope from the headers and shows you what will change before anything "
-                "is saved.",
+    "Systems": "These are your saved systems. Open one to see its numbers.",
+    "Add data": "Nights SHOBS-P has finished, by system. Review a system's nights, then add them. Nothing is saved until "
+                "you say so.",
     "Check image": "Open one frame: photon counts, saturation, the sky and the stars, judged against your camera's "
                    "values. Every number says where it came from.",
 }
@@ -1270,7 +1270,7 @@ class App(tk.Tk):
                 ttk.Label(side, text="TOOLS", style="SideHead.TLabel").pack(anchor="w", padx=px(self, 16),
                                                                             pady=(px(self, 12), 0))
             b = ttk.Button(side, text=f"{i + 1}   {name}" if i < N_MAIN else name, style="Step.TButton",
-                           command=self.spec_curves if name == "Spec curves" else lambda n=i: self.show_page(n))
+                           command=self.spec_curves if name == "Spec curves" else lambda n=i: self.go(n))
             b.pack(fill=tk.X, padx=px(self, 10), pady=px(self, 2))
             self.step_buttons.append(b)
         ttk.Label(side, text=f"Version {settings.APP_VERSION}", style="SideHint.TLabel").pack(
@@ -1322,6 +1322,16 @@ class App(tk.Tk):
             self.minsize(min(w, px(self, 900)), min(h, px(self, 560)))
         except tk.TclError:
             pass
+
+    def go(self, i: int):
+        """A sidebar button: Systems is always the list of systems, whichever one was open."""
+        if i == 0:
+            self.systems_page.show_list()
+        self.show_page(i)
+
+    def show_waiting(self, n: int):
+        """The one hint outside Add data: how many systems have new nights to review."""
+        self.step_buttons[1].configure(text=f"2   {PAGES[1]} ({n})" if n else f"2   {PAGES[1]}")
 
     def show_page(self, i: int):
         self.page_index = i
