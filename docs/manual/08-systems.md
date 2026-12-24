@@ -22,7 +22,11 @@ Pick a system and press **Open**, or double-click it. **Add data** at the top ri
 **What to look at** has five pulldowns: **System**, **Gain**, **Offset**, **Binning** and **Filter**. They list saved data
 only. A grayed one has a single choice, so there is nothing to choose. When
 two profiles share one gain, offset and binning (a telescope saved under two names, say), both are listed under **Gain**,
-each with what sets it apart, for example *100 (iOptron 14 RC)* and *100 (no focal length)*. If your camera has only V nights saved, V is the
+each with what sets it apart, for example *100 (iOptron 14 RC)* and *100 (no focal length)*.
+
+If you renamed your telescope in SHOBS-P and saved nights under both names in an earlier SHOBS-FLUX, SHOBS-FLUX recognizes
+that: all the nights count under the newer name, and new ones go there. The profile with the earlier name stays, with the
+numbers it had, and says so. If your camera has only V nights saved, V is the
 only filter.
 
 **Add data (… waiting)** lists this system's waiting nights. **System report…** makes the PDF (chapter 9). **‹ All systems**

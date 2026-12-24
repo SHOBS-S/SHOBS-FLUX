@@ -518,6 +518,68 @@ class TestReview(Case):
         (b,) = self.batch(a)
         self.assertEqual((b.old["telescope"]["name"], b.short(), len(b.datasets)), ("iOptron 14 RC", 0, 6))
 
+    def renamed(self) -> str:
+        return self.second("iOptron 14 RC", 2900.0, ("2026-11-10", "2026-11-11"),
+                           learned_from=[p for p, _k in self.saved.values()], zp1=20.2)
+
+    def test_h1_a_rename_stays_settled(self):
+        """Out and back of the earliest night, which the profile's words name no more, changes nobody's home."""
+        pid = self.renamed()
+        self.look()
+        self.assertEqual(systems.load_renamed(), {self.d["system_id"]: pid})
+        key = self.saved["2026-10-18"][1]
+        every = {"14in RC": [], "iOptron 14 RC": ["10-18", "10-19", "10-20", "11-10", "11-11"]}
+        for out in (True, False):
+            doc = learn.take_out(pid, key, sp.load(sp.profile_path("systems", pid))["revision"], out)
+            self.assertEqual(doc["profile_id"], pid)
+            self.assertEqual(self.nights_of(), every)
+        self.assertEqual(sp.load(self.d["system_path"])["revision"], 1)
+        s = self.all[0]
+        self.assertEqual(s.name, "iOptron 14 RC + ASI2600MC Air")
+        self.assertEqual([st.now_under for st in s.settings], ["", "iOptron 14 RC"])
+        self.assertEqual(s.setting_for(CAM, 2900.0).telescope, "iOptron 14 RC")
+        pts = history.series_points("system", pid, "bands.zero_point", "TG", only={n.run_key for n in s.settings[0].saved})
+        self.assertEqual(len(pts), 5)
+        systems.rename(s, "My scope")                       # the file's other half stays
+        self.assertEqual(systems.load_renamed(), {self.d["system_id"]: pid})
+
+    def test_h1_three_names_in_a_row(self):
+        self.renamed()
+        self.look()
+        old = [i["path"] for i in self.infos]
+        self.second("Truss", 2900.0, ("2026-11-20",), learned_from=old, zp1=20.2, seed=8)
+        got = self.nights_of()
+        self.assertEqual({k: len(v) for k, v in got.items()}, {"14in RC": 0, "iOptron 14 RC": 0, "Truss": 6})
+
+    def test_h2_two_real_telescopes_taking_turns_never_mix(self):
+        """One counts more nights than were saved in it (a roll-back, a log never saved): still not a rename."""
+        self.second("Other Scope", 2950.0, ("2026-10-17", "2026-10-21"))
+        p = next(p for p in sp.list_profiles("systems") if sp.load(p)["telescope"]["name"] == "Other Scope")
+        doc = sp.load(p)
+        doc["bands"]["TG"]["zero_point"]["n"] = 3
+        sp.write_json(p, doc)
+        self.assertEqual(self.nights_of(), {"14in RC": ["10-18", "10-19", "10-20"], "Other Scope": ["10-17", "10-21"]})
+        self.assertEqual(systems.load_renamed(), {})
+
+    def test_h3_the_nearest_focal_length_wins(self):
+        self.second("Other Scope", 2920.0, ("2026-11-10",))
+        (s,) = [s for s in self.look() if s.known]
+        self.assertEqual([s.setting_for(CAM, f).telescope for f in (2900.0, 2902.0, 2920.0)],
+                         ["14in RC", "14in RC", "Other Scope"])
+
+    def test_h4_a_profile_with_a_lost_night_is_not_marked(self):
+        import shutil
+        shutil.rmtree(os.path.join(self.tmp, "logs"))
+        os.rename(self.saved["2026-10-19"][0], os.path.join(self.tmp, "away.json"))
+        doc = sp.load(self.d["system_path"])
+        doc["learning"]["rules"] = "1.0.0"
+        sp.write_json(self.d["system_path"], doc)
+        (got,) = history.relearn_profiles()
+        self.assertEqual((got["lost"], sp.load(self.d["system_path"])["revision"]), (1, 1))
+        os.rename(os.path.join(self.tmp, "away.json"), self.saved["2026-10-19"][0])
+        (got,) = history.relearn_profiles()
+        self.assertEqual((got["nights"], history.relearn_needed()), (3, []))
+
     def test_g1_another_telescope_keeps_its_own(self):
         self.second("Other Scope", 2950.0, ("2026-11-10", "2026-11-11"))
         self.assertEqual(self.nights_of(), {"14in RC": ["10-18", "10-19", "10-20"], "Other Scope": ["11-10", "11-11"]})
@@ -817,6 +879,14 @@ class TestPages(Case):
         self.assertEqual(got, [1])
         self.assertIn("none waiting", page.radios["logs"].cget("text"))
         app.testing = True
+
+    def test_h5_a_folder_that_cannot_be_read_is_said(self):
+        app = self.open()
+        with mock.patch.object(app.add_page.index, "read", side_effect=PermissionError(13, "Access is denied")):
+            app.add_page.refresh()
+        self.assertIn("cannot be read", app.add_page.msg_var.get())
+        app.add_page.refresh()
+        self.assertEqual(app.add_page.error, "")
 
     def test_f11_saving_on_fewer_nights_asks_first(self):
         import shutil

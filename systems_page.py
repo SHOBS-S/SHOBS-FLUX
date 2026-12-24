@@ -268,7 +268,7 @@ class SystemsPage:
         wrap = ttk.Frame(tab, style="Card.TFrame")
         wrap.pack(fill=tk.BOTH, expand=True)
         cols = (("night", "Night", 110), ("band", "Filter", 55), ("frames", "Frames", 60), ("zp", "Zero point", 80),
-                ("k", "Extinction", 80), ("see", "Seeing ″", 70), ("status", "What FLUX says of it", 300))
+                ("k", "Extinction", 80), ("see", "Seeing ″", 70), ("status", "What FLUX says", 300))
         t = ttk.Treeview(wrap, columns=[c for c, _w, _n in cols], show="tree headings", selectmode="browse")
         t.heading("#0", text="Target")
         t.column("#0", width=px(app, 180))
@@ -460,7 +460,11 @@ class SystemsPage:
                 f", {display.day(rec['date'])}" if rec.get("date") else "")))
         if self.bench_words(st) == "None yet":
             missing.append("a bench run")
-        self.missing_var.set("Not measured yet: " + ", ".join(missing) + "." if missing else "Nothing missing here.")
+        if st.now_under:
+            self.missing_var.set(f"The telescope's earlier name. Its nights count under {st.now_under} now, and new ones go "
+                                 "there; the numbers here stay as they were.")
+        else:
+            self.missing_var.set("Not measured yet: " + ", ".join(missing) + "." if missing else "Nothing missing here.")
         self._plot(st, band, recs.get("zero_point"))
 
     def _plot(self, st, band, now):
@@ -492,6 +496,7 @@ class SystemsPage:
                 and str(history._summary(r).get("band") or "").upper() == self.filter()]
 
     def show_nights(self):
+        st = self.setting()
         tr = self.night_tree
         tr.delete(*tr.get_children())
         self.night_rows = {}
@@ -517,7 +522,8 @@ class SystemsPage:
             self.night_rows[iid] = r
         n = len(seen)
         self.night_words.set(f"{plural(n, 'saved night')} in {systems.filter_words(self.filter())}." if n else
-                             "No saved nights here.")
+                             f"The nights saved under this earlier name count under {st.now_under} now."
+                             if st and st.now_under else "No saved nights here.")
         self._night_buttons()
 
     def _night(self):

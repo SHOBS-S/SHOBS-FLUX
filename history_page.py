@@ -371,6 +371,11 @@ class HistoryPage:
                     "✔ System profile " + ", ".join(f"{p['profile']} (revision {p['revision']})" for p in prof)
                     + " learned again from its nights by today's rules; Roll back on the Systems page puts the "
                     "revision before back.")
+            gone = [p for p in got.get("profiles") or [] if p.get("lost")]
+            if gone:
+                text += (" " if text else "") + (
+                    "⚠ Not learned again: " + ", ".join(p["profile"] for p in gone) + ". The logs of some of its nights are "
+                    "missing from the onsky folder; its numbers stay as they are.")
             if text:
                 if got.get("kept"):
                     text += (f" ⚠ {got['kept']} night{'s' if got['kept'] != 1 else ''} kept as judged then: "

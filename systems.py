@@ -137,8 +137,18 @@ def load_registry(strict: bool = False) -> list[dict]:
     return out
 
 
-def save_registry(rows: list[dict]) -> None:
-    sp.write_json(registry_path(), {"format": REG_FORMAT, "format_version": 1, "systems": rows})
+def load_renamed() -> dict:
+    """{profile id under a telescope's earlier name: the id its nights count in now}. Worked out once (_find_renames)."""
+    try:
+        with open(registry_path(), encoding="utf-8") as fh:
+            return {str(a): str(b) for a, b in json.load(fh)["renamed"].items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def save_registry(rows: list[dict], renamed: dict | None = None) -> None:
+    sp.write_json(registry_path(), {"format": REG_FORMAT, "format_version": 1, "systems": rows,
+                                    "renamed": load_renamed() if renamed is None else renamed})
 
 
 def _member_of(row: dict, camera: str, focal) -> bool:
@@ -220,6 +230,7 @@ class Setting:
     system_doc: dict | None = None
     camera_id: str = ""
     variant: str = ""                           # tells two profiles at one gain, offset and binning apart
+    now_under: str = ""                         # the telescope was renamed: its nights count under this name now
     saved: list = field(default_factory=list)   # SavedNight: every night in the run history that belongs here
 
     @property
@@ -348,10 +359,10 @@ class System:
         fits = sorted((s for s in self.settings if s.key == key), reverse=True,
                       key=lambda s: str((s.system_doc or {}).get("updated") or ""))
 
-        def off(s):                                 # how far its focal length is, in whole percents: a renamed telescope
-            return int(100 * abs(s.focal - focal) / focal) if s.focal and focal else 0      # goes to its newest profile
-        return min(fits, key=lambda s: (not s.system_path, s.camera_id != camera_id, bool(s.focal) != bool(focal),
-                                        off(s)), default=None)
+        def off(s):
+            return round(abs(s.focal - focal)) if s.focal and focal else 0
+        return min(fits, key=lambda s: (not s.system_path, bool(s.now_under), s.camera_id != camera_id,
+                                        bool(s.focal) != bool(focal), off(s)), default=None)
 
     def camera_doc(self, camera_id: str) -> dict | None:
         """The camera profile for a log of this system: its own, else the one a merged camera name holds at the same
@@ -549,6 +560,7 @@ def build(infos: list[dict], own: dict | None = None, skip=None) -> list[System]
     docs = [(p, d) for p, d in docs if d and d.get("format") == sp.SYSTEM_FORMAT]
     docs.sort(key=lambda t: (str(t[1].get("created") or ""), str(t[1].get("profile_id") or "")))
     docs.sort(key=lambda t: not sp._finite((t[1].get("telescope") or {}).get("focal_mm")))
+    renamed = load_renamed()
     by_pid: dict = {}
     for path, doc in docs:
         cam_id = str(doc.get("camera_profile") or "")
@@ -560,25 +572,44 @@ def build(infos: list[dict], own: dict | None = None, skip=None) -> list[System]
         by_pid[str(doc.get("profile_id") or "")] = st
         if not s.name:
             s.name = suggest_name(cam, tel.get("name") or "")
+    def where(n) -> System | None:
+        return find(split_camera_id(n.camera_id)[0], history.parse_system_id(n.system_id)[1] or n.focal)
+
+    more = _find_renames(runs, out, where, renamed)
+    if more:                                        # kept, so that a night taken out later cannot change the answer
+        renamed = dict(renamed, **more)
+        try:
+            save_registry(load_registry(strict=True), renamed)
+        except (RegistryError, OSError):
+            pass
+
+    def now(pid: str) -> str:
+        seen = set()
+        while renamed.get(pid) in by_pid and pid not in seen:
+            seen.add(pid)
+            pid = renamed[pid]
+        return pid
+    for pid, st in by_pid.items():
+        if now(pid) != pid:
+            st.now_under = by_pid[now(pid)].telescope
     for s in out:
+        s.settings.sort(key=lambda st: bool(st.now_under))
         _label(s.settings)
+        first = next((st for st in s.settings if st.system_doc and st.telescope), None)
+        if first is not None and not s.named:
+            s.name = suggest_name(split_camera_id(first.camera_id)[0], first.telescope)
     # each saved night has one home: the profile it was saved in, else the one its telescope's name or focal length says
-    homes = []
-    for n in runs:
-        st = by_pid.get(n.system_id)
-        if st is None:
-            tel, focal, _c = history.parse_system_id(n.system_id)
-            s = find(split_camera_id(n.camera_id)[0], focal or n.focal)
-            st = s.setting_for(n.camera_id, focal or n.focal) if s else None
-            if st is not None and tel not in (None, "unknown", sp.slug(st.telescope)):
-                homes.append((n, None, st))         # its own profile is gone; this one may have learned from it
-                continue
-        homes.append((n, st if st is not None and st.system_path else None, None))
-    homes = _renamed(homes, out)
     files = set()
     keys = set()
-    for n, st in homes:
+    for n in runs:
+        st = by_pid.get(now(n.system_id))
         if st is None:
+            tel, focal, _c = history.parse_system_id(n.system_id)
+            s = where(n)
+            st = s.setting_for(n.camera_id, focal or n.focal) if s else None
+            if st is not None and tel not in (None, "unknown", sp.slug(st.telescope)):
+                st = None                           # another telescope's
+        if st is None or not st.system_path:
             continue                                # its profile is gone: the night waits again
         st.saved.append(n)
         keys.add(n.key)
@@ -610,7 +641,7 @@ def build(infos: list[dict], own: dict | None = None, skip=None) -> list[System]
                 s.settings.append(Setting(tuple(key), camera_path=path, camera_doc=doc, camera_id=cam_id))
     for s in out:
         s.settings.sort(key=lambda x: tuple(sp._finite(v) if sp._finite(v) is not None else -1.0 for v in x.key)
-                        + (x.variant,))
+                        + (bool(x.now_under), x.variant))
         if not s.name:
             n = s.waiting[0] if s.waiting else None
             s.name = suggest_name((n.instrume if n else "") or s.members[0]["camera"],
@@ -639,24 +670,41 @@ def _label(settings: list[Setting]) -> None:
             x.variant = str(w)
 
 
-def _renamed(homes: list, systems: list["System"]) -> list:
-    """[(night, setting or None)]. SHOBS-FLUX 1.3.0 learned a profile from every night of its camera and focal length, also
-    the ones saved under the telescope's earlier name. Such nights belong to the newest profile that says it rests on them:
-    it counts more nights than were saved in it, and its own words name theirs."""
-    out = [[n, st, maybe] for n, st, maybe in homes]
+def _find_renames(runs: list, systems: list["System"], where, renamed: dict) -> dict:
+    """{old profile id: new one} not known yet. SHOBS-FLUX 1.3.0 learned a profile from every night of its camera and focal
+    length, also the ones saved under the telescope's earlier name. That is a rename when all of the earlier name's nights
+    came before the first one saved under the new name, and the new profile counts more nights than were saved in it and
+    names some of theirs. (Two real telescopes take turns, or do not name each other's nights.)"""
+    groups: dict = {}
+    for n in runs:
+        if n.system_id:
+            groups.setdefault(n.system_id, []).append(n)
+    updated = {}
+    for s in systems:
+        for st in s.settings:
+            if st.system_doc:
+                updated[st.system_doc.get("profile_id")] = str(st.system_doc.get("updated") or "")
+    got: dict = {}
     for s in systems:
         for st in sorted((x for x in s.settings if x.system_path and x.focal), reverse=True,
                          key=lambda x: str(x.system_doc.get("updated") or "")):
-            own = {n.key[0] for n, home, _m in out if home is st and not n.out}
-            if st.rests_on() <= len(own):
+            pid = st.system_doc.get("profile_id")
+            own = groups.get(pid)
+            if not own or pid in renamed or pid in got:
                 continue
-            older = [x for x in s.settings if x is not st and x.camera_id == st.camera_id and x.focal
-                     and str((x.system_doc or {}).get("updated") or "") < str(st.system_doc.get("updated") or "")]
-            for row in out:
-                n, home, maybe = row
-                if (maybe is st or any(home is x for x in older)) and st.names(n.key[0]):
-                    row[1] = st
-    return [(n, st) for n, st, _m in out]
+            count: dict = {}
+            for n in own:
+                count.setdefault(n.key[2], set()).add(n.key[0])
+            if not any(st.rests_on(band) > len(count.get(band, ())) for band in st.filters):
+                continue
+            first = min(n.key[0] for n in own)
+            for old, nights in groups.items():
+                if old == pid or old in renamed or old in got or updated.get(old, "") > updated[pid]:
+                    continue
+                if nights[0].camera_id == st.camera_id and where(nights[0]) is s \
+                        and max(n.key[0] for n in nights) < first and any(st.names(n.key[0]) for n in nights):
+                    got[old] = pid
+    return got
 
 
 def _tell_apart(systems: list[System]) -> None:

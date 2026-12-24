@@ -244,12 +244,16 @@ class AddPage:
     def scan(self) -> list:
         """Look at the on-sky logs again (only files that changed are read)."""
         skip = self.app.prefs.get(sky_words.SCRATCH_PREF) or []
-        self.infos, self.bad = self.index.read(skip)
         try:
+            self.infos, self.bad = self.index.read(skip)
             self.systems = systems.build(self.infos, sky_words.shobs_p_telescope(), skip)
             self.error = ""
         except systems.HistoryError as exc:
             self.systems, self.error = [], f"✖ {str(exc)[:1].upper()}{str(exc)[1:]}."
+        except OSError as exc:
+            self.infos, self.bad = [], []
+            self.systems, self.error = [], (f"✖ The folder with SHOBS-P's on-sky logs cannot be read "
+                                            f"({sp.onsky_dir(make=False)}: {exc.strerror or exc}).")
         return self.systems
 
     def waiting(self, hidden: bool = False) -> int:
@@ -717,7 +721,7 @@ class ReviewView:
         ttk.Label(bar, text="Untick a night to leave it out: the table works itself out again, and the night stays "
                             "waiting.", style="Hint.TLabel").pack(side=tk.LEFT, padx=px(app, 10))
         self.nights = self._tree(b, (("night", "Night", 130), ("band", "Filter", 90),
-                                     ("status", "What FLUX says of it", 420)), "Target", 260)
+                                     ("status", "What FLUX says", 420)), "Target", 260)
         self.nights.bind("<Button-1>", self._click, add="+")
         self.nights.bind("<space>", lambda _e: self._toggle(self.nights.focus()) or "break")
         self.nights.bind("<<TreeviewSelect>>", lambda _e: self._buttons())

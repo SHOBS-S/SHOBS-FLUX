@@ -1065,7 +1065,13 @@ def relearn_profiles(step=None) -> list[dict]:
             if not mine and not focal:
                 mine = [d for d in all_logs if d.camera_id == cam and not _ds_focal(d)]
             home, st = homes.get(_norm(path), (None, None))
-            if not old_way and st is not None and not st.lost():       # a lost night's part cannot be worked out again
+            if not old_way and st is not None and st.now_under:        # its nights count under the newer name: left alone
+                mine = []
+            elif not old_way and st is not None and st.lost():         # no mark: tried again when the logs are back
+                out.append({"profile": pid, "revision": old.get("revision"), "nights": 0, "changes": 0,
+                            "lost": len(st.lost())})
+                continue
+            elif not old_way and st is not None:
                 mine = onsky.read_logs(st.logs(), home.camera_doc)[0]
             doc = dict(old)
             nights = 0
