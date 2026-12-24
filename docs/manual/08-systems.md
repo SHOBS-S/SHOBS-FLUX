@@ -22,7 +22,7 @@ Pick a system and press **Open**, or double-click it. **Add data** at the top ri
 **What to look at** has five pulldowns: **System**, **Gain**, **Offset**, **Binning** and **Filter**. They list saved data
 only. A grayed one has a single choice, so there is nothing to choose. When
 two profiles share one gain, offset and binning (a telescope saved under two names, say), both are listed under **Gain**,
-the second with what sets it apart, for example *100 (no focal length)*. If your camera has only V nights saved, V is the
+each with what sets it apart, for example *100 (iOptron 14 RC)* and *100 (no focal length)*. If your camera has only V nights saved, V is the
 only filter.
 
 **Add data (… waiting)** lists this system's waiting nights. **System report…** makes the PDF (chapter 9). **‹ All systems**
@@ -56,7 +56,7 @@ it was updated and by what, how many earlier revisions are kept, and its file's 
 | **Name** | The value, grouped: the camera as a whole, then each color; for a system profile, the telescope, the plate scale, each band and the cadence. |
 | **Value** | The number (or the text, for a telescope name). |
 | **Unit** | e⁻/ADU, e⁻, ADU, mag for 1 e⁻/s, mag/airmass, arcsec… |
-| **Source** | *measured*, *header*, *spec*, *estimate*, *you* or *worked out* (chapter 1). |
+| **Source** | *measured*, *header*, *spec*, *estimate*, *typed* or *worked out* (chapter 1). |
 | **Date** | When it was measured or typed. |
 | **Note** | How it was measured, and from what: *photon transfer curve, flat pairs*; *color ratio (light-free), one curve for the sensor …*; *10 nights (2026-09-25 to 2026-11-08)*. |
 
@@ -70,7 +70,7 @@ it was updated and by what, how many earlier revisions are kept, and its file's 
 
 Sometimes you know better than any run: a linear limit you have checked yourself, a gain from a lab test. Pick the value's
 row on the **All values** tab (a row with a unit), press **Set a value…** and type the number. It is saved with the source
-*you* and today's date, and wins over header, spec and estimates until a run measures it. Values worked out from the one
+*typed* and today's date, and wins over header, spec and estimates until a run measures it. Values worked out from the one
 you changed are worked out again (the full well from the gain, say), and the message names them.
 
 A value you typed is kept when you save later nights or a later run, if you tick **Keep the values you typed yourself
@@ -98,8 +98,8 @@ change.
 
 ### Telescope…
 
-The telescope's **aperture** and your **site elevation**, for the scintillation. The aperture goes into every setting of the
-system; the elevation stays in SHOBS-FLUX and is never stored in a profile. They count from the next nights you save.
+The telescope's **aperture** and your **site elevation**, for the scintillation. The aperture goes into every gain, offset and
+binning of that telescope; the elevation stays in SHOBS-FLUX and is never stored in a profile. They count from the next nights you save.
 
 ### Merge with another… and Undo a merge…
 

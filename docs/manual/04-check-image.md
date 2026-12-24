@@ -92,7 +92,7 @@ limit: noisy*). For a bias or dark, its levels. Bias and darks are measured prop
 
 Under the Findings, **Camera values in use** lists the values the page judged the frame with: gain, read noise,
 bias level, saturation, linear limit, full well, dark current and the others, each with its **Source** (*measured*,
-*header*, *spec*, *estimate*, *you*, *worked out*; chapter 1). When a camera profile matches the frame's camera, gain,
+*header*, *spec*, *estimate*, *typed*, *worked out*; chapter 1). When a camera profile matches the frame's camera, gain,
 offset and binning, its values are used. Otherwise they come from the header and the maker's spec. The header's
 **EGAIN** and the maker's charts give the gain per the camera's own ADU; a 12- or 14-bit camera's file counts in
 steps of 16 or 4, so SHOBS-FLUX divides them by that step to get the gain per file ADU, as the bench run measures

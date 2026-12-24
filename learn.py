@@ -145,19 +145,17 @@ class Batch:
         self.left_out = {p for p in self.left_out if _norm(p) != _norm(path)} | (set() if on else {path})
 
     def short(self) -> int:
-        """How many nights the profile rests on now that cannot be read again: their logs were moved, deleted or damaged,
-        or the run history does not know them. Saving would quietly give up what they measured."""
+        """How many nights the profile rests on now that are not there to be read: their logs were moved, deleted or
+        damaged, or the run history does not know them. Saving would quietly give up what they measured."""
         if not self.old:
             return 0
         new = {(d.night, onsky.name_key(d.target), d.band, d.camera_id) for d in self.ticked()}
         lost = len({n.key for n in self.setting.lost()} - new) + self.unread
         fresh = self._new_paths()
         for band in {d.band for d in self.ticked()}:
-            had = max((int(r["n"]) for _p, r in sp.iter_records(((self.old.get("bands") or {}).get(band)) or {})
-                       if r.get("source") == "measured" and isinstance(r.get("n"), (int, float))), default=0)
+            had = self.setting.rests_on(band)
             have = {d.night for d in self.datasets if d.band == band and _norm(d.path) not in fresh}
-            here = {n.key[0] for n in self.setting.saved if n.key[2] == band}
-            have |= {d.night for d in self.ticked() if d.band == band and d.night in here}     # reduced again
+            have |= {d.night for d in self.ticked() if d.band == band and self.setting.names(d.night)}     # reduced again
             have |= {n.key[0] for n in self.setting.saved if n.key[2] == band and n.out}       # taken out on purpose
             lost = max(lost, had - len(have))
         return lost
@@ -319,7 +317,7 @@ class Batch:
                     sp.profile_path("cameras", self.camera_doc["profile_id"], make=False)):
                 sp.save_profile(self.camera_doc, settings.WRITTEN_BY)
         except (sp.ProfileError, OSError) as exc:
-            problems.append(f"the camera's starting numbers could not be ({exc})")
+            problems.append(f"the camera's starting numbers could not be saved ({exc})")
         self.tel_row = {"camera_id": self.camera_id, "focal": focal, "name": self.telescope_name(), "aperture_mm": ap,
                         "elevation_m": el}
         if self.box:
@@ -436,12 +434,12 @@ def keep_telescope(prefs: dict, row: dict) -> None:
             have[k] = row[k]
 
 
-def set_telescope(system, aperture: float | None, elevation: float | None) -> list[dict]:
-    """Your numbers for a system's telescope: the aperture goes into each of its profiles (a new revision), both into
+def set_telescope(system, name: str, aperture: float | None, elevation: float | None) -> list[dict]:
+    """Your numbers for a system's telescope: the aperture goes into each profile with its name (a new revision), both into
     FLUX's settings. Returns the settings rows for keep_telescope(). They count from the next save on."""
     rows = []
     for st in system.settings:
-        if not st.system_path:
+        if not st.system_path or st.telescope != name:
             continue
         doc = sp.load(st.system_path)
         tel = dict(doc.get("telescope") or {})

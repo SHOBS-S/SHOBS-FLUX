@@ -10,7 +10,7 @@
 ## Part 1: Getting started
 
 1. **[What SHOBS-FLUX is](01-what-it-is.md)**: what it measures and why, the two pages and two tools, camera and system profiles,
-   the source tags (*measured*, *header*, *spec*, *estimate*, *you*, *worked out*), how it works with SHOBS-P and
+   the source tags (*measured*, *header*, *spec*, *estimate*, *typed*, *worked out*), how it works with SHOBS-P and
    SHOBS-SCHED.
 2. **[Installing and starting](02-installing.md)**: Python, **Create shortcuts.bat**, the self-test, the Mac and
    Linux start files, the SHOBS data folder, the new-version check, updating.

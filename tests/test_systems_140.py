@@ -322,8 +322,13 @@ class TestReview(Case):
         self.look()
         sid = next(s.id for s in self.all if not s.saved)
         (got,) = self.batch(a, boxes={sid: learn.NewSystem(name="x", telescope="LCO ELP 0m4-06")})
-        with mock.patch("shobs_profile.save_profile", side_effect=OSError("disk full")), \
-                self.assertRaises(learn.LearnError):
+        real = sp.save_profile
+
+        def full(doc, *a, **kw):
+            if doc.get("kind") == "camera":
+                return real(doc, *a, **kw)
+            raise OSError("disk full")
+        with mock.patch("shobs_profile.save_profile", side_effect=full), self.assertRaises(learn.LearnError):
             got.save()
         self.assertEqual(len(sp.list_profiles("cameras")), 1)
 
@@ -442,7 +447,7 @@ class TestReview(Case):
         import settings
         prefs = settings.load()
         (s,) = self.look()
-        for row in learn.set_telescope(s, 356.0, 300.0):
+        for row in learn.set_telescope(s, "14in RC", 356.0, 300.0):
             learn.keep_telescope(prefs, row)
         settings.save(prefs)
         a = log(night="2026-11-05", seed=7, setup=dict(synth_sky.ZWO, camera_id="zwo-asi2600mc-air__g120__o50__bin1"))
@@ -478,6 +483,95 @@ class TestReview(Case):
         with self.assertRaisesRegex(learn.LearnError, "its name could not be kept"):
             got.save()
         self.assertTrue(got.saved)
+
+    def second(self, name, focal, nights, learned_from=None, seed=5, zp1=19.0) -> str:
+        """Another profile of this camera, as 1.3.0 saved it: learned from its nights (and `learned_from`)."""
+        cam = sp.load(self.d["camera_path"])
+        paths = []
+        for i, night in enumerate(nights):
+            doc, _t = synth_sky.make_log(n_frames=60, night=night, seed=seed + i, zp1=zp1)
+            doc["setup"]["focal_header_mm"] = focal
+            paths.append(synth_sky.write_log(doc))
+        ds, _b = onsky.read_logs((learned_from or []) + paths, cam_lookup=lambda _c: cam)
+        s = onsky.run_all(ds, None, 356, 300)
+        pid = sp.system_id(name, focal, CAM)
+        doc = onsky.apply_to_profile(s, None, "1.3.0", "k", system_id=pid, cam_id=CAM,
+                                     telescope={"name": name, "focal_mm": focal}, setup=ds[-1].setup)
+        doc["created"] = doc["updated"] = "2099-01-01T00:00:00Z"
+        sp.write_json(sp.profile_path("systems", pid), doc)
+        for r in s.nights:
+            if r.ds.path in paths:
+                k = history.record_run("onsky", r.ds.path, onsky.night_summary(r), camera_id=CAM, system_id=pid, app="t")
+                st = os.stat(r.ds.path)
+                history.mark_onsky_file(r.ds.path, st.st_size, st.st_mtime, k)
+        return pid
+
+    def nights_of(self) -> dict:
+        self.look()
+        return {st.telescope: sorted(n.key[0][-5:] for n in st.saved) for s in self.all for st in s.settings}
+
+    def test_g1_nights_go_with_a_renamed_telescope(self):
+        old = [p for p, _k in self.saved.values()]
+        self.second("iOptron 14 RC", 2900.0, ("2026-11-10", "2026-11-11"), learned_from=old, zp1=20.2)
+        self.assertEqual(self.nights_of(), {"14in RC": [], "iOptron 14 RC": ["10-18", "10-19", "10-20", "11-10", "11-11"]})
+        a = log(night="2026-12-01", seed=9, n=80)
+        (b,) = self.batch(a)
+        self.assertEqual((b.old["telescope"]["name"], b.short(), len(b.datasets)), ("iOptron 14 RC", 0, 6))
+
+    def test_g1_another_telescope_keeps_its_own(self):
+        self.second("Other Scope", 2950.0, ("2026-11-10", "2026-11-11"))
+        self.assertEqual(self.nights_of(), {"14in RC": ["10-18", "10-19", "10-20"], "Other Scope": ["11-10", "11-11"]})
+
+    def test_g2_learning_again_keeps_two_profiles_apart(self):
+        self.second("Other Scope", 2950.0, ("2026-11-10", "2026-11-11"))
+        before = {}
+        for p in sp.list_profiles("systems"):
+            doc = sp.load(p)
+            before[p] = doc["bands"]["TG"]["zero_point"]["value"]
+            doc["learning"]["rules"] = "1.0.0"
+            sp.write_json(p, doc)
+        self.assertEqual(len(history.relearn_profiles()), 2)
+        for p, zp in before.items():
+            self.assertAlmostEqual(sp.load(p)["bands"]["TG"]["zero_point"]["value"], zp, places=2)
+
+    def test_g3_the_labels_stay_after_a_save(self):
+        pid = self.second("Other Scope", 2950.0, ("2026-11-10", "2026-11-11"))
+
+        def labels():
+            return {st.system_doc["profile_id"]: st.words for s in self.look() for st in s.settings}
+        was = labels()
+        self.assertEqual(sorted(was.values()), ["Gain 100, offset 50, bin 1 (14in RC)",
+                                                "Gain 100, offset 50, bin 1 (Other Scope)"])
+        doc = sp.load(next(p for p in sp.list_profiles("systems") if sp.load(p)["profile_id"] == pid))
+        sp.save_profile(doc, "t")
+        self.assertEqual(labels(), was)
+
+    def test_g6_a_waiting_night_the_profile_counted_is_not_missed(self):
+        import sqlite3
+        path, key = self.saved["2026-10-19"]
+        con = sqlite3.connect(sp.runs_db_path())
+        with con:
+            con.execute("DELETE FROM run_values WHERE run_id IN (SELECT id FROM runs WHERE run_key=?)", (key,))
+            con.execute("DELETE FROM onsky_files WHERE run_id IN (SELECT id FROM runs WHERE run_key=?)", (key,))
+            con.execute("DELETE FROM runs WHERE run_key=?", (key,))
+        con.close()
+        (b,) = self.batch(path)
+        self.assertEqual(b.short(), 0)
+
+    def test_g7_a_deleted_profiles_nights_wait_and_join_no_neighbor(self):
+        pid = self.second("Other Scope", 2950.0, ("2026-11-10", "2026-11-11"))
+        os.remove(next(p for p in sp.list_profiles("systems") if sp.load(p)["profile_id"] == pid))
+        self.assertEqual(self.nights_of(), {"14in RC": ["10-18", "10-19", "10-20"]})
+        self.assertEqual(sorted(n.night for s in self.all for n in s.waiting), ["2026-11-10", "2026-11-11"])
+
+    def test_g9_telescope_numbers_go_to_that_telescope_only(self):
+        self.second("Other Scope", 2950.0, ("2026-11-10", "2026-11-11"))
+        self.look()
+        s = next(s for s in self.all if len(s.settings) == 2)
+        learn.set_telescope(s, "Other Scope", 200.0, None)
+        got = {d["telescope"]["name"]: d["telescope"].get("aperture_mm") for d in map(sp.load, sp.list_profiles("systems"))}
+        self.assertEqual(got["Other Scope"], 200.0)
+        self.assertNotEqual(got["14in RC"], 200.0)
 
     def test_a_profile_that_was_deleted_gives_its_nights_back(self):
         os.remove(self.d["system_path"])
@@ -714,9 +808,34 @@ class TestPages(Case):
         got = []
         app.add_page.load(lambda: got.append(1))
         self.assertEqual(got, [])
+        page = app.add_page
+        self.assertEqual(str(page.read_btn.cget("state")), "disabled")
+        self.assertIn("looking", page.radios["logs"].cget("text"))
+        page.read_ticked()                                                       # a click meanwhile does nothing
+        self.assertEqual(page.msg_var.get(), "")
         self.assertTrue(app.jobs.wait(60))
         self.assertEqual(got, [1])
+        self.assertIn("none waiting", page.radios["logs"].cget("text"))
         app.testing = True
+
+    def test_f11_saving_on_fewer_nights_asks_first(self):
+        import shutil
+        log(night="2026-11-02", seed=9, airmass=(1.1, 1.8))
+        os.remove(self.saved["2026-10-19"][0])
+        shutil.rmtree(os.path.join(self.tmp, "logs"))
+        app = self.open()
+        app.show_page(1)
+        page = app.add_page
+        page.read_ticked()
+        self.assertTrue(app.jobs.wait(60))
+        app.testing = False
+        try:
+            with mock.patch("add_page.messagebox.askyesno", return_value=False) as ask:
+                page.review.save()
+            self.assertIn("cannot be found any more", str(ask.call_args))
+            self.assertEqual(sp.load(self.d["system_path"])["revision"], 1)
+        finally:
+            app.testing = True
 
     def test_not_now_hides_and_comes_back(self):
         log(night="2026-12-19", seed=4, setup=LCO)

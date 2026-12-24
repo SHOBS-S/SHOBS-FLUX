@@ -267,11 +267,11 @@ class SystemsPage:
         ttk.Label(bar, textvariable=self.night_words, style="Hint.TLabel").pack(side=tk.LEFT)
         wrap = ttk.Frame(tab, style="Card.TFrame")
         wrap.pack(fill=tk.BOTH, expand=True)
-        cols = (("night", "Night", 130), ("band", "Filter", 60), ("frames", "Frames", 70), ("zp", "Zero point", 90),
-                ("k", "Extinction", 90), ("see", "Seeing ″", 90), ("status", "What FLUX says of it", 380))
+        cols = (("night", "Night", 110), ("band", "Filter", 55), ("frames", "Frames", 60), ("zp", "Zero point", 80),
+                ("k", "Extinction", 80), ("see", "Seeing ″", 70), ("status", "What FLUX says of it", 300))
         t = ttk.Treeview(wrap, columns=[c for c, _w, _n in cols], show="tree headings", selectmode="browse")
         t.heading("#0", text="Target")
-        t.column("#0", width=px(app, 230))
+        t.column("#0", width=px(app, 180))
         for c, words, w in cols:
             t.heading(c, text=words)
             t.column(c, width=px(app, w), stretch=c == "status")
@@ -480,7 +480,7 @@ class SystemsPage:
                                "No zero point saved yet", unit, now=now)
         for ax in self.fig.axes:                              # the title says it; a short plot has no room for a long label
             ax.set_ylabel("mag")
-        self.fig.subplots_adjust(left=0.07, right=0.98, top=0.84, bottom=0.2)
+        self.fig.subplots_adjust(left=0.09, right=0.98, top=0.84, bottom=0.2)
         self.canvas.draw_idle()
 
     def runs(self) -> list:
@@ -723,7 +723,8 @@ class SystemsPage:
         s = self.system()
         for words, b in self.actions.items():
             ok = not on and s is not None and (len(self.systems) > 1 if words.startswith("Merge") else s.merged if
-                                               words.startswith("Undo") else s.known if words == "Telescope…" else True)
+                                               words.startswith("Undo") else bool(self.setting() and self.setting().system_path) if words ==
+                                               "Telescope…" else True)
             b.configure(state="normal" if ok else "disabled")
         self.back_btn.configure(state="disabled" if on else "normal")
         for key, box in self.boxes.items():
@@ -764,14 +765,13 @@ class TelescopeDialog(tk.Toplevel):
     def __init__(self, page, system, setting):
         app = page.app
         super().__init__(app)
-        self.page, self.system = page, system
+        self.page, self.system, self.name = page, system, setting.telescope
         self.title("Telescope")
         self.configure(bg=style.CARD)
         self.transient(app)
         body = ttk.Frame(self, style="Card.TFrame", padding=px(app, 16))
         body.pack(fill=tk.BOTH, expand=True)
-        name = next((((x.system_doc or {}).get("telescope") or {}).get("name") for x in system.settings if x.system_doc), "")
-        ttk.Label(body, text=name or system.name, style="Section.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(body, text=self.name or system.name, style="Section.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
         ap, el = learn.telescope_numbers(system, setting.camera_id, setting.focal, setting.system_doc)
         self.vars = []
         for i, (words, v) in enumerate((("Aperture (mm)", ap), ("Site elevation (m)", el)), 1):
@@ -780,7 +780,7 @@ class TelescopeDialog(tk.Toplevel):
             ttk.Label(body, text=words, style="Card.TLabel").grid(row=i, column=0, sticky="w", pady=px(app, 4))
             ttk.Entry(body, textvariable=var, width=12).grid(row=i, column=1, sticky="w", padx=px(app, 8))
         ttk.Label(body, text="Both are for the scintillation, and count from the next nights you save. The aperture goes into "
-                             "every setting of this system; the elevation stays in SHOBS-FLUX and is never stored in a "
+                             "every gain, offset and binning of this telescope; the elevation stays in SHOBS-FLUX and is never stored in a "
                              "profile.", style="Hint.TLabel", wraplength=px(app, 440), justify=tk.LEFT).grid(
             row=3, column=0, columnspan=2, sticky="w", pady=px(app, 6))
         self.msg_var = tk.StringVar()
@@ -799,7 +799,7 @@ class TelescopeDialog(tk.Toplevel):
         app = self.page.app
         try:
             ap, el = number(self.vars[0].get(), "Aperture", 0), number(self.vars[1].get(), "Site elevation")
-            rows = learn.set_telescope(self.system, ap, el)
+            rows = learn.set_telescope(self.system, self.name, ap, el)
         except ValueError as exc:
             set_msg(self.msg_var, self.msg, f"⚠ {exc}.")
             return

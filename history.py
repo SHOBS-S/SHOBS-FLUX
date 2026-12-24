@@ -1026,27 +1026,6 @@ def relearn_needed() -> list[str]:
     return out
 
 
-def _saved_only(logs: list) -> list:
-    """1.4.0: a night still waiting in Add data, or taken out of its profile, is never learned from. (A history that
-    names no on-sky file at all is from a FLUX before 0.4.1: every log counts, as it did then.) Raises when the history
-    cannot be read: the profiles are then left as they are."""
-    con = connect()
-    try:
-        rows = con.execute("SELECT f.path, f.size, r.out FROM onsky_files f LEFT JOIN runs r ON r.id = f.run_id").fetchall()
-    finally:
-        con.close()
-    if not rows:
-        return logs
-    keep = {(_basename(p).lower(), size) for p, size, out in rows if not out}
-
-    def size(p):
-        try:
-            return os.path.getsize(p)
-        except OSError:
-            return None
-    return [d for d in logs if (_basename(d.path).lower(), size(d.path)) in keep]
-
-
 def relearn_profiles(step=None) -> list[dict]:
     """Learn every system profile that needs it again from the saved nights of its setup's on-sky logs, as the on-sky Run
     and Save would today, and save each as a new revision (values you typed are kept; the revision before is kept in
@@ -1062,12 +1041,17 @@ def relearn_profiles(step=None) -> list[dict]:
         skip = {str(n).lower() for n in (settings.load().get("sky_scratch_logs") or [])}
     except Exception:
         written_by, skip = "SHOBS-FLUX", set()
-    all_logs, _bad = onsky.read_logs([p for p in onsky.log_files(sp.onsky_dir(make=False))
-                                      if os.path.basename(p).lower() not in skip])
+    # 1.4.0: each profile from its OWN saved nights, never one still waiting, one taken out or another telescope's. (A
+    # history that names no on-sky file at all is from a FLUX before 0.4.1: every log of the setup counts, as it did.)
+    import systems
     try:
-        all_logs = _saved_only(all_logs)
-    except (sqlite3.Error, OSError):                      # tried again next start; the profiles stay as they are
+        built = systems.build(systems.LogIndex().read(skip)[0], skip=skip)
+    except systems.HistoryError:                          # tried again next start; the profiles stay as they are
         return []
+    homes = {_norm(st.system_path): (s, st) for s in built for st in s.settings if st.system_path}
+    old_way = not _rows("SELECT 1 FROM onsky_files LIMIT 1")
+    all_logs = onsky.read_logs([p for p in onsky.log_files(sp.onsky_dir(make=False))
+                                if os.path.basename(p).lower() not in skip])[0] if old_way else []
     out = []
     for path in paths:
         try:
@@ -1080,6 +1064,9 @@ def relearn_profiles(step=None) -> list[dict]:
                     and abs(_ds_focal(d) - focal) <= 0.03 * max(_ds_focal(d), focal)]
             if not mine and not focal:
                 mine = [d for d in all_logs if d.camera_id == cam and not _ds_focal(d)]
+            home, st = homes.get(_norm(path), (None, None))
+            if not old_way and st is not None and not st.lost():       # a lost night's part cannot be worked out again
+                mine = onsky.read_logs(st.logs(), home.camera_doc)[0]
             doc = dict(old)
             nights = 0
             changes = 0

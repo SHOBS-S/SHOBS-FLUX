@@ -43,7 +43,7 @@ SUBTITLES = {
 }
 GROUP_WORDS = {"plate_scale": "Plate scale", "bands": "Filters", "cadence": "Between frames", "values": "Camera",
                "per_channel": "By color", "fwhm_defocus": "Seeing, defocused"}
-SOURCE_TAG = {"measured": "measured", "header": "header", "spec": "spec", "estimate": "estimate", "user": "you",
+SOURCE_TAG = {"measured": "measured", "header": "header", "spec": "spec", "estimate": "estimate", "user": "typed",
               "derived": "worked out", "none": "—"}
 
 

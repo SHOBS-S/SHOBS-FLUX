@@ -222,11 +222,15 @@ class AddPage:
         if self._loading:
             return
         self._loading = True
+        self._buttons()
+        self.radios["logs"].configure(text="SHOBS-P's nights (looking…)")
         skip = self.app.prefs.get(sky_words.SCRATCH_PREF)
 
         def done(_got, _exc):
             self._loading = False
             self.scan()
+            self.fill()
+            self._folder_buttons()
             todo, self._then = self._then, []
             for fn in todo:
                 fn()
@@ -299,7 +303,8 @@ class AddPage:
         n = self.waiting()
         if self.error:
             self.say(self.error)
-        self.radios["logs"].configure(text=f"SHOBS-P's nights ({n} waiting)" if n else "SHOBS-P's nights (none waiting)")
+        self.radios["logs"].configure(text="SHOBS-P's nights (looking…)" if self._loading else
+                                      f"SHOBS-P's nights ({n} waiting)" if n else "SHOBS-P's nights (none waiting)")
         tr = self.tree
         closed = {self.rows[i].id for i in tr.get_children() if i in self.rows and not tr.item(i, "open")}
         was = {self.rows[i].id for i in tr.get_children() if i in self.rows}
@@ -376,7 +381,7 @@ class AddPage:
 
     def _buttons(self):
         n = len(self.picked())
-        self.read_btn.configure(state="normal" if n and not self.busy else "disabled",
+        self.read_btn.configure(state="normal" if n and not self.busy and not self._loading else "disabled",
                                 text=f"Read the ticked nights ({n})" if n else "Read the ticked nights")
         s = self._selected_system()
         self.not_now_btn.configure(state="normal" if s is not None and not self.busy else "disabled",
@@ -400,6 +405,8 @@ class AddPage:
 
     # ---- reading SHOBS-P's nights
     def read_ticked(self):
+        if self._loading:
+            return
         want = {n.path for n in self.picked()}
         self.scan()                                    # what is on disk now, not when the page opened
         nights = [n for s in self.systems for n in s.waiting if n.path in want]
@@ -547,7 +554,7 @@ class AddPage:
         return {"lat": got["lat"], "lon": got["lon"], "elevation": got["elevation_m"]}
 
     def _folder_buttons(self):
-        ok = self.scan_info is not None and not self.busy
+        ok = self.scan_info is not None and not self.busy and not self._loading
         self.folder_read_btn.configure(state="normal" if ok else "disabled")
         mono = self.scan_info is not None and self.scan_info.get("osc") is False
         self.color_box.configure(state="readonly" if ok and not mono else "disabled")
@@ -608,7 +615,11 @@ class AddPage:
         def look():
             got = systems.build(infos, own)
             return got, next(x for x in got if any(n.path == path for n in x.waiting))
-        all_, s = look()
+        try:
+            all_, s = look()
+        except systems.HistoryError as exc:
+            self.say(f"✖ {str(exc)[:1].upper()}{str(exc)[1:]}.")
+            return
         night = next(n for n in s.waiting if n.path == path)
         box = None
         if not s.known:
@@ -797,9 +808,9 @@ class ReviewView:
         found = b.findings()
         short = b.short() if b.summary is not None else 0
         if short:
-            found.insert(0, ("warn", f"⚠ {plural(short, 'night')} behind the numbers now cannot be read again (the log was "
-                                     "moved, deleted or damaged), so the new numbers would rest on fewer nights. Put the "
-                                     f"files back in {sp.onsky_dir(make=False)} first, if you can."))
+            found.insert(0, ("warn", f"⚠ {plural(short, 'night')} behind the numbers now cannot be found any more, so the "
+                                     "new numbers would rest on fewer nights. If on-sky logs were moved, deleted or damaged, "
+                                     f"put them back in {sp.onsky_dir(make=False)} first."))
         if found:
             self.find_var.set(display.text("\n".join(t for _k, t in found)))
             self.find.configure(style="Warn.TLabel" if any(k == "warn" for k, _t in found) else "Card.TLabel")
@@ -872,7 +883,7 @@ class ReviewView:
             return
         short = b.short()
         if short and not self.app.testing and not messagebox.askyesno(
-                settings.APP_NAME, f"{plural(short, 'night')} behind the numbers now cannot be read again.\n\nSave anyway, "
+                settings.APP_NAME, f"{plural(short, 'night')} behind the numbers now cannot be found any more.\n\nSave anyway, "
                 "on fewer nights? The old numbers are kept as an earlier revision.", default="no", icon="warning",
                 parent=self.app):
             return

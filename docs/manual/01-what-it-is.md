@@ -92,7 +92,7 @@ Every value SHOBS-FLUX shows carries a small tag saying where it came from:
 | **header** | Read from the frame's FITS header (EGAIN, CCD-TEMP, FOCALLEN…). |
 | **spec** | The camera maker's figure, from the spec curves for your gain setting. |
 | **estimate** | A rough starting value, used only until something better is known. |
-| **you** | You typed it. A run you save replaces it, unless you tick **Keep the values you typed yourself** in the Save window. |
+| **typed** | You typed it. A run you save replaces it, unless you tick **Keep the values you typed yourself** in the Save window. |
 | **worked out** | Calculated from other values (full well from the gain and the saturation level, say). |
 | **—** | Not known yet. |
 

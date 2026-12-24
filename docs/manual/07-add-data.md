@@ -214,7 +214,7 @@ stretch is *not photometric*; one with fewer than three bins is *too short to ju
 |---|---|
 | *SHOBS-P's nights (none waiting)* | Everything is saved, or SHOBS-P has not written any log: it needs 2.2.19.1 or later, and a reduction. Or use A folder of lights. |
 | *this system was saved again since these nights were read …* | Another SHOBS-FLUX window saved it meanwhile. Nothing was written over: press Back and read the nights again. |
-| *⚠ … nights behind the numbers now cannot be read again …* | Their logs were moved or deleted from the `onsky` folder, or are damaged. Saving now would rest the numbers on fewer nights than before, so SHOBS-FLUX asks first. Put the files back, or skip. |
+| *⚠ … nights behind the numbers now cannot be found any more …* | Their logs were moved or deleted from the `onsky` folder, or are damaged, or an older SHOBS-FLUX used them without noting them in the run history. Saving now would rest the numbers on fewer nights than before, so SHOBS-FLUX asks first. Put the files back, or skip. |
 | *✖ The run history cannot be read …* | SHOBS-FLUX cannot tell which nights are saved, so it reads and saves nothing. Close any other SHOBS-FLUX window and try again; if it stays, see chapter 12. |
 | *not photometric: clouds or haze* | Cloud or haze all through: no 30-minute stretch held steady. It still counts for seeing, sky and C_Y. |
 | *⚠ Looks like dew from … UT* | The zero point faded smoothly and did not come back, with the stars growing or the sky brightening. Check the dew heater; the clear part before it still counts. |
