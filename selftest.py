@@ -401,6 +401,45 @@ def _s4b(m5_data, history, report, rollback, trend_plots, sp, Figure):
     check(f"system report PDF written ({n} pages)", head == b"%PDF-" and n >= 6)
 
 
+def s4c_systems():
+    """1.4.0: a waiting night goes into its system, the one beside it stays waiting, and a night can be taken out."""
+    old_home = os.environ["SHOBS_DATA_HOME"]
+    os.environ["SHOBS_DATA_HOME"] = os.path.join(TMP, "data_systems")    # its own folder
+    try:
+        import history
+        import learn
+        import shobs_profile as sp
+        import synth_sky
+        import systems
+        sys.path.insert(0, os.path.join(HERE, "tests"))
+        import m5_data
+        d = m5_data.make(os.path.join(TMP, "sys"))
+        for key, r in zip(d["run_keys"], d["summary"].nights):
+            q = synth_sky.write_log(sp.load(r.ds.path))
+            st = os.stat(q)
+            history.mark_onsky_file(q, st.st_size, st.st_mtime, key)
+        new = [synth_sky.write_log(synth_sky.make_log(n_frames=60, night=n, seed=i, airmass=(1.1, 1.8))[0])
+               for i, n in ((11, "2026-11-02"), (12, "2026-11-03"))]
+        index = systems.LogIndex()
+        infos, _bad = index.read()
+        (s,) = systems.build(infos)
+        check("two new nights wait in the saved system", sorted(n.path for n in s.waiting) == sorted(new)
+              and s.saved and s.settings[0].filters == ["TG"], s.name)
+        (b,) = learn.batches([s], [n for n in s.waiting if n.path == new[0]], infos)
+        b.read()
+        b.learn()
+        got = b.save()
+        infos, _bad = index.read()
+        (s,) = systems.build(infos)
+        check("saving one updates the profile; the other still waits", got["revision"] == 2 and got["nights"] == 1
+              and [n.path for n in s.waiting] == [new[1]] and "2026-11-03" not in sp.dumps(sp.load(d["system_path"])))
+        doc = learn.take_out(s, s.settings[0].camera_id, d["run_keys"][-1], infos)
+        check("a night taken out leaves the profile, as a new revision", doc["revision"] == 3
+              and doc["bands"]["TG"]["zero_point"]["n"] == 2, str(doc["bands"]["TG"]["zero_point"]["n"]))
+    finally:
+        os.environ["SHOBS_DATA_HOME"] = old_home
+
+
 def s5_window():
     try:
         import tkinter as tk
@@ -481,6 +520,7 @@ def main() -> int:
     section("3d On-sky (synthetic nights)", s3d_onsky)
     section("4  Run history", s4_history)
     section("4b History, roll-back and the system report", s4b_m5)
+    section("4c Systems and waiting nights", s4c_systems)
     section("5  The window", s5_window)
     section("6  Your SHOBS data folder (read only)", s6_data_folder)
     say("")
