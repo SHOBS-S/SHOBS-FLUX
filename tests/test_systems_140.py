@@ -501,7 +501,8 @@ class TestReview(Case):
         sp.write_json(sp.profile_path("systems", pid), doc)
         for r in s.nights:
             if r.ds.path in paths:
-                k = history.record_run("onsky", r.ds.path, onsky.night_summary(r), camera_id=CAM, system_id=pid, app="t")
+                k = history.record_run("onsky", r.ds.path, onsky.night_summary(r), camera_id=CAM, system_id=pid, app="t",
+                                       values=onsky.night_values(r, pid))
                 st = os.stat(r.ds.path)
                 history.mark_onsky_file(r.ds.path, st.st_size, st.st_mtime, k)
         return pid
@@ -539,7 +540,7 @@ class TestReview(Case):
         self.assertEqual([st.now_under for st in s.settings], ["", "iOptron 14 RC"])
         self.assertEqual(s.setting_for(CAM, 2900.0).telescope, "iOptron 14 RC")
         pts = history.series_points("system", pid, "bands.zero_point", "TG", only={n.run_key for n in s.settings[0].saved})
-        self.assertEqual(len(pts), 5)
+        self.assertEqual([p["date"][-5:] for p in pts], ["10-18", "10-19", "11-10", "11-11"])       # 20 Oct was cloudy
         systems.rename(s, "My scope")                       # the file's other half stays
         self.assertEqual(systems.load_renamed(), {self.d["system_id"]: pid})
 
