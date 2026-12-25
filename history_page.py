@@ -405,10 +405,12 @@ class HistoryPage:
     def pick_setup(self, keep_value: bool = False):
         st = self.setup()
         old = self.value_var.get() if keep_value else ""
+        at = self.value_box.current()
+        was = self.series[at][0] if keep_value and 0 <= at < len(self.series) else ""      # the same value, another filter
         self.series = history.available(st["kind"], st["id"], st.get("only")) if st else []
         names = [f"{w}   ({n} point{'s' if n != 1 else ''})" for _k, _c, w, n in self.series]
         self.value_box.configure(values=names)
-        pick = 0
+        pick = next((i for i, x in enumerate(self.series) if x[0] == was), 0)
         for i, n in enumerate(names):
             if old and n.split("   (")[0] == old.split("   (")[0]:
                 pick = i

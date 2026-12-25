@@ -626,7 +626,7 @@ class SystemsPage:
         out = []
         if st.system_doc:
             out.append({"kind": "system", "id": st.system_doc["profile_id"], "words": "Telescope and sky",
-                        "only": {n.run_key for n in st.saved},
+                        "only": {n.run_key for n in st.saved if n.key[2] == self.filter()},      # the filter picked above
                         "path": st.system_path, "title": f"{s.name}, {st.words}"})
         if st.camera_doc:
             out.append({"kind": "camera", "id": st.camera_doc["profile_id"], "words": "Camera", "path": st.camera_path,
@@ -641,6 +641,7 @@ class SystemsPage:
         st = self.setting()
         self.values.only = ({"Telescope and sky": st.system_path} if st.system_path else {}) | (
             {"Camera": st.camera_path} if st.camera_path else {})
+        self.values.band = self.filter()
         self.values.refresh()
 
     # ---- the buttons

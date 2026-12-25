@@ -31,6 +31,8 @@ only filter.
 The heading gives the system's name, its saved nights and the last of them. **System report…** makes the PDF (chapter 9).
 **‹ All systems**, or **Systems** in the sidebar, goes back to the list.
 
+Every tab follows the filter you pick, except **Camera bench** and the camera's own numbers: every filter shares those.
+
 | Tab | What it shows |
 |---|---|
 | **Overview** | The telescope and sky numbers SHOBS-SCHED uses, the camera's numbers SHOBS-P and SHOBS-SCHED use, each with where it came from (*30 nights*, *Flats, 9 Nov 2026*, *Header*, *Data sheet*), and the zero point night by night. |

@@ -517,6 +517,7 @@ class ProfilesPage:
         self.frame = ttk.Frame(parent, style="Card.TFrame")
         top = ttk.Frame(self.frame, style="Card.TFrame")
         top.pack(fill=tk.X)
+        self.band = ""                        # the filter the Systems page has picked: only its sky values are listed
         self.only: dict | None = None         # {words: path} of the setting the Systems page has open
         self.on_saved = None                  # called after a value was set or a revision put back
         ttk.Label(top, text="Show", style="Card.TLabel").pack(side=tk.LEFT)
@@ -600,7 +601,10 @@ class ProfilesPage:
         if isinstance(rb, dict) and rb.get("to_revision") is not None and rb.get("as_revision") == doc.get("revision"):
             bits.append(f"rolled back to revision {rb['to_revision']} on {display.day(rb.get('on'))}")
         bits.append(f"{len(hist)} earlier revision{'s' if len(hist) != 1 else ''} kept")
-        self.info_var.set(" · ".join(bits) + f"\n{path}")
+        words = ""
+        if self.only is not None and doc.get("format") == sp.CAMERA_FORMAT:
+            words = "Every filter shares these camera numbers.\n"
+        self.info_var.set(words + " · ".join(bits) + f"\n{path}")
         if doc.get("format") == sp.SPEC_FORMAT:
             for name, pts in (doc.get("curves") or {}).items():
                 if name == "x":
@@ -615,6 +619,8 @@ class ProfilesPage:
         import rollback
         parents: dict = {}
         for rpath, rec in sp.iter_records(doc):
+            if self.only is not None and self.band and rpath[0] == "bands" and str(rpath[1]).upper() != self.band.upper():
+                continue
             parent = ""
             for i in range(len(rpath) - 1):
                 key = ".".join(str(p) for p in rpath[: i + 1])

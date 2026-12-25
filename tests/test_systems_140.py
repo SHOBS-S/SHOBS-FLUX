@@ -1179,6 +1179,35 @@ class TestPages(Case):
         self.assertIn("with 1 saved night. Most of this system's nights are at gain 100, offset 50, bin 1: pick it above.",
                       page.note_var.get())
 
+    def test_every_tab_follows_the_filter(self):
+        """John, 24 Dec: All values and Trends showed the same whichever filter was picked."""
+        a = log(night="2026-11-06", seed=7, band="TR", zp1=19.1)
+        (b,) = self.batch(a)
+        b.save()
+        app = self.open()
+        page = app.systems_page
+        page.open(page.systems[0])
+
+        def under(tree, iid=""):
+            return [t for i in tree.get_children(iid) for t in [" ".join([tree.item(i, "text")] + [
+                str(v) for v in tree.item(i, "values")])] + under(tree, i)]
+        got = {}
+        for i, band in enumerate(page.choices["Filter"]):
+            page.boxes["Filter"].current(i)
+            page.picked("Filter")
+            for t in page.tabs:
+                page.nb.select(page.tabs[t])
+                app.update()
+                page.show_tab()
+                tree = {"Overview": page.sky_table, "Nights": page.night_tree, "All values": page.values.tree}.get(t)
+                got[band, t] = under(tree) if tree is not None else [x[1] for x in page.trends.series] \
+                    if t == "Trends" else under(page.bench_table)
+        for t in ("Overview", "Nights", "All values", "Trends"):
+            self.assertNotEqual(got["TG", t], got["TR", t], t)
+        self.assertEqual(got["TG", "Camera bench"], got["TR", "Camera bench"])          # one camera, every filter
+        self.assertNotIn("TG", " ".join(got["TR", "All values"]))
+        self.assertNotIn("TG", [c for c in got["TR", "Trends"] if c])
+
     def test_headings_fit(self):
         import style
         app = self.open()
