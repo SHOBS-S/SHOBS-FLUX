@@ -388,6 +388,49 @@ def dark_from_curve(points, temp_c: float):
     return math.exp(math.log(v0) + (math.log(v1) - math.log(v0)) * (temp_c - t0) / (t1 - t0))
 
 
+def refill_from_spec(doc: dict) -> list:
+    """Put the maker's numbers where a camera profile still holds a plain guess (a spec that came after the profile was
+    made). Measured, typed and header values are never touched. Returns the keys changed."""
+    values, mode, cam = doc.get("values") or {}, doc.get("mode") or {}, doc.get("camera") or {}
+    spec = sp.find_spec(cam.get("instrume"), (BUILTIN_SPECS,))
+    if spec is None:
+        return []
+    g = mode.get("gain_setting")
+    points = spec.get("points") or {}
+    dark = points.get("dark_current_e_per_px_s") if isinstance(points.get("dark_current_e_per_px_s"), dict) else {}
+    at = f"{spec.get('model')} at gain {g:g}" if sp._finite(g) is not None else ""
+    binned = (sp._finite(mode.get("binning")) or 1) > 1             # the charts are for bin 1
+    want = {"qe_peak": (sp._finite(points.get("qe_peak")), "fraction", {})}
+    if not binned:
+        want["read_noise_e"] = (sp.spec_at(spec, "read_noise_e", g), "e-", {"note": at})
+        want["dark_current_e_per_px_s"] = (sp._finite(dark.get("value")), "e-/px/s",
+                                           {"conditions": f"{dark.get('at_temp_c')} °C"})
+    done = []
+    for key, (v, unit, more) in want.items():
+        rec = values.get(key) or {}
+        if v is not None and rec.get("source") in (None, "none", "estimate"):
+            values[key] = sp.record(v, unit, "spec", **more)
+            done.append(key)
+    if done:
+        doc["values"] = values
+        sp.rederive(doc)
+    return done
+
+
+def refill_saved(written_by: str) -> list:
+    """refill_from_spec for every saved camera profile, each change a new revision. [profile id]; never raises."""
+    out = []
+    for path in sp.list_profiles("cameras"):
+        try:
+            doc = sp.load(path)
+            if doc.get("format") == sp.CAMERA_FORMAT and refill_from_spec(doc):
+                sp.save_profile(doc, written_by)
+                out.append(doc.get("profile_id"))
+        except (sp.ProfileError, OSError, TypeError, ValueError, KeyError):
+            continue
+    return out
+
+
 def starting_camera_profile(cam: CameraInUse, frame_header: dict, written_by: str) -> dict:
     """A camera profile in format v1 holding the values in use now (header, spec and estimates, labeled as such).
     Saving it gives SHOBS-P and SHOBS-SCHED something to read, and the bench run replaces each value as it measures

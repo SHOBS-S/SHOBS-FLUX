@@ -35,9 +35,15 @@ def builtin_dir() -> str:
     return instrument.BUILTIN_SPECS
 
 
+def _same(a: dict, b: dict) -> bool:
+    """Two spec files with the same content, whenever they were saved."""
+    book = ("revision", "created", "updated", "written_by", "edited", "edited_by")
+    return {k: v for k, v in a.items() if k not in book} == {k: v for k, v in b.items() if k not in book}
+
+
 def list_specs() -> list[tuple[str, str, dict]]:
     """[(label, path, doc)]: your spec files first, then the built-in ones (a built-in one you have your own copy of
-    says so)."""
+    says so). A copy that says just what the built-in one says is listed once, as built in."""
     out = []
     mine = {}
     for path in sp.list_profiles("specs"):
@@ -48,7 +54,7 @@ def list_specs() -> list[tuple[str, str, dict]]:
         if doc.get("format") != sp.SPEC_FORMAT:
             continue
         sid = doc.get("spec_id") or sp.slug(doc.get("model"))
-        mine[sid] = path
+        mine[sid] = (path, doc)
         out.append((f"{doc.get('model') or sid} (yours)", path, doc))
     d = builtin_dir()
     if os.path.isdir(d):
@@ -61,6 +67,10 @@ def list_specs() -> list[tuple[str, str, dict]]:
             except sp.ProfileError:
                 continue
             sid = doc.get("spec_id") or sp.slug(doc.get("model"))
+            if sid in mine and _same(mine[sid][1], doc):
+                at = next(i for i, x in enumerate(out) if x[1] == mine[sid][0])
+                out[at] = (f"{doc.get('model') or sid} (built in)", *out[at][1:])
+                continue
             word = "built in; your copy is used" if sid in mine else "built in"
             out.append((f"{doc.get('model') or sid} ({word})", path, doc))
     return out
@@ -408,6 +418,9 @@ class SpecDialog(tk.Toplevel):
             self._say(f"✖ Not saved ({exc}).")
             return
         settings.log(f"spec saved to {path}")
+        import instrument
+        for pid in instrument.refill_saved(settings.WRITTEN_BY):
+            settings.log(f"camera profile {pid}: the maker's numbers put in place of guesses")
         self.dirty = False
         self.refresh(select_path=path)
         self._say("✔ Saved as your own copy: FLUX uses it in place of the built-in one." if builtin else

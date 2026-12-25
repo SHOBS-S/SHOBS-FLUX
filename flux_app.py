@@ -24,6 +24,7 @@ sys.path.insert(0, APP_DIR)
 import credits as cr          # noqa: E402
 import display                # noqa: E402  1.3.0 (FLUX-15): Dates and Temperatures choices
 import history                # noqa: E402
+import instrument
 import settings               # noqa: E402
 import sky_words              # noqa: E402
 import shobs_profile as sp    # noqa: E402
@@ -1110,6 +1111,9 @@ class App(tk.Tk):
         self.prefs = settings.load()
         display.set_choice(self.prefs)
         self.jobs = Jobs(self)
+        if not testing:
+            for pid in instrument.refill_saved(settings.WRITTEN_BY):           # a spec that came after the profile
+                settings.log(f"camera profile {pid}: the maker's numbers put in place of guesses")
         self._build()
         self._place_window()
         self.show_page(0)
