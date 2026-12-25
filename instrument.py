@@ -199,7 +199,7 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
     if prof:
         cam.profile_path = sp.profile_path("cameras", cam.cam_id)
         sp.rederive(prof)                  # a worked-out value saved stale by 0.5.0 is used as it should be now
-    spec = find_spec(setup.get("instrume"), (prof or {}).get("camera"))
+    spec = find_spec(setup.get("instrume"), (prof or {}).get("camera"), setup.get("binning"))
     chart = None if is_binned(setup.get("binning")) else spec          # for the numbers of one unbinned pixel
     if spec:
         cam.spec_model = spec.get("model")
@@ -419,18 +419,19 @@ def _words(value) -> list:
     return [x for x in value if isinstance(x, str) and x.strip()] if isinstance(value, list) else []
 
 
-def find_spec(instrume, camera: dict | None = None) -> dict | None:
+def find_spec(instrume, camera: dict | None = None, binning=None) -> dict | None:
     """sp.find_spec (your own specs folder, then the built-in ones), and two kinds of camera whose frames do not name the
     model: LCO's QHY600s ("sq41 ELP 0m4-15": each has its own name) and a camera behind a general driver ("Andor
     CCD/EMCCD (SDK2) (ASCOM)"), found by the sensor written in its camera profile (camera: that profile's "camera" block;
-    left out, or silent about the sensor: the other saved profiles of this INSTRUME are looked at)."""
+    left out, or silent about the sensor: the other saved profiles of this INSTRUME are looked at; binning: that profile's,
+    for the sensor's width)."""
     got = sp.find_spec(instrume, (BUILTIN_SPECS,)) if instrume else None
     if got or not instrume:
         return got
     if _LCO_QHY600.match(sp.slug(instrume)):
         return sp.find_spec("LCO QHY600", (BUILTIN_SPECS,))
     camera = camera if isinstance(camera, dict) else {}
-    sensor = str(camera.get("sensor") or "").strip() or saved_sensor(instrume, camera)[0]
+    sensor = str(camera.get("sensor") or "").strip() or saved_sensor(instrume, camera, binning)[0]
     if not sensor:
         return None
     sensor = f"-{sp.slug(sensor)}-"
@@ -476,7 +477,9 @@ def refill_from_spec(doc: dict) -> list:
     """Put the maker's numbers where a camera profile still holds a plain guess (a spec that came after the profile was
     made). Measured, typed and header values are never touched. Returns the keys changed."""
     values, mode, cam = _block(doc, "values"), _block(doc, "mode"), _block(doc, "camera")
-    spec = find_spec(cam.get("instrume"), cam)
+    if any(k in doc and not isinstance(doc[k], dict) for k in ("values", "mode", "camera")):
+        return []                                             # damaged: not ours to put right
+    spec = find_spec(cam.get("instrume"), cam, mode.get("binning"))
     if spec is None:
         return []
     g, t = sp._finite(mode.get("gain_setting")), sp._finite(mode.get("set_temp_c"))
@@ -514,7 +517,13 @@ def refill_saved(written_by: str, say=None) -> list:
         folder, before = None, set()
         try:
             doc = sp.load(path)
-            if doc.get("format") != sp.CAMERA_FORMAT or not refill_from_spec(doc):
+            if doc.get("format") != sp.CAMERA_FORMAT:
+                continue
+            # a stray copy ("… - Copy.json") holds another file's profile_id: saving it would overwrite that profile
+            own = sp.profile_path("cameras", doc.get("profile_id"), make=False)
+            if os.path.normcase(os.path.abspath(own)) != os.path.normcase(os.path.abspath(path)):
+                continue
+            if not refill_from_spec(doc):
                 continue
             if not os.access(path, os.W_OK):
                 raise PermissionError("the file is read-only")

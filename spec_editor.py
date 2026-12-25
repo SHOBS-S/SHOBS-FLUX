@@ -399,8 +399,8 @@ class SpecDialog(tk.Toplevel):
                                        f"({os.path.basename(target)}). Replace it? (The old one is kept in the "
                                        "history folder.)", parent=self):
                 return
-        shipped = next((d for _l, p, d in self.items if p == self.path), None) if builtin else None
-        if shipped is not None and _same(shipped, doc):
+        before = next((d for _l, p, d in self.items if p == self.path), None) if builtin or mine else None
+        if before is not None and _same(before, doc):
             self.dirty = False
             self._say("Nothing was changed, so there is nothing to save.")
             return

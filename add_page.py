@@ -371,21 +371,22 @@ class AddPage:
         s = lambda n: px(app, n)
         aside = systems.load_aside()
         wide = self._wide = self._is_wide(li.canvas.winfo_width())     # narrow: the two buttons one above the other
+        tight = not wide and (self.show_older or self.show_ignored)     # the Ignore column needs its room
         body.columnconfigure(0, minsize=s(270) if wide else 0)
         body.columnconfigure(2, minsize=s(200) if wide else 0)
         for g in groups:
             k = len(g.nights)
             left = ttk.Frame(body, style="Card.TFrame")
             left.grid(row=row, column=0, rowspan=k, sticky="nw", padx=(s(12), s(8)), pady=s(9))
-            li.label(left, g.system.name, 0.24, style="Section.TLabel").pack(anchor="w")
+            li.label(left, g.system.name, 0.2 if tight else 0.24, style="Section.TLabel").pack(anchor="w")
             words = self.note(g)
             if words:
-                li.label(left, words, 0.24, style="Hint.TLabel").pack(anchor="w")
+                li.label(left, words, 0.2 if tight else 0.24, style="Hint.TLabel").pack(anchor="w")
             for i, n in enumerate(sorted(g.nights, key=lambda n: (n.night, n.target), reverse=True)):
                 pad = (s(9) if i == 0 else s(2), s(9) if i == k - 1 else s(2))
                 for c, t in enumerate((display.day(n.night), n.target, "No filter" if n.band == "CV" else n.band,
                                        plural(n.frames, "frame") + (", reduced again" if n.again else "")), 1):
-                    li.label(body, t, 0 if c in (1, 3) else 0.2 if wide else 0.16, style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
+                    li.label(body, t, 0 if c in (1, 3) else 0.2 if wide else 0.12 if tight else 0.16, style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
                         row=row + i, column=c, sticky="nw", padx=(s(12), s(4)), pady=pad)
                 body.rowconfigure(row + i, weight=0)
             if g.older:

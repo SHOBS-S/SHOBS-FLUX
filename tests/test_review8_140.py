@@ -38,22 +38,45 @@ class TestProfiles(TempData):
             json.dump(doc, fh)
         return path
 
+    def folder(self):
+        out = {}
+        for name in os.listdir(sp.sub_dir("cameras")):
+            with open(os.path.join(sp.sub_dir("cameras"), name), encoding="utf-8") as fh:
+                out[name] = fh.read()
+        return out
+
     def test_a_damaged_profile_is_left_alone_and_never_raises(self):
-        base = before_the_spec()
-        bad = {"mode": "x", "camera": "ZWO", "values": "x"}
-        for i, (k, v) in enumerate(bad.items()):
-            self.put(dict(copy.deepcopy(base), **{k: v}), f"bad{i}")
-        number = copy.deepcopy(base)
+        number = before_the_spec()
         number["values"]["read_noise_e"] = 5.0
-        self.put(number, "bad_number")
-        self.put(dict(base, mode=[1]), "bad_list")
-        said = []
-        instrument.refill_saved("t", said.append)
-        self.assertTrue(said)
-        for name in ("ZWO ASI2600MM Pro", ANDOR):
-            instrument.find_spec(name)
-        with open(os.path.join(sp.sub_dir("cameras"), "bad_number.json"), encoding="utf-8") as fh:
-            self.assertEqual(json.load(fh)["values"]["read_noise_e"], 5.0)
+        number["values"]["dark_current_e_per_px_s"] = sp.record(0.1, "e-/px/s", "measured")
+        number["values"]["qe_peak"] = sp.record(0.9, "fraction", "user")
+        whole = before_the_spec()
+        for part in ({"mode": "x"}, {"mode": [1]}, {"camera": "ZWO"}, {"values": "x"}, {"values": []}, number):
+            self.put(dict(copy.deepcopy(whole), **part))                    # under its own name, so it would be written
+            was = self.folder()
+            self.assertEqual(instrument.refill_saved("t"), [], part)
+            for name in ("ZWO ASI2600MM Pro", ANDOR):
+                instrument.find_spec(name)
+            self.assertEqual(self.folder(), was)
+        self.assertEqual(os.listdir(sp.sub_dir("history")), [])
+
+    def test_a_stray_copy_never_overwrites_the_measured_profile(self):
+        doc = before_the_spec()
+        self.put(doc, doc["profile_id"] + " - Copy")
+        for k, v in (("read_noise_e", 1.52), ("dark_current_e_per_px_s", 0.0004), ("gain_e_per_adu", 0.2511)):
+            doc["values"][k] = sp.record(v, doc["values"][k]["unit"], "measured")
+        doc["values"]["qe_peak"] = sp.record(0.9, "fraction", "user")
+        self.put(doc)
+        was = self.folder()
+        for _ in range(2):
+            self.assertEqual(instrument.refill_saved("t"), [])
+        self.assertEqual(self.folder(), was)
+
+    def test_a_binned_andor_without_its_sensor_finds_the_spec(self):
+        self.andor(1.0, "DZ936N-BV", 2048)
+        doc = learn.new_camera_doc(key(ANDOR, 1.0, 2, pixel_um=13.5))
+        doc["camera"].update(sensor=None, width_px=1024, height_px=1024)
+        self.assertEqual(report.camera_spec(doc)["spec_id"], "andor-ikon-l-936-bv")
 
     def test_a_locked_profile_leaves_no_copies_in_history(self):
         self.put(before_the_spec())
@@ -179,20 +202,24 @@ class TestWindows(TestPages):
         dlg.new("My camera")
         dlg.save()
         self.assertEqual(dlg.msg_var.get(), "✔ Saved.")
+        dlg.save()
+        self.assertIn("Nothing was changed", dlg.msg_var.get())
+        dlg.destroy()
 
     def test_the_older_nights_fit_and_gray_out(self):
         for i in (4, 5, 6):
-            log(night=f"2025-07-0{i}", seed=i, written="2026-11-05T10:00:00-05:00")
+            log(night=f"2025-07-0{i}", seed=i, target="TOI-3462.01", written="2026-11-05T10:00:00-05:00")
         log(night="2026-11-28", seed=7)
         app = self.open()
         page = app.add_page
-        for wide in (1041, 1280, 1420, 1700):
+        for wide in (1041, 1060, 1090, 1120, 1280, 1420, 1480, 1700):
             app.geometry(f"{wide}x800")
             app.show_page(1)
             app.update()
             page.show_older = True
             page.fill()
             app.update()
+            self.assertTrue(any(n.target == "TOI-3462.01" for g in page.groups for n in g.nights))
             self.assertLessEqual(page.list.body.winfo_reqwidth(), page.list.canvas.winfo_width(), wide)
         g = next(g for g in page.groups if g.older)
         self.assertIn(g.id, page.line_btns)

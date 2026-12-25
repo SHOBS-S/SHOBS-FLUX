@@ -117,7 +117,7 @@ def values(doc: dict) -> dict:
     if cam and temp is not None:
         spec = None
         try:
-            spec = instrument.find_spec(camera.get("instrume"), camera)
+            spec = instrument.find_spec(camera.get("instrume"), camera, (cam.get("mode") or {}).get("binning"))
         except Exception:
             spec = None
         at = instrument.dark_at_temp(cam, spec, temp)

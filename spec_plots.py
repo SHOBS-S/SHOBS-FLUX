@@ -83,7 +83,7 @@ def gather(spec: dict | None, instrume=None, bench_res=None, dark_res=None) -> d
             continue
         cam = doc.get("camera") or {}
         if names and sp.slug(cam.get("instrume")) not in names and (spec or {}).get("spec_id") != (
-                instrument.find_spec(cam.get("instrume"), cam) or {}).get("spec_id", ""):
+                instrument.find_spec(cam.get("instrume"), cam, (doc.get("mode") or {}).get("binning")) or {}).get("spec_id", ""):
             continue
         pid = str(doc.get("profile_id") or "")
         ids.append(pid)

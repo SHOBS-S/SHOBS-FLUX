@@ -261,7 +261,7 @@ def camera_spec(cam: dict | None) -> dict | None:
     """The maker's spec for a camera profile's camera (the user's specs folder first, then the built-in ones)."""
     inst = ((cam or {}).get("camera") or {}).get("instrume")
     import instrument
-    return instrument.find_spec(inst, (cam or {}).get("camera")) if inst else None
+    return instrument.find_spec(inst, cam["camera"], (cam.get("mode") or {}).get("binning")) if inst else None
 
 
 def optics_values(doc: dict, cam: dict | None, overrides: dict | None = None, spec=_FIND,
