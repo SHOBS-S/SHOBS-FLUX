@@ -409,6 +409,13 @@ class System:
         got = {n.key[0] for st in self.settings for n in st.saved if not n.out and n.key[0]}
         return len(got), max(got, default="")
 
+    def main(self) -> "Setting":
+        """The setting a system opens on: the one most of its nights are saved in, then the one last written."""
+        def nights(st):
+            return len({n.key[0] for n in st.saved if not n.out})
+        return max(self.settings, key=lambda st: (bool(st.system_path), not st.now_under, nights(st),
+                                                  str((st.system_doc or {}).get("updated") or "")))
+
     def has(self, camera: str, focal) -> bool:
         return _member_of({"members": self.members}, camera, focal)
 

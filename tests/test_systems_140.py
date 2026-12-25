@@ -1161,6 +1161,24 @@ class TestPages(Case):
         self.assertEqual(page.setting().key, ("120", "50", "1"))
         self.assertEqual(str(page.boxes["Filter"].cget("state")), "disabled")
 
+    def test_opens_on_the_setting_with_the_most_nights(self):
+        """John, 24 Dec: one night saved later at gain 120 hid the 43 nights and the bench run at gain 100."""
+        a = log(night="2026-11-05", seed=7, setup=dict(synth_sky.ZWO, camera_id="zwo-asi2600mc-air__g120__o50__bin1"))
+        (b,) = self.batch(a)
+        b.save()
+        doc = sp.load(b.system_path if hasattr(b, "system_path") else sp.profile_path("systems", b.profile_id()))
+        doc["updated"] = "2099-01-01T00:00:00Z"
+        sp.write_json(sp.profile_path("systems", b.profile_id()), doc)
+        app = self.open()
+        page = app.systems_page
+        page.buttons[page.systems[0].id].invoke()
+        self.assertEqual(page.vars["Gain"].get(), "100")
+        self.assertEqual(page.note_var.get(), "")
+        page.boxes["Gain"].current(1)
+        page.picked("Gain")
+        self.assertIn("with 1 saved night. Most of this system's nights are at gain 100, offset 50, bin 1: pick it above.",
+                      page.note_var.get())
+
     def test_headings_fit(self):
         import style
         app = self.open()

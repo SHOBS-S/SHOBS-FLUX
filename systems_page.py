@@ -328,8 +328,7 @@ class SystemsPage:
         return self.pick.get("filter") or ""
 
     def open(self, system, setting=None, band: str = ""):
-        st = setting or max(system.settings, key=lambda x: (bool(x.system_path), (x.system_doc or {}).get("updated")
-                                                            or ""))
+        st = setting or system.main()
         self.pick = {"id": system.id, "key": st.pick, "filter": band if band in st.filters else best_filter(st)}
         self.opened = True
         self.say("")
@@ -497,6 +496,12 @@ class SystemsPage:
                      "Add data, Flats, bias and darks.")
         else:
             words = ""
+        s = self.system()
+        main = s.main()
+        if st is not main and not st.now_under:              # never look empty while the numbers are one pulldown away
+            n = len({x.key[0] for x in st.saved if not x.out})
+            words = (f"This is {st.words[0].lower() + st.words[1:]}, with {plural(n, 'saved night')}. Most of this system's "
+                     f"nights are at {main.words[0].lower() + main.words[1:]}: pick it above. " + words).strip()
         self.note_var.set(words)
         if words:
             self.note.pack(anchor="w", fill=tk.X, pady=(0, px(self.app, 8)), before=self.upper)

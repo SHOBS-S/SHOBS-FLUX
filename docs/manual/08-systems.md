@@ -12,6 +12,7 @@ and each **filter** inside a setting holds the sky's numbers. So:
 ## The list
 
 One line per system: its name, how many **nights** are saved and the **last** of them. Press **Open** to see its numbers.
+It opens on the gain, offset and binning most of its nights are saved in; the others are in the pulldowns.
 
 Waiting nights are not on this page. The number beside **Add data** in the sidebar says how many systems have some.
 
