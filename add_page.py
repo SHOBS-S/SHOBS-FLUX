@@ -3,7 +3,7 @@ shows what is saved, and saving moves a night from one to the other.
 
   SHOBS-P's nights        the on-sky logs not saved yet: a system on the left, its nights beside it (the newest log of
                           each), Review and add for the lot. Old nights, nights only reduced again and nights put on Not
-                          now are folded under Older nights.
+                          now are folded under Older nights; there each has Ignore, which takes it off the list.
   A folder of lights      one night FLUX measures itself (sky_folder.py), for nights SHOBS-P has not reduced
   Flats, bias and darks   the camera page: gain, read noise, linear limit, dark current
 
@@ -68,10 +68,11 @@ class Group:
     system: systems.System
     nights: list
     older: bool
+    ignored: bool = False
 
     @property
     def id(self) -> tuple:
-        return self.system.id, self.older
+        return self.system.id, self.older, self.ignored
 
 
 class AddPage:
@@ -85,7 +86,8 @@ class AddPage:
         self.systems: list = []
         self.bad: list = []
         self.groups: list = []                      # what the list shows: the new nights first, then the older ones
-        self.show_older = False
+        self.show_older = self.show_ignored = False
+        self.line_btns: dict = {}                   # log path → Ignore / Put back on its own line
         self.buttons: dict = {}                     # Group.id → (Review and add, Not now)
         self.boxes = tick_images(app)
         self.batches: list = []
@@ -268,14 +270,18 @@ class AddPage:
         """The list's lines: each system's new nights, then what is folded under Older nights."""
         aside, now = systems.load_aside(), time.time()
         first = not any(s.saved for s in self.systems)         # nothing saved yet: every night is worth a look
+        gone = systems.load_ignored()
+
+        def ignored(n):
+            return os.path.basename(n.path) in gone
         out = []
         for older in (False, True):
             for s in self.systems:
                 nights = [n for n in s.waiting
-                          if (n.key in aside if first else n.older(aside, now)) == older]
+                          if not ignored(n) and (n.key in aside if first else n.older(aside, now)) == older]
                 if nights:
                     out.append(Group(s, nights, older))
-        return out
+        return out + [Group(s, got, True, True) for s in self.systems for got in [[n for n in s.waiting if ignored(n)]] if got]
 
     def waiting(self) -> int:
         return sum(len(s.waiting) for s in self.systems)
@@ -295,26 +301,27 @@ class AddPage:
         app, li = self.app, self.list
         s = lambda n: px(app, n)
         self.groups = self.group()                  # Not now may have changed since the last look
-        new, old = self.new_groups(), [g for g in self.groups if g.older]
+        new, old = self.new_groups(), [g for g in self.groups if g.older and not g.ignored]
+        gone = [g for g in self.groups if g.ignored]
         app.show_waiting(len(new))
         if self.error:
             self.say(self.error)
         at = li.canvas.canvasy(0) / max(1, li.body.winfo_height())
         li.clear()
-        self.buttons = {}
+        self.buttons, self.line_btns = {}, {}
         body = li.body
         body.columnconfigure(4, weight=1)
         row = 0
         if self._loading:
-            li.label(body, "Looking at your nights…", style="Section.TLabel").grid(row=0, column=0, columnspan=6, sticky="w",
+            li.label(body, "Looking at your nights…", style="Section.TLabel").grid(row=0, column=0, columnspan=7, sticky="w",
                                                                                   pady=s(20))
             row = 1
         elif new:
-            li.head(0, ["System", "Nights", "", "", "", ""])
+            li.head(0, ["System", "Nights", "", "", "", "", ""])
             row = self._lines(new, 1)
         elif not self.error:
             card = tk.Frame(body, bg="#eef4f7")
-            card.grid(row=0, column=0, columnspan=6, sticky="ew")
+            card.grid(row=0, column=0, columnspan=7, sticky="ew")
             tk.Label(card, text="You're all caught up.", bg="#eef4f7", fg=style.SIDE, font=style.font(15, "bold")).pack(
                 anchor="w", padx=s(20), pady=(s(18), 0))
             tk.Label(card, text="When SHOBS-P finishes a night, it shows up here." + (
@@ -326,17 +333,27 @@ class AddPage:
             n = sum(len(g.nights) for g in old)
             self.older_btn = ttk.Button(body, text=f"{'▾' if self.show_older else '▸'} Older nights ({n})",
                                         command=self.toggle_older)
-            self.older_btn.grid(row=row, column=0, columnspan=6, sticky="w", pady=(s(16), s(6)))
+            self.older_btn.grid(row=row, column=0, columnspan=7, sticky="w", pady=(s(16), s(6)))
             row += 1
             if self.show_older:
                 li.label(body, "Shot over a month ago, only reduced again, or put on Not now.", style="Hint.TLabel").grid(
-                    row=row, column=0, columnspan=6, sticky="w", pady=(0, s(4)))
-                li.head(row + 1, ["System", "Nights", "", "", "", ""])
+                    row=row, column=0, columnspan=7, sticky="w", pady=(0, s(4)))
+                li.head(row + 1, ["System", "Nights", "", "", "", "", ""])
                 row = self._lines(old, row + 2)
+        self.ignored_btn = None
+        if gone and not self._loading and (self.show_older or not old):
+            n = sum(len(g.nights) for g in gone)
+            self.ignored_btn = ttk.Button(body, text=f"{'▾' if self.show_ignored else '▸'} Ignored nights ({n})",
+                                          command=self.toggle_ignored)
+            self.ignored_btn.grid(row=row, column=0, columnspan=7, sticky="w", pady=(s(16), s(6)))
+            row += 1
+            if self.show_ignored:
+                li.head(row, ["System", "Nights", "", "", "", "", ""])
+                row = self._lines(gone, row + 1)
         for path, why in self.bad:
             newer = why.startswith(onsky.NEWER_WORDS)
             li.label(body, f"{'⚠' if newer else '✖'} {os.path.basename(path)}: {why}", 0.95,
-                     style="Card.TLabel" if newer else "Bad.TLabel").grid(row=row, column=0, columnspan=6, sticky="w",
+                     style="Card.TLabel" if newer else "Bad.TLabel").grid(row=row, column=0, columnspan=7, sticky="w",
                                                                           pady=(s(8), 0))
             row += 1
         li.done()
@@ -366,11 +383,31 @@ class AddPage:
                     li.label(body, t, 0 if c in (1, 3) else 0.2 if wide else 0.16, style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
                         row=row + i, column=c, sticky="nw", padx=(s(12), s(4)), pady=pad)
                 body.rowconfigure(row + i, weight=0)
+            if g.older:
+                for i, n in enumerate(sorted(g.nights, key=lambda n: (n.night, n.target), reverse=True)):
+                    b = ttk.Button(body, text="Put back" if g.ignored else "Ignore", style="Line.TButton",
+                                   command=lambda n=n, g=g: self.ignore([n], g))
+                    b.grid(row=row + i, column=5, sticky="ne", padx=s(4),
+                           pady=(s(7) if i == 0 else 0, s(7) if i == k - 1 else 0))
+                    self.line_btns[n.path] = b
             right = ttk.Frame(body, style="Card.TFrame")
-            right.grid(row=row, column=5, rowspan=k, sticky="ne", padx=(s(8), s(12)), pady=s(7))
+            right.grid(row=row, column=6, rowspan=k, sticky="ne", padx=(s(8), s(12)), pady=s(7))
+            if g.ignored:
+                every = ttk.Button(right, text="Put all back", command=lambda g=g: self.ignore(g.nights, g))
+                if k > 1:
+                    every.pack(side=tk.RIGHT)
+                self.buttons[g.id] = (every, every)
+                row += k
+                li.rule(row, 7)
+                row += 1
+                continue
             put = [n for n in g.nights if n.key in aside]
             back = g.older and put
             no = ttk.Button(right, text="Put back" if back else "Not now", command=lambda g=g: self.not_now(g))
+            if g.older and k > 1:
+                ttk.Button(right, text="Ignore all", command=lambda g=g: self.ignore(g.nights, g)).pack(
+                    side=tk.RIGHT if wide else tk.BOTTOM, fill=tk.X, padx=(s(8), 0) if wide else 0,
+                    pady=0 if wide else (s(4), 0))
             go = (ttk.Button if g.older else style.green_button)(right, text="Review and add",
                                                                  command=lambda g=g: self.review_group(g))
             if not g.older or back:
@@ -379,7 +416,7 @@ class AddPage:
             go.pack(side=tk.RIGHT if wide else tk.TOP, fill=tk.X)
             self.buttons[g.id] = (go, no)
             row += k
-            li.rule(row, 6)
+            li.rule(row, 7)
             row += 1
         return row
 
@@ -401,8 +438,31 @@ class AddPage:
         self.show_older = not self.show_older
         self.fill()
 
+    def toggle_ignored(self):
+        self.show_ignored = not self.show_ignored
+        self.fill()
+
+    def ignore(self, nights: list, g):
+        """These nights leave the list, or come back. Their files are never touched."""
+        if self.busy or self._loading:
+            return
+        nights = list(nights)
+        try:
+            systems.set_ignored(nights, not g.ignored)
+        except (systems.RegistryError, OSError) as exc:
+            self.say(f"✖ Not kept: {exc}.")
+            return
+        self.refresh()
+        what = f"{nights[0].target}, {display.day(nights[0].night)}" if len(nights) == 1 else \
+            f"{plural(len(nights), 'night')} of {g.system.name}"
+        self.say(f"✔ {what} is back on the list." if g.ignored and len(nights) == 1 else
+                 f"✔ {what} are back on the list." if g.ignored else
+                 f"✔ Ignored: {what}. No file was deleted; Ignored nights brings it back.")
+
     def _buttons(self):
         ok = "normal" if not self.busy and not self._loading else "disabled"
+        for b in self.line_btns.values():
+            b.configure(state=ok)
         for go, no in self.buttons.values():
             go.configure(state=ok)
             no.configure(state=ok)
@@ -1013,7 +1073,7 @@ class NewSystemDialog(tk.Toplevel):
         def first(key, *more):
             return next((d[key] for d in (kept, known, *more, tel) if d.get(key) not in (None, "")), None)
         aperture = first("aperture_mm") or (lco_header.DELTARHO_MM if lco and n.camera.startswith("sq") else None)
-        self.elevation = first("elevation_m")
+        self.elevation = first("elevation_m") or systems.lco_elevation(n.camera)
         self.vars = {}
         scope = first("name") or (n.telescop if lco or systems.is_mobs(n.telescop) else "")
         head = {"name": self.system.name, "telescope": scope, "aperture": aperture, "focal": round(n.focal) if n.focal else None,

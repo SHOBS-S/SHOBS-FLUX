@@ -179,7 +179,7 @@ The profiles are small JSON files in a shared format (version 1), defined in `sh
 unchanged into each SHOBS program, so SHOBS-P and SHOBS-SCHED read the profiles exactly as SHOBS-FLUX writes them. You do not need to open them; if you do, never edit them by hand while a
 SHOBS program is running.
 
-The names and merges you give systems, the nights you put on **Not now**, and a renamed telescope SHOBS-FLUX
+The names and merges you give systems, the nights you put on **Not now** or **Ignore**, and a renamed telescope SHOBS-FLUX
 recognized, are kept apart from the profiles, in `flux_systems.json` in the data folder.
 
 ---

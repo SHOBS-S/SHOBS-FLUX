@@ -48,6 +48,10 @@ them in the last week), the nights you put on **Not now** (**Put back** lists th
 **reduced again** (until your first save, only what you put on **Not now** is folded): add a night reduced again, and its new log takes the old one's place. Beside other nights, a night reduced again
 starts unticked on the next screen.
 
+Each older night has a small **Ignore** button, and a system with several has **Ignore all**: they leave the list for good.
+Nothing is deleted, SHOBS-P keeps its files, and nights you have saved are not affected. **Ignored nights**, below the
+older ones, lists what you ignored, with **Put back**. A night you reduce again in SHOBS-P shows up again.
+
 A log that cannot be read is listed with ✖ and why. A log written by a newer SHOBS-P than this SHOBS-FLUX can read says
 *update SHOBS-FLUX; the file is fine*.
 
@@ -78,7 +82,7 @@ leaves out the overscan strip, and fills the New system window with that telesco
 holds the site (*LCO ELP 0m4-15* is in Texas, TFN is Tenerife, OGG is Hawaii), and so does the camera's
 (*sq41 ELP 0m4-15*), because LCO moves cameras between sites: each telescope is a system of its own,
 never mixed with yours or another site's. SHOBS-P's nights of LCO frames wait as *LCO Texas sq41* and so on; their aperture (350 mm for the 0.4 m telescopes
-with a QHY600) is filled in, and the site elevation is yours to type once per telescope. A raw frame's sky coordinates only say
+with a QHY600) and the site elevation, from LCO's own list of its sites, are filled in. A raw frame's sky coordinates only say
 where the telescope was told to point, so FLUX places the stars by matching them to the catalog. That needs stars in
 focus: on a strongly defocused night (HD 219134 at 0.25 mm, for example) the run stops and says there are too few
 round stars. Reduce such a night in SHOBS-P and use its on-sky log. A raw frame of an LCO 1 m camera comes in several

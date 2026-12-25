@@ -185,6 +185,9 @@ def setup(root) -> ttk.Style:
     st.map("Green.TButton", **button_map(GREEN, GREEN_HOVER, "#ffffff", GREEN_PRESSED, GREEN_DISABLED, "#eef3ee"))
     st.configure("TButton", padding=(s(10), s(4)), background=FRAME_BG, foreground=TEXT)
     st.map("TButton", **button_map(FRAME_BG, "#f0f4f6", TEXT, mix(FRAME_BG, "#000000", 0.25), "#d5dce0", "#8a949a"))
+    # a small button inside a list's line (Ignore)
+    st.configure("Line.TButton", padding=(s(6), 0), font=font(9), background=FRAME_BG, foreground=TEXT)
+    st.map("Line.TButton", **button_map(FRAME_BG, "#f0f4f6", TEXT, mix(FRAME_BG, "#000000", 0.25), "#d5dce0", "#8a949a"))
     # forms and containers
     st.configure("TEntry", fieldbackground="#ffffff")
     st.configure("TCombobox", fieldbackground="#ffffff")

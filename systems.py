@@ -37,6 +37,8 @@ OLDER_DAYS, JUST_DONE_DAYS = 30, 7           # Add data folds a night shot longe
 _LOCK = threading.RLock()                     # flux_systems.json is read, changed and written in one go
 LCO_SITES = {"ELP": "Texas", "TFN": "Tenerife", "OGG": "Hawaii", "LSC": "Chile", "CPT": "South Africa",
              "COJ": "Australia"}
+# LCO's own list of its sites (lco.global/observatory/sites, read 24 Dec 2026), in meters. SHOBS-P's log does not carry it.
+LCO_ELEVATION = {"ELP": 2070.0, "TFN": 2330.0, "OGG": 3055.0, "LSC": 2198.0, "CPT": 1760.0, "COJ": 1116.0}
 MOBS_TELESCOPES = ("annie", "ben", "cecilia", "donald", "ed")
 _SETTING = re.compile(r"^(?P<cam>.+?)__g(?P<gain>[^_]+)__o(?P<off>[^_]+)__bin(?P<bin>\d+)$")
 _LCO_CAM = re.compile(r"^([a-z]{2}\d{1,3})-([a-z]{3})-\dm\d-")
@@ -104,6 +106,12 @@ def suggest_name(camera: str, telescope: str = "", telescop: str = "") -> str:
             return f"{str(word).strip().title()} (MicroObservatory)"
     cam = plain_camera(camera)
     return f"{telescope.strip()} + {cam}" if telescope and telescope.strip() else cam
+
+
+def lco_elevation(camera) -> float | None:
+    """The site elevation of an LCO camera ('sq32-tfn-0m4-19…'), m; None for any other camera."""
+    m = _LCO_CAM.match(sp.slug(str(camera or "").split("__")[0]))
+    return LCO_ELEVATION.get(m[2].upper()) if m else None
 
 
 def same_focal(a, b) -> bool:
@@ -181,19 +189,30 @@ def load_renamed() -> dict:
         return {}
 
 
-def load_aside() -> set:
-    """The nights you pressed Not now on, as Night.key words."""
+def _kept(key: str) -> set:
     try:
         with open(registry_path(), encoding="utf-8") as fh:
-            return {str(x) for x in json.load(fh)["aside"]}
+            return {str(x) for x in json.load(fh)[key]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return set()
 
 
-def save_registry(rows: list[dict], renamed: dict | None = None, aside: set | None = None) -> None:
+def load_aside() -> set:
+    """The nights you pressed Not now on, as Night.key words."""
+    return _kept("aside")
+
+
+def load_ignored() -> set:
+    """The logs you pressed Ignore on, by file name. A night SHOBS-P reduces again has a new log, so it shows again."""
+    return _kept("ignored")
+
+
+def save_registry(rows: list[dict], renamed: dict | None = None, aside: set | None = None,
+                  ignored: set | None = None) -> None:
     sp.write_json(registry_path(), {"format": REG_FORMAT, "format_version": 1, "systems": rows,
                                     "renamed": load_renamed() if renamed is None else renamed,
-                                    "aside": sorted(load_aside() if aside is None else aside)})
+                                    "aside": sorted(load_aside() if aside is None else aside),
+                                    "ignored": sorted(load_ignored() if ignored is None else ignored)})
 
 
 def _member_of(row: dict, camera: str, focal) -> bool:
@@ -239,6 +258,14 @@ def set_aside(nights: list, on: bool = True) -> None:
     rows = load_registry(strict=True)
     keys = {n.key for n in nights}
     save_registry(rows, aside=load_aside() | keys if on else load_aside() - keys)
+
+
+@_one_at_a_time
+def set_ignored(nights: list, on: bool = True) -> None:
+    """Ignore: these logs leave Add data's list (or come back). No file is deleted or changed."""
+    rows = load_registry(strict=True)
+    names = {os.path.basename(n.path) for n in nights}
+    save_registry(rows, ignored=load_ignored() | names if on else load_ignored() - names)
 
 
 @_one_at_a_time

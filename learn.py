@@ -416,6 +416,8 @@ def telescope_numbers(system, camera_id: str, focal, profile: dict | None) -> tu
                  if st.system_doc}
         if own.get("name") and sp.slug(own["name"]) in names:
             ap, el = (ap if ap is not None else own.get("aperture_mm")), (el if el is not None else own.get("elevation_m"))
+    if el is None:
+        el = systems.lco_elevation(camera_id)
     return ap, el
 
 

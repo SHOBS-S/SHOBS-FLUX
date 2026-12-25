@@ -836,7 +836,7 @@ class TestPages(Case):
         app.update()
         self.assertEqual((dlg.vars["name"].get(), dlg.vars["telescope"].get(), dlg.vars["aperture"].get()),
                          ("LCO Texas sq31", "LCO ELP 0m4-06", "350"))
-        self.assertEqual(dlg.vars["elevation"].get(), "")                       # never your own site for a borrowed scope
+        self.assertEqual(dlg.vars["elevation"].get(), "2070")                   # LCO's own number, never your site's
         dlg.vars["aperture"].set("wide")
         dlg.ok()
         self.assertIn("not a number", dlg.msg_var.get())
@@ -1055,6 +1055,41 @@ class TestPages(Case):
                                                                        "photometric": True})}
         self.assertEqual(systems_page.night_words(row, {"2026-10-18": "disagrees with the other nights (20.60)"}),
                          "Zero point set aside: it disagrees with the other nights")
+
+    def test_lco_sites_have_their_elevation(self):
+        """John, 24 Dec: the New system window left it blank for TFN, and for every LCO site."""
+        for site, m in (("tfn", 2330), ("elp", 2070), ("ogg", 3055), ("lsc", 2198), ("cpt", 1760), ("coj", 1116)):
+            self.assertEqual(systems.lco_elevation(f"sq32-{site}-0m4-19__g0p77__ona__bin1"), m)
+        self.assertIsNone(systems.lco_elevation(CAM))
+        a = log(night="2026-12-19", seed=4, setup=LCO)                          # saved with the box left blank: still known
+        self.look()
+        s = next(s for s in self.all if any(n.path == a for n in s.waiting))
+        self.assertEqual(learn.telescope_numbers(s, LCO["camera_id"], 1048.0, None)[1], 2070)
+
+    def test_ignore_takes_a_night_off_the_list_and_no_file(self):
+        """John, 24 Dec: ignore some of the older nights right there."""
+        a = log(night="2025-07-04", seed=4, written="2026-11-05T10:00:00-05:00")
+        b = log(night="2025-07-05", seed=5, written="2026-11-05T10:00:00-05:00")
+        app = self.open()
+        app.show_page(1)
+        page = app.add_page
+        page.older_btn.invoke()
+        page.line_btns[a].invoke()
+        self.assertTrue(os.path.isfile(a))
+        self.assertEqual([[n.path for n in g.nights] for g in page.groups if not g.ignored], [[b]])
+        self.assertIn("Older nights (1)", page.older_btn.cget("text"))
+        self.assertIn("No file was deleted", page.msg_var.get())
+        page.line_btns[b].invoke()                                       # the last one: Ignored nights is still there
+        self.assertIsNone(page.older_btn)
+        systems.rename(page.systems[0], "My scope")                      # kept through other changes
+        page.refresh()
+        page.ignored_btn.invoke()
+        page.line_btns[a].invoke()
+        self.assertEqual([[n.path for n in g.nights] for g in page.groups if not g.ignored], [[a]])
+        self.assertIn("is back on the list", page.msg_var.get())
+        c = log(night="2025-07-05", seed=5, run_id="new", written="2026-11-30T10:00:00-05:00")    # reduced again: shown again
+        page.refresh()
+        self.assertEqual([[n.path for n in g.nights] for g in page.new_groups()], [[c]])
 
     def test_old_nights_are_folded_unless_just_reduced(self):
         log(night="2025-07-04", seed=4, written="2026-11-05T10:00:00-05:00")
