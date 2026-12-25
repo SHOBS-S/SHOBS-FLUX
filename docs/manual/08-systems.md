@@ -162,7 +162,8 @@ A camera that runs at one setting (LCO's, the Andor) has one number where the ot
   its numbers replace what was only a guess (*estimate*); measured, typed and header values stay.
 - Two of them are found without the camera's own name. Every **LCO 0.4 m** camera (*sq31*, *sq41* and so on) uses the QHY600
   spec. An **Andor** frame names only its driver, so the iKon-L spec is used when the camera profile's sensor says
-  *DZ936N-BV*.
+  *DZ936N-BV*; a new gain or binning of that camera takes the sensor over. If yours does not say it, pick the iKon-L spec,
+  add the driver's name (INSTRUME in the frames' header) to **Cameras it fits**, and press **Save**.
 - **Import…** takes a spec file someone has shared (it is checked first); **Export…** writes the one on screen to a
   file to share.
 - Two points at the same gain setting make a **jump**: a camera switching to its high-conversion-gain mode (the

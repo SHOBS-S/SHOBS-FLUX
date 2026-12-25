@@ -503,8 +503,9 @@ class SystemsPage:
         main = s.main()
         if st is not main and not st.now_under:              # never look empty while the numbers are one pulldown away
             n = len({x.key[0] for x in st.saved if not x.out})
-            words = (f"This is {st.words[0].lower() + st.words[1:]}, with {plural(n, 'saved night')}. Most of this system's "
-                     f"nights are at {main.words[0].lower() + main.words[1:]}: pick it above. " + words).strip()
+            most = "Most of this system's" if len({x.key[0] for x in main.saved if not x.out}) > n else "Other"
+            words = (f"This is {st.words[0].lower() + st.words[1:]}, with {plural(n, 'saved night')}. {most} nights are at "
+                     f"{main.words[0].lower() + main.words[1:]}: pick it above. " + words).strip()
         if short:
             words = (f"{'These runs are' if len(pts) > 1 else 'This run is'} too short to judge the sky (30 minutes needed), so "
                      f"{'their zero points are' if len(pts) > 1 else 'its zero point is'} shown below but not counted. "

@@ -200,6 +200,7 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
         cam.profile_path = sp.profile_path("cameras", cam.cam_id)
         sp.rederive(prof)                  # a worked-out value saved stale by 0.5.0 is used as it should be now
     spec = find_spec(setup.get("instrume"), (prof or {}).get("camera"))
+    chart = None if is_binned(setup.get("binning")) else spec          # for the numbers of one unbinned pixel
     if spec:
         cam.spec_model = spec.get("model")
     g_set = setup.get("gain_setting")
@@ -244,7 +245,7 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
     # read noise
     rec = from_profile("read_noise_e")
     if rec is None:
-        v = sp.spec_at(spec, "read_noise_e", g_set)
+        v = sp.spec_at(chart, "read_noise_e", g_set)
         if v is not None:
             rec = sp.record(v, "e-", "spec", note=f"{spec.get('model')} at gain {g_set:g}")
     if rec is None:
@@ -269,7 +270,7 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
         rec = dict(rec, value=round(float(rec["value"]) * g_factor), note=(note + "; " if note else "") +
                    "with the gain per file ADU")
     if rec is None:
-        v = sp.spec_at(spec, "full_well_e", g_set)
+        v = sp.spec_at(chart, "full_well_e", g_set)
         if v is not None:
             rec = sp.record(v, "e-", "spec", note=f"{spec.get('model')} at gain {g_set:g}")
     if rec is None:
@@ -291,26 +292,11 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
 
     # dark current
     rec = from_profile("dark_current_e_per_px_s")
-    curve = (spec or {}).get("dark_current_curve") or {}
     t_now = sp._finite(temp_c)
     if rec is not None and t_now is not None and rec.get("source") == "measured":
         rec = dark_at_temp(prof, spec, t_now) or rec
-    if rec is None and t_now is not None and isinstance(curve.get("points"), list) and len(curve["points"]) >= 2:
-        v = dark_from_curve(curve["points"], t_now)
-        if v is not None:
-            rec = sp.record(round(v, 6), "e-/px/s", "spec", conditions=f"{t_now:g} °C",
-                            note=f"{spec.get('model')} dark-current curve at the frame's temperature")
-    if rec is None and spec and isinstance((spec.get("points") or {}).get("dark_current_e_per_px_s"), dict):
-        d = spec["points"]["dark_current_e_per_px_s"]
-        dv, dt = sp._finite(d.get("value")), sp._finite(d.get("at_temp_c"))
-        t = sp._finite(temp_c)
-        if dv is not None:
-            if dt is not None and t is not None:
-                rec = sp.record(round(dv * 2 ** ((t - dt) / DARK_DOUBLING_C), 5), "e-/px/s", "derived",
-                                conditions=f"{t:g} °C",
-                                note=f"spec {dv:g} at {dt:g} °C, doubling every {DARK_DOUBLING_C:g} °C")
-            else:
-                rec = sp.record(dv, "e-/px/s", "spec", conditions=f"{dt:g} °C" if dt is not None else None)
+    if rec is None:
+        rec = spec_dark(chart, t_now if t_now is not None else setup.get("set_temp_c"))
     _set(cam, "dark_current_e_per_px_s", rec if rec is not None else sp.record(None, "e-/px/s", "none"))
 
     # peak QE
@@ -389,29 +375,65 @@ def dark_from_curve(points, temp_c: float):
     return math.exp(math.log(v0) + (math.log(v1) - math.log(v0)) * (temp_c - t0) / (t1 - t0))
 
 
+def _block(doc, key: str) -> dict:
+    """A part of a profile, {} when it is missing or damaged."""
+    got = doc.get(key) if isinstance(doc, dict) else None
+    return got if isinstance(got, dict) else {}
+
+
+def _full_width(camera: dict, binning) -> float | None:
+    """The sensor's width in unbinned pixels, None when the profile does not say."""
+    w = sp._finite(camera.get("width_px"))
+    return w * max(1, sp._finite(binning) or 1) if w else None
+
+
+def saved_sensor(instrume, camera: dict | None = None, binning=None) -> tuple:
+    """(sensor, type) your saved profiles give for the camera with this INSTRUME, (None, None) when none says or when they
+    do not agree (one driver name, two cameras: told apart by the sensor's width when both are known)."""
+    want, mine = sp.slug(instrume), _full_width(camera or {}, binning)
+    found, others = {}, []
+    for path in sp.list_profiles("cameras"):
+        try:
+            doc = sp.load(path)
+        except (sp.ProfileError, OSError):
+            continue
+        block = _block(doc, "camera")
+        if sp.slug(block.get("instrume")) != want:
+            continue
+        w, sensor = _full_width(block, _block(doc, "mode").get("binning")), str(block.get("sensor") or "").strip()
+        if mine and w and abs(w - mine) > 0.02 * mine:
+            continue
+        if sensor:
+            found.setdefault(sp.slug(sensor), (sensor, block.get("type"), w))
+        elif w:
+            others.append(w)
+    if len(found) != 1:
+        return None, None
+    sensor, kind, w = next(iter(found.values()))
+    if w and not mine and any(abs(x - w) > 0.02 * w for x in others):
+        return None, None
+    return sensor, kind
+
+
+def _words(value) -> list:
+    return [x for x in value if isinstance(x, str) and x.strip()] if isinstance(value, list) else []
+
+
 def find_spec(instrume, camera: dict | None = None) -> dict | None:
     """sp.find_spec (your own specs folder, then the built-in ones), and two kinds of camera whose frames do not name the
     model: LCO's QHY600s ("sq41 ELP 0m4-15": each has its own name) and a camera behind a general driver ("Andor
     CCD/EMCCD (SDK2) (ASCOM)"), found by the sensor written in its camera profile (camera: that profile's "camera" block;
-    left out: the saved profiles of this INSTRUME are looked at)."""
+    left out, or silent about the sensor: the other saved profiles of this INSTRUME are looked at)."""
     got = sp.find_spec(instrume, (BUILTIN_SPECS,)) if instrume else None
     if got or not instrume:
         return got
-    want = sp.slug(instrume)
-    if _LCO_QHY600.match(want):
+    if _LCO_QHY600.match(sp.slug(instrume)):
         return sp.find_spec("LCO QHY600", (BUILTIN_SPECS,))
-    sensors = [str((camera or {}).get("sensor") or "")]
-    if not camera:
-        for path in sp.list_profiles("cameras"):
-            try:
-                block = sp.load(path).get("camera") or {}
-            except (sp.ProfileError, OSError):
-                continue
-            if sp.slug(block.get("instrume")) == want:
-                sensors.append(str(block.get("sensor") or ""))
-    sensors = [f"-{sp.slug(x)}-" for x in sensors if x.strip()]
-    if not sensors:
+    camera = camera if isinstance(camera, dict) else {}
+    sensor = str(camera.get("sensor") or "").strip() or saved_sensor(instrume, camera)[0]
+    if not sensor:
         return None
+    sensor = f"-{sp.slug(sensor)}-"
     for folder in (sp.sub_dir("specs", make=False), BUILTIN_SPECS):
         for name in sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else ():
             if not name.endswith(".json"):
@@ -420,34 +442,63 @@ def find_spec(instrume, camera: dict | None = None) -> dict | None:
                 doc = sp.load(os.path.join(folder, name))
             except (sp.ProfileError, OSError):
                 continue
-            if doc.get("format") == sp.SPEC_FORMAT and any(
-                    f"-{sp.slug(m)}-" in x for m in doc.get("matches_sensor") or [] for x in sensors):
+            if doc.get("format") == sp.SPEC_FORMAT and any(f"-{sp.slug(m)}-" in sensor for m in _words(doc.get("matches_sensor"))):
                 return doc
     return None
+
+
+def is_binned(binning) -> bool:
+    """The maker's charts are for bin 1: read noise, full well and dark current of a binned pixel are not in them."""
+    return (sp._finite(binning) or 1) > 1
+
+
+def spec_dark(spec: dict | None, temp_c) -> dict | None:
+    """The maker's dark current at this sensor temperature as a record: from the curve, else the one number they give
+    (doubling every DARK_DOUBLING_C); that number at its own temperature when temp_c is not known. None: the spec has none."""
+    t = sp._finite(temp_c)
+    points = _block(spec, "dark_current_curve").get("points")
+    if t is not None and isinstance(points, list) and len(points) >= 2:
+        v = dark_from_curve(points, t)
+        if v is not None:
+            return sp.record(round(v, 6), "e-/px/s", "spec", conditions=f"{t:g} °C",
+                             note=f"{spec.get('model')} dark-current curve at the sensor's temperature")
+    one = _block(_block(spec, "points"), "dark_current_e_per_px_s")
+    dv, dt = sp._finite(one.get("value")), sp._finite(one.get("at_temp_c"))
+    if dv is None:
+        return None
+    if dt is not None and t is not None and t != dt:
+        return sp.record(round(dv * 2 ** ((t - dt) / DARK_DOUBLING_C), 5), "e-/px/s", "derived", conditions=f"{t:g} °C",
+                         note=f"spec {dv:g} at {dt:g} °C, doubling every {DARK_DOUBLING_C:g} °C")
+    return sp.record(dv, "e-/px/s", "spec", conditions=f"{dt:g} °C" if dt is not None else None)
 
 
 def refill_from_spec(doc: dict) -> list:
     """Put the maker's numbers where a camera profile still holds a plain guess (a spec that came after the profile was
     made). Measured, typed and header values are never touched. Returns the keys changed."""
-    values, mode, cam = doc.get("values") or {}, doc.get("mode") or {}, doc.get("camera") or {}
+    values, mode, cam = _block(doc, "values"), _block(doc, "mode"), _block(doc, "camera")
     spec = find_spec(cam.get("instrume"), cam)
     if spec is None:
         return []
-    g = mode.get("gain_setting")
-    points = spec.get("points") or {}
-    dark = points.get("dark_current_e_per_px_s") if isinstance(points.get("dark_current_e_per_px_s"), dict) else {}
-    at = f"{spec.get('model')} at gain {g:g}" if sp._finite(g) is not None else ""
-    binned = (sp._finite(mode.get("binning")) or 1) > 1             # the charts are for bin 1
-    want = {"qe_peak": (sp._finite(points.get("qe_peak")), "fraction", {})}
-    if not binned:
-        want["read_noise_e"] = (sp.spec_at(spec, "read_noise_e", g), "e-", {"note": at})
-        want["dark_current_e_per_px_s"] = (sp._finite(dark.get("value")), "e-/px/s",
-                                           {"conditions": f"{dark.get('at_temp_c')} °C"})
+    g, t = sp._finite(mode.get("gain_setting")), sp._finite(mode.get("set_temp_c"))
+    qe = sp._finite(_block(spec, "points").get("qe_peak"))
+    want = {"qe_peak": None if qe is None else sp.record(qe, "fraction", "spec")}
+    if not is_binned(mode.get("binning")):
+        v = sp.spec_at(spec, "read_noise_e", g)
+        want["read_noise_e"] = None if v is None else sp.record(
+            v, "e-", "spec", note=f"{spec.get('model')} at gain {g:g}" if g is not None else None)
+        want["dark_current_e_per_px_s"] = spec_dark(spec, t)
     done = []
-    for key, (v, unit, more) in want.items():
-        rec = values.get(key) or {}
-        if v is not None and rec.get("source") in (None, "none", "estimate"):
-            values[key] = sp.record(v, unit, "spec", **more)
+    for key, new in want.items():
+        rec = values.get(key)
+        if new is None or not (rec is None or isinstance(rec, dict)):
+            continue
+        rec = rec or {}
+        guess = rec.get("source") in ("none", "estimate") or not rec
+        # the maker's dark current, put in at the temperature of their one number and not the camera's own
+        cold = key == "dark_current_e_per_px_s" and rec.get("source") == "spec" and t is not None and \
+            rec == spec_dark(spec, None) and rec != new
+        if guess or cold:
+            values[key] = new
             done.append(key)
     if done:
         doc["values"] = values
@@ -455,17 +506,32 @@ def refill_from_spec(doc: dict) -> list:
     return done
 
 
-def refill_saved(written_by: str) -> list:
-    """refill_from_spec for every saved camera profile, each change a new revision. [profile id]; never raises."""
+def refill_saved(written_by: str, say=None) -> list:
+    """refill_from_spec for every saved camera profile, each change a new revision. [profile id]; never raises: a damaged
+    or locked file is left as it is (say(words) is told)."""
     out = []
     for path in sp.list_profiles("cameras"):
+        folder, before = None, set()
         try:
             doc = sp.load(path)
-            if doc.get("format") == sp.CAMERA_FORMAT and refill_from_spec(doc):
-                sp.save_profile(doc, written_by)
-                out.append(doc.get("profile_id"))
-        except (sp.ProfileError, OSError, TypeError, ValueError, KeyError):
-            continue
+            if doc.get("format") != sp.CAMERA_FORMAT or not refill_from_spec(doc):
+                continue
+            if not os.access(path, os.W_OK):
+                raise PermissionError("the file is read-only")
+            folder = sp.sub_dir("history")
+            before = set(os.listdir(folder))
+            sp.save_profile(doc, written_by)
+            out.append(doc.get("profile_id"))
+        except Exception as exc:                              # one bad file must never keep FLUX from starting
+            if folder:                                        # not written: the copy made for it is no earlier revision
+                try:
+                    for name in set(os.listdir(folder)) - before:
+                        if name.startswith(f"cameras__{doc.get('profile_id')}__"):
+                            os.remove(os.path.join(folder, name))
+                except OSError:
+                    pass
+            if say:
+                say(f"camera profile {os.path.basename(path)}: the maker's numbers not put in ({type(exc).__name__}: {exc})")
     return out
 
 
@@ -488,7 +554,7 @@ def starting_camera_profile(cam: CameraInUse, frame_header: dict, written_by: st
     camera = {
         "instrume": s.get("instrume"),
         "sensor": None,
-        "type": None,
+        "type": None,                                      # filled in below from this camera's other settings
         "color": color,
         "bayer_pattern": bayer if color == "OSC" else None,
         "pixel_um": s.get("pixel_um"),
@@ -501,6 +567,7 @@ def starting_camera_profile(cam: CameraInUse, frame_header: dict, written_by: st
     for k in ("width_px", "height_px"):
         if camera[k] is not None:
             camera[k] = int(camera[k])
+    camera["sensor"], camera["type"] = saved_sensor(s.get("instrume"), camera, s.get("binning"))
     return {
         "format": sp.CAMERA_FORMAT,
         "format_version": sp.FORMAT_VERSION,

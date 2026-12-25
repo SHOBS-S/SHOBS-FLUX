@@ -1112,7 +1112,7 @@ class App(tk.Tk):
         display.set_choice(self.prefs)
         self.jobs = Jobs(self)
         if not testing:
-            for pid in instrument.refill_saved(settings.WRITTEN_BY):           # a spec that came after the profile
+            for pid in instrument.refill_saved(settings.WRITTEN_BY, settings.log):           # a spec that came after the profile
                 settings.log(f"camera profile {pid}: the maker's numbers put in place of guesses")
         self._build()
         self._place_window()
@@ -1318,6 +1318,11 @@ class App(tk.Tk):
     def spec_curves(self):
         """The maker's curves, in a window of their own (for the camera of the system that is open)."""
         import spec_editor
+        old = getattr(self, "spec_dialog", None)
+        if old is not None and old.winfo_exists():           # one window: a second one would hold its own unsaved changes
+            old.lift()
+            old.focus_set()
+            return
         st = self.systems_page.setting() if self.page_index == 0 and self.systems_page.opened else None
         inst = ((st.camera_doc or {}).get("camera") or {}).get("instrume") if st else None
         self.spec_dialog = spec_editor.SpecDialog(self, select_instrume=inst)

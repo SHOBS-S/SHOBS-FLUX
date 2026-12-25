@@ -173,6 +173,6 @@
   "one_value": {
     "read_noise_e": "typical at 1 MHz, High Sensitivity; 10 at most",
     "full_well_e": "typical; at least 60,000",
-    "dynamic_range_stops": "worked out: full well ÷ read noise"
+    "dynamic_range_stops": "worked out from full well and read noise"
   }
 }

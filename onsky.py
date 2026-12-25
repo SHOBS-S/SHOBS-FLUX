@@ -2234,7 +2234,7 @@ def night_summary(r: NightResult) -> dict:
             "written_by": r.ds.written_by, "frames": r.n_frames, "stars_used": r.stars_used,
             "stars_out": r.stars_out, "zp1": n(r.zp1), "zp1_sigma": n(r.zp1_sigma), "zp_at_x": n(r.zp_mean),
             "x_mean": n(r.x_mean, 3), "k": n(r.k), "k_used": n(r.k_used), "k_used_source": r.k_used_source,
-            "photometric": r.photometric, "marginal": r.marginal, "trend": n(r.trend), "bin_rms": n(r.bin_rms), "fwhm_arcsec": n(r.fwhm_arcsec, 3),
+            "photometric": r.photometric, "too_short": bool(r.too_short), "marginal": r.marginal, "trend": n(r.trend), "bin_rms": n(r.bin_rms), "fwhm_arcsec": n(r.fwhm_arcsec, 3),
             "defocus": r.defocus_key if r.defocused else "", "sky": n(r.sky_mag, 3), "moon": n(r.moon_illum, 3),
             "cy": n(r.cy, 3), "overhead_s": n(r.overhead_s, 3), "why_not": r.why_not, "frames_are": r.ds.frames_are,
             "log_version": r.ds.log_version, "electron_scale": r.ds.scale,

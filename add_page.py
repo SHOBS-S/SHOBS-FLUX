@@ -33,6 +33,7 @@ from style import px
 
 OTHERS = (("lights", "A folder of lights"), ("bench", "Flats, bias and darks"))
 WIDE = 860                                          # px at 100 %: room for a line with both buttons side by side
+WIDE_OLDER = 1180                                   # the same with Ignore on every line and Ignore all
 COLORS = (("Green (TG)", "G"), ("Red (TR)", "R"), ("Blue (TB)", "B"))
 
 
@@ -87,7 +88,7 @@ class AddPage:
         self.bad: list = []
         self.groups: list = []                      # what the list shows: the new nights first, then the older ones
         self.show_older = self.show_ignored = False
-        self.line_btns: dict = {}                   # log path → Ignore / Put back on its own line
+        self.line_btns: dict = {}                   # log path → Ignore / Put back on its own line, Group.id → Ignore all
         self.buttons: dict = {}                     # Group.id → (Review and add, Not now)
         self.boxes = tick_images(app)
         self.batches: list = []
@@ -148,12 +149,16 @@ class AddPage:
         self._wide = None
 
         def fit(e):                                 # laid out again only when it turns narrow or wide
-            now = e.width >= px(app, WIDE)
+            now = self._is_wide(e.width)
             if self._wide is not None and now != self._wide:
                 app.after_idle(self.fill)
             self._wide = now
         self.list.canvas.bind("<Configure>", fit, add="+")
         return f
+
+    def _is_wide(self, width) -> bool:
+        ignore = self.show_older or self.show_ignored
+        return width >= px(self.app, WIDE_OLDER if ignore else WIDE)
 
     # ---- a folder of lights
     def _lights_panel(self, parent):
@@ -365,7 +370,7 @@ class AddPage:
         app, li, body = self.app, self.list, self.list.body
         s = lambda n: px(app, n)
         aside = systems.load_aside()
-        wide = li.canvas.winfo_width() >= s(WIDE)               # narrow: the two buttons one above the other
+        wide = self._wide = self._is_wide(li.canvas.winfo_width())     # narrow: the two buttons one above the other
         body.columnconfigure(0, minsize=s(270) if wide else 0)
         body.columnconfigure(2, minsize=s(200) if wide else 0)
         for g in groups:
@@ -385,7 +390,7 @@ class AddPage:
                 body.rowconfigure(row + i, weight=0)
             if g.older:
                 for i, n in enumerate(sorted(g.nights, key=lambda n: (n.night, n.target), reverse=True)):
-                    b = ttk.Button(body, text="Put back" if g.ignored else "Ignore", style="Line.TButton",
+                    b = ttk.Button(body, text="Put back" if g.ignored else "Ignore", style="Line.TButton", width=-7,
                                    command=lambda n=n, g=g: self.ignore([n], g))
                     b.grid(row=row + i, column=5, sticky="ne", padx=s(4),
                            pady=(s(7) if i == 0 else 0, s(7) if i == k - 1 else 0))
@@ -405,7 +410,8 @@ class AddPage:
             back = g.older and put
             no = ttk.Button(right, text="Put back" if back else "Not now", command=lambda g=g: self.not_now(g))
             if g.older and k > 1:
-                ttk.Button(right, text="Ignore all", command=lambda g=g: self.ignore(g.nights, g)).pack(
+                every = self.line_btns[g.id] = ttk.Button(right, text="Ignore all", command=lambda g=g: self.ignore(g.nights, g))
+                every.pack(
                     side=tk.RIGHT if wide else tk.BOTTOM, fill=tk.X, padx=(s(8), 0) if wide else 0,
                     pady=0 if wide else (s(4), 0))
             go = (ttk.Button if g.older else style.green_button)(right, text="Review and add",
@@ -457,7 +463,8 @@ class AddPage:
             f"{plural(len(nights), 'night')} of {g.system.name}"
         self.say(f"✔ {what} is back on the list." if g.ignored and len(nights) == 1 else
                  f"✔ {what} are back on the list." if g.ignored else
-                 f"✔ Ignored: {what}. No file was deleted; Ignored nights brings it back.")
+                 f"✔ Ignored: {what}. No file was deleted; Ignored nights brings "
+                 f"{'it' if len(nights) == 1 else 'them'} back.")
 
     def _buttons(self):
         ok = "normal" if not self.busy and not self._loading else "disabled"
@@ -1073,7 +1080,9 @@ class NewSystemDialog(tk.Toplevel):
         def first(key, *more):
             return next((d[key] for d in (kept, known, *more, tel) if d.get(key) not in (None, "")), None)
         aperture = first("aperture_mm") or (lco_header.DELTARHO_MM if lco and n.camera.startswith("sq") else None)
-        self.elevation = first("elevation_m") or systems.lco_elevation(n.camera)
+        self.elevation = first("elevation_m")
+        if self.elevation is None:                            # 0 m is an elevation too
+            self.elevation = systems.lco_elevation(n.camera)
         self.vars = {}
         scope = first("name") or (n.telescop if lco or systems.is_mobs(n.telescop) else "")
         head = {"name": self.system.name, "telescope": scope, "aperture": aperture, "focal": round(n.focal) if n.focal else None,

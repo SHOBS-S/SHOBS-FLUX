@@ -541,7 +541,8 @@ def series_points(kind: str, sid: str, key: str | None = None, channel: str | No
                       "key": r["key"], "channel": r["channel"], "run_key": r["run_key"], "kind": r["kind"],
                       "started": r["started"], "target": summ.get("target") or "",
                       "photometric": summ.get("photometric"), "marginal": summ.get("marginal"),
-                      "too_short": "too short to judge" in str(summ.get("worst") or "").lower(),
+                      "too_short": bool(summ["too_short"]) if "too_short" in summ else       # runs saved before it was kept
+                      "too short to judge" in str(summ.get("worst") or "").lower(),
                       "defocus": summ.get("defocus") or "", "source_path": r.get("run_source") or "",
                       "removed": bool(r.get("removed")), "value_source": r.get("source") or "",
                       "judged_by": judged_by(r) if r["kind"] == "onsky" else "",

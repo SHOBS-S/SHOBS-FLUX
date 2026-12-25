@@ -184,7 +184,7 @@ def draw_all(fig, spec: dict | None, points: dict, panels) -> None:
     fig.clear()
     if spec is None:
         return
-    gs = fig.add_gridspec(2, 3, wspace=0.3, hspace=0.42, left=0.065, right=0.985, top=0.93, bottom=0.085)
+    gs = fig.add_gridspec(2, 3)
     seen = {}
     for i, (key, words, xlab, logy) in enumerate(panels):
         ax = fig.add_subplot(gs[i // 3, i % 3])
@@ -194,6 +194,16 @@ def draw_all(fig, spec: dict | None, points: dict, panels) -> None:
     draw_qe(fig.add_subplot(gs[1, 2]), spec)
     if len(seen) > 1:                                         # one legend for all: spec alone needs none
         fig.legend(list(seen.values()), list(seen), loc="upper right", ncol=len(seen), fontsize=8.5, frameon=False)
+    fit_all(fig)
+
+
+def fit_all(fig) -> None:
+    """Room for the labels of draw_all's plots in inches, so that they are whole in a low or narrow window too."""
+    w, h = fig.get_size_inches()
+    left, right, top, bottom, across, down = 0.72, 0.15, 0.36, 0.52, 0.78, 0.66
+    wide, high = max(0.3, (w - left - right - 2 * across) / 3), max(0.3, (h - top - bottom - down) / 2)
+    fig.subplots_adjust(left=min(0.3, left / w), right=1 - min(0.1, right / w), top=1 - min(0.3, top / h),
+                        bottom=min(0.35, bottom / h), wspace=across / wide, hspace=down / high)
 
 
 QE_COLORS = {"L": SPEC_LINE, "R": "#c62828", "G": "#2e7d32", "B": "#1565c0"}
@@ -223,9 +233,9 @@ def _empty(ax, title: str, words: str, big: str = "") -> None:
         side.set_color("#dfe5ea")
     ax.text(0.5, 0.9, title, transform=ax.transAxes, ha="center", va="top", color=bp.INK, fontsize=9)
     if big:
-        ax.text(0.5, 0.52, big, transform=ax.transAxes, ha="center", va="center", color=SPEC_LINE, fontsize=19)
-    ax.text(0.5, 0.3 if big else 0.5, "\n".join(textwrap.wrap(words, 36)), transform=ax.transAxes, ha="center", va="center",
-            color=bp.HINT, fontsize=8.5)
+        ax.text(0.5, 0.57, big, transform=ax.transAxes, ha="center", va="center", color=SPEC_LINE, fontsize=19)
+    ax.text(0.5, 0.37 if big else 0.5, "\n".join(textwrap.wrap(words, 36)), transform=ax.transAxes, ha="center",
+            va="top" if big else "center", color=bp.HINT, fontsize=8.5)
 
 
 def draw_panel(ax, spec, pts, key, ylab, xlab, logy, legend=True, hints=True) -> None:

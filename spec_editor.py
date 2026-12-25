@@ -122,6 +122,9 @@ def check_spec(doc: dict) -> list[str]:
         return probs or ["it is not a camera spec file"]
     if not str(doc.get("model") or "").strip():
         probs.append("it has no model name")
+    for key in ("matches_instrume", "matches_sensor"):
+        if key in doc and not (isinstance(doc[key], list) and all(isinstance(m, str) for m in doc[key])):
+            probs.append(f"{key} is not a list of names")
     for key, word, _xl, _u, positive in CURVES:
         for p in get_points(doc, key):
             if not (isinstance(p, (list, tuple)) and len(p) == 2 and all(sp._finite(v) is not None for v in p)):
@@ -143,7 +146,7 @@ class SpecDialog(tk.Toplevel):
         self.doc = None              # the spec on screen (a copy, edited in memory until Save)
         self.path = None
         self.dirty = False
-        self.entries: list = []
+        self.on_screen = ""          # the pulldown's words for it
         body = ttk.Frame(self, style="Card.TFrame", padding=px(app, 14))
         body.pack(fill=tk.BOTH, expand=True)
 
@@ -185,6 +188,7 @@ class SpecDialog(tk.Toplevel):
 
         btns = ttk.Frame(body, style="Card.TFrame")
         btns.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(app, 10), 0))
+        self.canvas.mpl_connect("resize_event", lambda _e: self._fit())
         w = self.canvas.get_tk_widget()
         w.configure(width=px(app, 500), height=px(app, 300))           # the window's own size decides
         w.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
@@ -198,8 +202,15 @@ class SpecDialog(tk.Toplevel):
         high = min(px(app, 820), int(self.winfo_screenheight() * 0.86))
         self.geometry(f"{wide}x{high}+{max(0, (self.winfo_screenwidth() - wide) // 2)}"
                       f"+{max(0, (self.winfo_screenheight() - high) // 3)}")
-        self.minsize(min(wide, px(app, 860)), min(high, px(app, 560)))
+        self.update_idletasks()                                         # every button of the top row stays in the window
+        self.minsize(min(wide, max(px(app, 860), top.winfo_reqwidth() + 2 * px(app, 14))), min(high, px(app, 560)))
         self.refresh(select_instrume=select_instrume)
+
+    def _fit(self):
+        import spec_plots
+        if len(self.fig.axes) > 1:
+            spec_plots.fit_all(self.fig)
+            self.canvas.draw_idle()
 
     # ---- the list
     def refresh(self, select_path: str | None = None, select_instrume: str | None = None):
@@ -225,10 +236,13 @@ class SpecDialog(tk.Toplevel):
         import display                                 # 1.3.0 (Fable F130-36): the Dates / Temperatures choice
         text = display.live(text) if text else text
         self.msg_var.set(text or "")
-        try:
-            self.msg.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")
-        except tk.TclError:
-            pass
+        ed = self.editor
+        for label in (self.msg, ed.msg if ed is not None else None):
+            try:
+                if label is not None:
+                    label.configure(style=style.status_style(style.kind_of(text)) if text else "Card.TLabel")
+            except tk.TclError:
+                pass
 
     def _ask_discard(self) -> bool:
         if not self.dirty or self.app.testing:
@@ -238,7 +252,9 @@ class SpecDialog(tk.Toplevel):
     def choose(self, force: bool = False):
         item = next(((p, d) for lab, p, d in self.items if lab == self.pick_var.get()), None)
         if not force and not self._ask_discard():
+            self.pick_var.set(self.on_screen)                 # the pulldown names the spec that is still on screen
             return
+        self.on_screen = self.pick_var.get()
         self.doc = copy.deepcopy(item[1]) if item else None
         self.path = item[0] if item else None
         self.dirty = False
@@ -383,6 +399,12 @@ class SpecDialog(tk.Toplevel):
                                        f"({os.path.basename(target)}). Replace it? (The old one is kept in the "
                                        "history folder.)", parent=self):
                 return
+        shipped = next((d for _l, p, d in self.items if p == self.path), None) if builtin else None
+        if shipped is not None and _same(shipped, doc):
+            self.dirty = False
+            self._say("Nothing was changed, so there is nothing to save.")
+            return
+        kept = os.path.exists(target)
         doc["edited"] = sp.now_iso()[:10]
         doc["edited_by"] = settings.WRITTEN_BY
         try:
@@ -397,7 +419,7 @@ class SpecDialog(tk.Toplevel):
         self.dirty = False
         self.refresh(select_path=path)
         self._say("✔ Saved as your own copy: FLUX uses it in place of the built-in one." if builtin else
-                  "✔ Saved; the previous version is in the history folder.")
+                  "✔ Saved; the previous version is in the history folder." if kept else "✔ Saved.")
 
     def new(self, model: str | None = None):
         if not self._ask_discard():
@@ -421,6 +443,7 @@ class SpecDialog(tk.Toplevel):
         self.match_var.set(", ".join(self.doc["matches_instrume"]))
         self.source_var.set(self.doc["source"])
         self._loading = False
+        self.on_screen = ""
         self.pick_var.set("")
         self.show_curve()
         self.edit_points()
@@ -428,6 +451,8 @@ class SpecDialog(tk.Toplevel):
                   + (f" (your camera says “{inst}”)" if inst else "") + ", then Save.")
 
     def import_file(self, path: str | None = None):
+        if not self._ask_discard():
+            return
         if path is None:
             path = filedialog.askopenfilename(parent=self, title="A SHOBS camera spec file",
                                               filetypes=[("SHOBS spec", "*.json")])
@@ -516,8 +541,9 @@ class PointsWindow(tk.Toplevel):
                   text="Two points at the same gain setting make a jump (a camera switching to high conversion gain): the "
                        "second applies from there up. Save in the Spec curves window keeps your changes."
                   ).pack(anchor="w", pady=(px(app, 6), 0))
-        ttk.Label(body, textvariable=dlg.msg_var, style="Card.TLabel", wraplength=px(app, 330), justify=tk.LEFT
-                  ).pack(anchor="w", pady=(px(app, 6), 0))
+        self.msg = ttk.Label(body, textvariable=dlg.msg_var, style=str(dlg.msg.cget("style")) or "Card.TLabel",
+                             wraplength=px(app, 330), justify=tk.LEFT)
+        self.msg.pack(anchor="w", pady=(px(app, 6), 0))
         bb = ttk.Frame(body, style="Card.TFrame")
         bb.pack(fill=tk.X, pady=(px(app, 8), 0))
         ttk.Button(bb, text="Add", command=dlg.add_point).pack(side=tk.LEFT)

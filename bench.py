@@ -1641,6 +1641,9 @@ def apply_to_profile(res: BenchResult, doc: dict | None, written_by: str, run_ke
                      "binning": s.get("binning") or 1, "set_temp_c": s.get("set_temp_c")},
             "values": {}, "per_channel": {}, "linearity": {},
         }
+        import instrument
+        cam = doc["camera"]
+        cam["sensor"], cam["type"] = instrument.saved_sensor(cam["instrume"], cam, s.get("binning"))
     else:
         doc = copy.deepcopy(doc)
     doc.setdefault("values", {})
