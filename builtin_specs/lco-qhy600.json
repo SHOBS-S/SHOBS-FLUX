@@ -29,12 +29,23 @@
         0.8,
         50000
       ]
+    ],
+    "dynamic_range_stops": [
+      [
+        0.7,
+        13.9
+      ],
+      [
+        0.8,
+        13.9
+      ]
     ]
   },
   "curve_notes": {
     "gain_setting": "LCO runs every camera at one setting; what FLUX shows as its gain setting is the e-/ADU LCO writes in the frame (0.7 to 0.8)",
     "read_noise_e": "LCO: 3.1 to 3.5 e- typical, the middle used; a frame's RDNOISE keyword has its own camera's (sq41: 3.15). Lab: 3.48",
-    "full_well_e": "lab: 50.0 ke-, reached where the 16-bit file is full (65,532 ADU). LCO's frames say SATURATE = 60000"
+    "full_well_e": "lab: 50.0 ke-, reached where the 16-bit file is full (65,532 ADU). LCO's frames say SATURATE = 60000",
+    "dynamic_range_stops": "worked out: log2(full well / read noise)"
   },
   "dark_current_curve": {
     "x": "sensor_temp_c",
@@ -173,5 +184,13 @@
       "at_temp_c": 5
     },
     "qe_peak": 0.8
+  },
+  "no_curve": {
+    "gain_e_per_adu": "LCO writes it in every frame: 0.7 to 0.8 e⁻ per ADU, one setting for all"
+  },
+  "one_value": {
+    "read_noise_e": "LCO: 3.1 to 3.5, the middle used",
+    "full_well_e": "measured in the lab, in LCO's mode",
+    "dynamic_range_stops": "worked out: full well ÷ read noise"
   }
 }

@@ -51,7 +51,7 @@ CDK1000 / Andor profile) in a picker or list that shows; the main window maximiz
 | `img/07-sky-night.png` | 7 | 1.1.0: 16 Nov 2026 MP UMa picked (thin cloud then dew): its four pictures and the dew ⚠. |
 | `img/08-profiles-page.png` | 8 | The ASI2600MC camera profile. |
 | `img/08-roll-back.png` | 8 | Roll back… on that profile, one earlier revision picked. |
-| `img/08-spec-curves.png` | 8 | Spec curves…, ZWO ASI2600MC, Gain curve. |
+| `img/08-spec-curves.png` | 8 | Spec curves, ZWO ASI2600MC, all plots (reshoot: new window in 1.4.0). |
 | `img/08-copy-for-tools.png` | 8 | Copy for AstroImageJ / EXOTIC / HOPS… on the 14" RC system profile. |
 | `img/09-history-page.png` | 9 | 14" RC system, Zero point at airmass 1 (green), All dates, an event date. |
 | `img/09-report-page.png` | 9 | One page of a shared-copy system report (rendered from the PDF). |

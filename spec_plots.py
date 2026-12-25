@@ -179,7 +179,56 @@ def draw(fig, spec: dict | None, points: dict, title: str | None = None) -> None
         draw_panel(ax, spec, points.get(key) or [], key, ylab, xlab, logy)
 
 
-def draw_panel(ax, spec, pts, key, ylab, xlab, logy, legend=True) -> None:
+def draw_all(fig, spec: dict | None, points: dict, panels) -> None:
+    """The Spec curves window: every curve of a spec at once (panels: (key, words, x label, log scale)), and its QE."""
+    fig.clear()
+    if spec is None:
+        return
+    gs = fig.add_gridspec(2, 3, wspace=0.3, hspace=0.42, left=0.065, right=0.985, top=0.93, bottom=0.085)
+    seen = {}
+    for i, (key, words, xlab, logy) in enumerate(panels):
+        ax = fig.add_subplot(gs[i // 3, i % 3])
+        draw_panel(ax, spec, points.get(key) or [], key, words, xlab, logy, legend=False, hints=False)
+        for h, lab in zip(*ax.get_legend_handles_labels()):
+            seen.setdefault(lab, h)
+    draw_qe(fig.add_subplot(gs[1, 2]), spec)
+    if len(seen) > 1:                                         # one legend for all: spec alone needs none
+        fig.legend(list(seen.values()), list(seen), loc="upper right", ncol=len(seen), fontsize=8.5, frameon=False)
+
+
+QE_COLORS = {"L": SPEC_LINE, "R": "#c62828", "G": "#2e7d32", "B": "#1565c0"}
+
+
+def draw_qe(ax, spec: dict | None) -> None:
+    rel = isinstance((spec or {}).get("qe_relative"), dict)
+    qe = (spec or {}).get("qe_relative") if rel else (spec or {}).get("qe")
+    curves = {c: qe[c] for c in QE_COLORS if isinstance((qe or {}).get(c), list) and qe[c]} if isinstance(qe, dict) else {}
+    if not curves:
+        _empty(ax, "Quantum efficiency", "no spec curve")
+        return
+    bp._style(ax)
+    for c, pts in curves.items():
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=QE_COLORS[c], linewidth=1.4, marker=".", ms=4)
+    ax.set_ylim(0, 105)
+    ax.set_xlabel("Wavelength (nm)", fontsize=8.5)
+    ax.set_ylabel("QE (% of the green peak)" if rel else "Quantum efficiency (%)", fontsize=8.5)
+
+
+def _empty(ax, title: str, words: str, big: str = "") -> None:
+    """A panel with words where a curve would be; big: the one number a camera with one setting has."""
+    import textwrap
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for side in ax.spines.values():
+        side.set_color("#dfe5ea")
+    ax.text(0.5, 0.9, title, transform=ax.transAxes, ha="center", va="top", color=bp.INK, fontsize=9)
+    if big:
+        ax.text(0.5, 0.52, big, transform=ax.transAxes, ha="center", va="center", color=SPEC_LINE, fontsize=19)
+    ax.text(0.5, 0.3 if big else 0.5, "\n".join(textwrap.wrap(words, 36)), transform=ax.transAxes, ha="center", va="center",
+            color=bp.HINT, fontsize=8.5)
+
+
+def draw_panel(ax, spec, pts, key, ylab, xlab, logy, legend=True, hints=True) -> None:
     curve = spec_points(spec, key)
     if key == "dark":       # 1.3.0 (FLUX-15): the temperature axis in the Temperatures choice (data stay °C)
         import display
@@ -187,6 +236,15 @@ def draw_panel(ax, spec, pts, key, ylab, xlab, logy, legend=True) -> None:
             curve = [(display.temp_value(x), y) for x, y in curve]
             pts = [dict(p, x=display.temp_value(p["x"])) for p in pts]
             xlab = xlab.replace("°C", "°F")
+    if not pts and not hints:
+        name, _, unit = ylab.rstrip(")").partition(" (")
+        if not curve:
+            _empty(ax, name, str(((spec or {}).get("no_curve") or {}).get(key) or "no spec curve"))
+            return
+        if key != "dark" and len({y for _x, y in curve}) == 1:              # one setting: a number, not a flat line
+            _empty(ax, name, str(((spec or {}).get("one_value") or {}).get(key) or "the same at every setting"),
+                   f"{curve[0][1]:,.6g} {unit}")
+            return
     if not curve and not pts:
         ax.set_axis_off()
         ax.text(0.5, 0.5, f"{ylab}\nno spec curve, nothing measured yet", transform=ax.transAxes, ha="center",
@@ -218,13 +276,13 @@ def draw_panel(ax, spec, pts, key, ylab, xlab, logy, legend=True) -> None:
                        label=f"{words[kind]}: at most" if not firm else None, **st)
     if logy and (curve or pts):
         ys = [p[1] for p in curve] + [p["y"] for p in pts]
-        if all(y > 0 for y in ys):
+        if all(y > 0 for y in ys) and (hints or max(ys) >= 5 * min(ys)):      # a short range reads better plain
             ax.set_yscale("log")
     ax.set_xlabel(xlab, fontsize=8.5)
     ax.set_ylabel(ylab, fontsize=8.5)
     if not curve:
         ax.text(0.5, 0.92, "no spec curve", transform=ax.transAxes, ha="center", va="top", color=bp.HINT, fontsize=8)
-    if not pts and curve:
+    if not pts and curve and hints:
         ax.text(0.5, 0.08, "nothing measured yet", transform=ax.transAxes, ha="center", va="bottom", color=bp.HINT,
                 fontsize=8)
     if legend and (curve or pts):
@@ -233,7 +291,8 @@ def draw_panel(ax, spec, pts, key, ylab, xlab, logy, legend=True) -> None:
         lo = min([p["x"] for p in pts] + [curve[0][0]])
         hi = max([p["x"] for p in pts] + [curve[-1][0]])
         ax.set_xlim(lo - 2, hi + 2)
-    if key != "dark":
+    xs = [p[0] for p in curve] + [p["x"] for p in pts]
+    if key != "dark" and max(xs) - min(xs) >= 3:              # LCO's settings are 0.7 to 0.8: no whole number there
         ax.xaxis.set_major_locator(_int_locator())
 
 

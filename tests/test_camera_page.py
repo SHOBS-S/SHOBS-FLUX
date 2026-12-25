@@ -135,13 +135,33 @@ class TestCameraPage(TempData):
         dlg = app.spec_dialog
         dlg.refresh(select_instrume="ZWO ASI2600MC Pro")
         self.assertTrue(any("built in" in lab for lab, _p, _d in dlg.items))
+        for lab, _p, d in dlg.items:                         # every camera: five curves and the QE, all at once
+            dlg.pick_var.set(lab)
+            dlg.choose()
+            self.assertEqual(len(dlg.fig.axes), 6, lab)
+            words = " ".join(t.get_text() for ax in dlg.fig.axes for t in ax.texts)
+            if d["spec_id"] == "lco-qhy600":
+                self.assertIn("3.3 e⁻", words)
+                self.assertIn("50,000 e⁻", words)
+                self.assertIn("LCO writes it", words)
+            else:
+                self.assertNotIn("no spec curve", words)
+        dlg.refresh(select_instrume="ZWO ASI2600MC Pro")
         # change a built-in curve: saved as the user's own copy
         dlg.curve_var.set(spec_editor.CURVES[4][1])
-        dlg.show_curve()
-        n = len(dlg.tree.get_children())
+        dlg.edit_points()
+        ed = dlg.editor
+        dlg.edit_points()
+        self.assertIs(dlg.editor, ed)                        # one window, not two
+        n = len(ed.tree.get_children())
         self.assertGreater(n, 5)
         dlg.add_point(-25.0, 0.00006)
-        self.assertEqual(len(dlg.tree.get_children()), n + 1)
+        self.assertEqual(len(ed.tree.get_children()), n + 1)
+        ed.tree.selection_set("0")
+        dlg.update()
+        dlg.y_var.set("0.00007")
+        dlg.change_point()
+        self.assertEqual(dlg._points()[0][1], 0.00007)
         dlg.save()
         self.assertIn("own copy", dlg.msg_var.get())
         mine = sp.list_profiles("specs")
@@ -157,7 +177,11 @@ class TestCameraPage(TempData):
         dlg.export_file(out)
         with open(out, encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["format"], sp.SPEC_FORMAT)
+        ed.destroy()
+        dlg.delete_point()                                   # with Edit points… closed: words, no crash
+        self.assertIn("Pick a point", dlg.msg_var.get())
         dlg.new("Test Cam X (IMX000)")
+        self.assertTrue(dlg.editor.winfo_exists())           # a new spec needs its numbers typed
         dlg.curve_var.set(spec_editor.CURVES[0][1])
         dlg.show_curve()
         dlg.add_point(0, 1.0)

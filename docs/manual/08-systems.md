@@ -150,10 +150,12 @@ the sensor temperature, as their charts show them. SHOBS-FLUX uses them for valu
 *spec* tag), and draws them under your measured points (**Against the spec** on a bench run).
 
 Press **Spec curves** under TOOLS in the sidebar. The window lists your spec files and the ones SHOBS-FLUX comes with (ZWO ASI2600MC and
-ASI2600MM Pro, LCO's QHY600 cameras, and the Andor iKon-L 936 BV). Pick a
-**Spec**, then a **Curve**: its points show in a list and a plot, with what you have measured on it.
+ASI2600MM Pro, LCO's QHY600 cameras, and the Andor iKon-L 936 BV). Pick a **Spec**, and everything it holds shows at once:
+gain, read noise, full well, dynamic range, dark current and quantum efficiency (QE), with what you have measured on it.
+A camera that runs at one setting (LCO's, the Andor) has one number where the others have a curve.
 
-- **Add**, **Change** or **Delete** a point by hand (from the maker's chart), then press **Save**. A built-in spec you change is
+- **Edit points…** opens the numbers behind the curves: pick a curve, then **Add**, **Change** or **Delete** a point by hand
+  (from the maker's chart). Press **Save** in the Spec curves window to keep them. A built-in spec you change is
   saved as **your own copy**, which SHOBS-FLUX then uses in its place.
   A copy that says the same as the built-in one is not listed twice.
 - **New…** starts a spec for a camera SHOBS-FLUX does not know. When a spec arrives after a camera's profile was made,
@@ -166,7 +168,7 @@ ASI2600MM Pro, LCO's QHY600 cameras, and the Andor iKon-L 936 BV). Pick a
 - Two points at the same gain setting make a **jump**: a camera switching to its high-conversion-gain mode (the
   second applies from that setting up).
 
-![The Spec curves window: the gain curve of the ASI2600MC with the measured points on it](img/08-spec-curves.png)
+![The Spec curves window: all the curves of the ASI2600MC, with the measured points on them](img/08-spec-curves.png)
 
 ## What is in a profile
 

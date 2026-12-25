@@ -4,11 +4,12 @@ A spec file (format v1, ~/.shobs/specs/<model>.json) holds what the maker's char
 (gain in e⁻/ADU, read noise, full well, dynamic range) and the dark current against the sensor temperature. FLUX
 uses it for values nothing has measured yet ('spec' in the source column) and draws it under the measured points.
 
-The dialog lists your spec files and the ones FLUX ships with. Pick a curve, and its points show in a list and a
-plot (with what you measured on it); add, change or delete points by hand, then Save. A built-in spec you change is
-saved as your own copy, which FLUX then uses in its place. Import… takes a spec file someone shares (it is checked
-first); Export… writes the one on screen to a file to share. Two points at the same gain setting make a jump (a
-camera switching to its high-conversion-gain mode): the second one applies from that setting up."""
+The dialog lists your spec files and the ones FLUX ships with, and draws everything the picked one holds at once: the five
+curves and the QE, with what you measured on them (1.4.0, John 24 Dec 2026). Edit points… opens the numbers behind one
+curve to add, change or delete by hand; then Save. A built-in spec you change is saved as your own copy, which FLUX then
+uses in its place. Import… takes a spec file someone shares (it is checked first); Export… writes the one on screen to a
+file to share. Two points at the same gain setting make a jump (a camera switching to its high-conversion-gain mode): the
+second one applies from that setting up."""
 from __future__ import annotations
 
 import copy
@@ -153,6 +154,7 @@ class SpecDialog(tk.Toplevel):
         self.pick = ttk.Combobox(top, textvariable=self.pick_var, state="readonly", width=52)
         self.pick.pack(side=tk.LEFT, padx=px(app, 8))
         self.pick.bind("<<ComboboxSelected>>", lambda _e: self.choose())
+        ttk.Button(top, text="Edit points…", command=self.edit_points).pack(side=tk.LEFT, padx=(0, px(app, 6)))
         ttk.Button(top, text="New…", command=self.new).pack(side=tk.LEFT)
         ttk.Button(top, text="Import…", command=self.import_file).pack(side=tk.LEFT, padx=(px(app, 6), 0))
         ttk.Button(top, text="Export…", command=self.export_file).pack(side=tk.LEFT, padx=(px(app, 6), 0))
@@ -172,65 +174,31 @@ class SpecDialog(tk.Toplevel):
             if hint:
                 ttk.Label(meta, text=hint, style="Hint.TLabel").grid(row=i, column=2, sticky="w")
 
-        crow = ttk.Frame(body, style="Card.TFrame")
-        crow.pack(fill=tk.X, pady=(px(app, 8), 0))
-        ttk.Label(crow, text="Curve", style="Card.TLabel").pack(side=tk.LEFT)
-        self.curve_var = tk.StringVar(value=CURVES[0][1])
-        self.curve = ttk.Combobox(crow, textvariable=self.curve_var, state="readonly", width=44,
-                                  values=[w for _k, w, *_r in CURVES])
-        self.curve.pack(side=tk.LEFT, padx=px(app, 8))
-        self.curve.bind("<<ComboboxSelected>>", lambda _e: self.show_curve())
-
-        pane = ttk.Frame(body, style="Card.TFrame")
-        pane.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
-        left = ttk.Frame(pane, style="Card.TFrame")
-        left.pack(side=tk.LEFT, fill=tk.Y)
-        tw = ttk.Frame(left, style="Card.TFrame")
-        tw.pack(fill=tk.BOTH, expand=True)
-        self.tree = ttk.Treeview(tw, columns=("x", "y"), show="headings", height=12, selectmode="browse")
-        self.tree.heading("x", text="Gain setting")
-        self.tree.heading("y", text="Value")
-        self.tree.column("x", width=px(app, 110), anchor="e")
-        self.tree.column("y", width=px(app, 110), anchor="e")
-        sb = ttk.Scrollbar(tw, orient=tk.VERTICAL, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=sb.set)
-        sb.pack(side=tk.RIGHT, fill=tk.Y)
-        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._fill_entries())
-        ed = ttk.Frame(left, style="Card.TFrame")
-        ed.pack(fill=tk.X, pady=(px(app, 6), 0))
+        self.curve_var = tk.StringVar(value=CURVES[0][1])           # the curve Edit points… has open
         self.x_var, self.y_var = tk.StringVar(), tk.StringVar()
-        self.x_label = ttk.Label(ed, text="Gain setting", style="Card.TLabel")
-        self.x_label.grid(row=0, column=0, sticky="w")
-        ttk.Entry(ed, textvariable=self.x_var, width=10).grid(row=0, column=1, padx=px(app, 4))
-        self.y_label = ttk.Label(ed, text="Value", style="Card.TLabel")
-        self.y_label.grid(row=1, column=0, sticky="w")
-        ttk.Entry(ed, textvariable=self.y_var, width=10).grid(row=1, column=1, padx=px(app, 4), pady=px(app, 2))
-        bb = ttk.Frame(left, style="Card.TFrame")
-        bb.pack(fill=tk.X, pady=(px(app, 4), 0))
-        ttk.Button(bb, text="Add", command=self.add_point).pack(side=tk.LEFT)
-        ttk.Button(bb, text="Change", command=self.change_point).pack(side=tk.LEFT, padx=(px(app, 4), 0))
-        ttk.Button(bb, text="Delete", command=self.delete_point).pack(side=tk.LEFT, padx=(px(app, 4), 0))
-        hint = ttk.Label(left, style="Hint.TLabel", wraplength=px(app, 250), justify=tk.LEFT,
-                         text="Two points at the same gain setting make a jump (a camera switching to high "
-                              "conversion gain): the second applies from there up.")
-        hint.pack(anchor="w", pady=(px(app, 6), 0))
-
+        self.editor = None
+        self.msg_var = tk.StringVar()
         from matplotlib.figure import Figure
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-        self.fig = Figure(figsize=(5.6, 3.8), dpi=100)
-        self.canvas = FigureCanvasTkAgg(self.fig, master=pane)
-        self.canvas.get_tk_widget().pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(px(app, 12), 0))
+        self.fig = Figure(figsize=(11, 6), dpi=100)
+        self.canvas = FigureCanvasTkAgg(self.fig, master=body)
 
         btns = ttk.Frame(body, style="Card.TFrame")
-        btns.pack(fill=tk.X, pady=(px(app, 10), 0))
-        self.msg_var = tk.StringVar()
+        btns.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(app, 10), 0))
+        w = self.canvas.get_tk_widget()
+        w.configure(width=px(app, 500), height=px(app, 300))           # the window's own size decides
+        w.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
         self.msg = ttk.Label(btns, textvariable=self.msg_var, style="Card.TLabel")
         self.msg.pack(side=tk.LEFT)
         ttk.Button(btns, text="Close", command=self.close).pack(side=tk.RIGHT)
         self.save_btn = style.green_button(btns, "Save", self.save)
         self.save_btn.pack(side=tk.RIGHT, padx=(0, px(app, 8)))
         self.protocol("WM_DELETE_WINDOW", self.close)
+        wide = min(px(app, 1240), int(self.winfo_screenwidth() * 0.95))
+        high = min(px(app, 820), int(self.winfo_screenheight() * 0.86))
+        self.geometry(f"{wide}x{high}+{max(0, (self.winfo_screenwidth() - wide) // 2)}"
+                      f"+{max(0, (self.winfo_screenheight() - high) // 3)}")
+        self.minsize(min(wide, px(app, 860)), min(high, px(app, 560)))
         self.refresh(select_instrume=select_instrume)
 
     # ---- the list
@@ -299,32 +267,31 @@ class SpecDialog(tk.Toplevel):
         return CURVE_BY_WORD.get(self.curve_var.get(), CURVE_BY_WORD[CURVES[0][1]])
 
     def show_curve(self):
-        key, xl, unit, _pos = self.curve_key
-        self.tree.heading("x", text="°C" if key == "dark" else xl)
-        self.tree.heading("y", text=unit)
-        self.x_label.configure(text=xl)
-        self.y_label.configure(text=unit)
-        self.tree.delete(*self.tree.get_children())
-        if self.doc is not None:
-            for i, (x, y) in enumerate(get_points(self.doc, key)):
-                self.tree.insert("", "end", iid=str(i), values=(f"{x:g}", f"{y:g}"))
+        """The plots, and the numbers in Edit points… when it is open."""
+        ed = self.editor
+        if ed is not None and ed.winfo_exists():
+            ed.fill()
         self.draw()
+
+    def edit_points(self):
+        """The window with one curve's numbers."""
+        if self.doc is None:
+            self._say("⚠ Pick or make a spec first (New…).")
+            return
+        if self.editor is not None and self.editor.winfo_exists():
+            self.editor.lift()
+        else:
+            self.editor = PointsWindow(self)
 
     def draw(self):
         import spec_plots
-        key, xl, unit, pos = self.curve_key
-        self.fig.clear()
-        ax = self.fig.add_subplot(111)
-        pts = []
+        got = {}
         if self.doc is not None:
             try:
                 got = spec_plots.gather(self.doc, (self.doc.get("matches_instrume") or [None])[0])
-                pts = got.get("dark" if key == "dark" else key, []) if key != "dynamic_range_stops" else []
             except Exception:
-                pts = []
-        word = next(w for k, w, *_r in CURVES if k == key)
-        spec_plots.draw_panel(ax, self.doc, pts, key, word.split(" by ")[0], xl, pos)
-        self.fig.subplots_adjust(left=0.16, right=0.97, top=0.95, bottom=0.14)
+                got = {}
+        spec_plots.draw_all(self.fig, self.doc, got, [(k, w.split(" by ")[0], xl, pos) for k, w, xl, _u, pos in CURVES])
         self.canvas.draw_idle()
 
     def _points(self) -> list:
@@ -351,8 +318,12 @@ class SpecDialog(tk.Toplevel):
         self.dirty = True
         self.show_curve()
 
+    def _selected(self) -> tuple:
+        ed = self.editor
+        return ed.tree.selection() if ed is not None and ed.winfo_exists() else ()
+
     def _fill_entries(self):
-        sel = self.tree.selection()
+        sel = self._selected()
         if sel:
             x, y = self._points()[int(sel[0])]
             self.x_var.set(f"{x:g}")
@@ -371,7 +342,7 @@ class SpecDialog(tk.Toplevel):
         self._say(f"Added {x:g}, {y:g}: not saved yet.")
 
     def change_point(self):
-        sel = self.tree.selection()
+        sel = self._selected()
         if not sel or self.doc is None:
             self._say("⚠ Pick a point in the list first.")
             return
@@ -384,7 +355,7 @@ class SpecDialog(tk.Toplevel):
         self._say("Changed: not saved yet.")
 
     def delete_point(self):
-        sel = self.tree.selection()
+        sel = self._selected()
         if not sel or self.doc is None:
             self._say("⚠ Pick a point in the list first.")
             return
@@ -452,6 +423,7 @@ class SpecDialog(tk.Toplevel):
         self._loading = False
         self.pick_var.set("")
         self.show_curve()
+        self.edit_points()
         self._say("New spec: add points curve by curve, check the cameras it fits"
                   + (f" (your camera says “{inst}”)" if inst else "") + ", then Save.")
 
@@ -505,3 +477,62 @@ class SpecDialog(tk.Toplevel):
     def close(self):
         if self._ask_discard():
             self.destroy()
+
+
+class PointsWindow(tk.Toplevel):
+    """Edit points…: one curve's numbers in a list, to add, change or delete. The plots behind follow at once; the spec
+    window's Save writes them."""
+
+    def __init__(self, dlg: SpecDialog):
+        super().__init__(dlg)
+        self.dlg, app = dlg, dlg.app
+        self.title("Edit points")
+        self.configure(bg=style.CARD)
+        self.transient(dlg)
+        body = ttk.Frame(self, style="Card.TFrame", padding=px(app, 14))
+        body.pack(fill=tk.BOTH, expand=True)
+        box = ttk.Combobox(body, textvariable=dlg.curve_var, state="readonly", width=46, values=[w for _k, w, *_r in CURVES])
+        box.pack(fill=tk.X)
+        box.bind("<<ComboboxSelected>>", lambda _e: self.fill())
+        tw = ttk.Frame(body, style="Card.TFrame")
+        tw.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
+        self.tree = ttk.Treeview(tw, columns=("x", "y"), show="headings", height=12, selectmode="browse")
+        for c in ("x", "y"):
+            self.tree.column(c, width=px(app, 160), anchor="e")
+        sb = ttk.Scrollbar(tw, orient=tk.VERTICAL, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side=tk.RIGHT, fill=tk.Y)
+        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: dlg._fill_entries())
+        ed = ttk.Frame(body, style="Card.TFrame")
+        ed.pack(fill=tk.X, pady=(px(app, 6), 0))
+        self.x_label = ttk.Label(ed, style="Card.TLabel")
+        self.x_label.grid(row=0, column=0, sticky="w")
+        ttk.Entry(ed, textvariable=dlg.x_var, width=10).grid(row=0, column=1, padx=px(app, 4))
+        self.y_label = ttk.Label(ed, style="Card.TLabel")
+        self.y_label.grid(row=1, column=0, sticky="w")
+        ttk.Entry(ed, textvariable=dlg.y_var, width=10).grid(row=1, column=1, padx=px(app, 4), pady=px(app, 2))
+        ttk.Label(body, style="Hint.TLabel", wraplength=px(app, 330), justify=tk.LEFT,
+                  text="Two points at the same gain setting make a jump (a camera switching to high conversion gain): the "
+                       "second applies from there up. Save in the Spec curves window keeps your changes."
+                  ).pack(anchor="w", pady=(px(app, 6), 0))
+        ttk.Label(body, textvariable=dlg.msg_var, style="Card.TLabel", wraplength=px(app, 330), justify=tk.LEFT
+                  ).pack(anchor="w", pady=(px(app, 6), 0))
+        bb = ttk.Frame(body, style="Card.TFrame")
+        bb.pack(fill=tk.X, pady=(px(app, 8), 0))
+        ttk.Button(bb, text="Add", command=dlg.add_point).pack(side=tk.LEFT)
+        ttk.Button(bb, text="Change", command=dlg.change_point).pack(side=tk.LEFT, padx=(px(app, 4), 0))
+        ttk.Button(bb, text="Delete", command=dlg.delete_point).pack(side=tk.LEFT, padx=(px(app, 4), 0))
+        ttk.Button(bb, text="Close", command=self.destroy).pack(side=tk.RIGHT, padx=(px(app, 24), 0))
+        self.fill()
+
+    def fill(self):
+        dlg = self.dlg
+        key, xl, unit, _pos = dlg.curve_key
+        self.tree.heading("x", text="°C" if key == "dark" else xl)
+        self.tree.heading("y", text=unit)
+        self.x_label.configure(text=xl)
+        self.y_label.configure(text=unit)
+        self.tree.delete(*self.tree.get_children())
+        for i, (x, y) in enumerate(dlg._points()):
+            self.tree.insert("", "end", iid=str(i), values=(f"{x:g}", f"{y:g}"))

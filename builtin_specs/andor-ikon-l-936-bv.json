@@ -34,13 +34,24 @@
         4,
         100000
       ]
+    ],
+    "dynamic_range_stops": [
+      [
+        1,
+        13.9
+      ],
+      [
+        4,
+        13.9
+      ]
     ]
   },
   "curve_notes": {
     "gain_setting": "the pre-amp setting (1, 2, 4)",
     "read_noise_e": "typical at 1 MHz, High Sensitivity; 10 at most. The 2020 sheet says 7.0. Other speeds: 2.9 at 50 kHz, 11.8 at 3 MHz",
     "full_well_e": "typical; at least 60,000. The file can fill before the pixel does at the higher pre-amp settings",
-    "gain_e_per_adu": "the 2009 sheet gives 4.2, 2.3 and 1.2 e-/ADU for the three pre-amp settings without saying for which speed, so no curve here: each camera has its own test sheet, or measure it"
+    "gain_e_per_adu": "the 2009 sheet gives 4.2, 2.3 and 1.2 e-/ADU for the three pre-amp settings without saying for which speed, so no curve here: each camera has its own test sheet, or measure it",
+    "dynamic_range_stops": "worked out: log2(full well / read noise)"
   },
   "dark_current_curve": {
     "x": "sensor_temp_c",
@@ -155,5 +166,13 @@
       "at_temp_c": -70
     },
     "qe_peak": 0.97
+  },
+  "no_curve": {
+    "gain_e_per_adu": "Andor gives each camera its own on its test sheet; flats measure it"
+  },
+  "one_value": {
+    "read_noise_e": "typical at 1 MHz, High Sensitivity; 10 at most",
+    "full_well_e": "typical; at least 60,000",
+    "dynamic_range_stops": "worked out: full well ÷ read noise"
   }
 }
