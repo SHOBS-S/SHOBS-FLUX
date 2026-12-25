@@ -160,6 +160,10 @@ class AddPage:
         ignore = self.show_older or self.show_ignored
         return width >= px(self.app, WIDE_OLDER if ignore else WIDE)
 
+    def _is_tight(self, wide: bool) -> bool:
+        """Narrow, and the Ignore column needs its room: the frames are a number under their heading."""
+        return not wide and (self.show_older or self.show_ignored)
+
     # ---- a folder of lights
     def _lights_panel(self, parent):
         app = self.app
@@ -316,13 +320,15 @@ class AddPage:
         self.buttons, self.line_btns = {}, {}
         body = li.body
         body.columnconfigure(4, weight=1)
+        tight = self._is_tight(self._is_wide(li.canvas.winfo_width()))
+        heads = ["System", "Nights", "", "", "Frames" if tight else "", "", ""]
         row = 0
         if self._loading:
             li.label(body, "Looking at your nights…", style="Section.TLabel").grid(row=0, column=0, columnspan=7, sticky="w",
                                                                                   pady=s(20))
             row = 1
         elif new:
-            li.head(0, ["System", "Nights", "", "", "", "", ""])
+            li.head(0, heads)
             row = self._lines(new, 1)
         elif not self.error:
             card = tk.Frame(body, bg="#eef4f7")
@@ -343,7 +349,7 @@ class AddPage:
             if self.show_older:
                 li.label(body, "Shot over a month ago, only reduced again, or put on Not now.", style="Hint.TLabel").grid(
                     row=row, column=0, columnspan=7, sticky="w", pady=(0, s(4)))
-                li.head(row + 1, ["System", "Nights", "", "", "", "", ""])
+                li.head(row + 1, heads)
                 row = self._lines(old, row + 2)
         self.ignored_btn = None
         if gone and not self._loading and (self.show_older or not old):
@@ -353,7 +359,7 @@ class AddPage:
             self.ignored_btn.grid(row=row, column=0, columnspan=7, sticky="w", pady=(s(16), s(6)))
             row += 1
             if self.show_ignored:
-                li.head(row, ["System", "Nights", "", "", "", "", ""])
+                li.head(row, heads)
                 row = self._lines(gone, row + 1)
         for path, why in self.bad:
             newer = why.startswith(onsky.NEWER_WORDS)
@@ -371,7 +377,7 @@ class AddPage:
         s = lambda n: px(app, n)
         aside = systems.load_aside()
         wide = self._wide = self._is_wide(li.canvas.winfo_width())     # narrow: the two buttons one above the other
-        tight = not wide and (self.show_older or self.show_ignored)     # the Ignore column needs its room
+        tight = self._is_tight(wide)
         body.columnconfigure(0, minsize=s(270) if wide else 0)
         body.columnconfigure(2, minsize=s(200) if wide else 0)
         for g in groups:
@@ -385,9 +391,11 @@ class AddPage:
             for i, n in enumerate(sorted(g.nights, key=lambda n: (n.night, n.target), reverse=True)):
                 pad = (s(9) if i == 0 else s(2), s(9) if i == k - 1 else s(2))
                 for c, t in enumerate((display.day(n.night), n.target, "No filter" if n.band == "CV" else n.band,
-                                       plural(n.frames, "frame") + (", reduced again" if n.again else "")), 1):
-                    li.label(body, t, 0 if c in (1, 3) else 0.2 if wide else 0.12 if tight else 0.16, style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
-                        row=row + i, column=c, sticky="nw", padx=(s(12), s(4)), pady=pad)
+                                       (str(n.frames) if tight else plural(n.frames, "frame"))
+                                       + (", reduced again" if n.again else "")), 1):
+                    li.label(body, t, 0 if c in (1, 3) else 0.2 if wide else 0.12 if tight else 0.16,
+                             style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
+                        row=row + i, column=c, sticky="nw", padx=(s(12), 0 if tight and c > 1 else s(4)), pady=pad)
                 body.rowconfigure(row + i, weight=0)
             if g.older:
                 for i, n in enumerate(sorted(g.nights, key=lambda n: (n.night, n.target), reverse=True)):
@@ -397,7 +405,7 @@ class AddPage:
                            pady=(s(7) if i == 0 else 0, s(7) if i == k - 1 else 0))
                     self.line_btns[n.path] = b
             right = ttk.Frame(body, style="Card.TFrame")
-            right.grid(row=row, column=6, rowspan=k, sticky="ne", padx=(s(8), s(12)), pady=s(7))
+            right.grid(row=row, column=6, rowspan=k, sticky="ne", padx=(0, s(4)) if tight else (s(8), s(12)), pady=s(7))
             if g.ignored:
                 every = ttk.Button(right, text="Put all back", command=lambda g=g: self.ignore(g.nights, g))
                 if k > 1:

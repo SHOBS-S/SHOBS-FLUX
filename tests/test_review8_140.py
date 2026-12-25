@@ -72,6 +72,26 @@ class TestProfiles(TempData):
             self.assertEqual(instrument.refill_saved("t"), [])
         self.assertEqual(self.folder(), was)
 
+    def test_stray_copies_are_neither_learned_nor_shown(self):
+        import systems
+        cam = before_the_spec()
+        self.put(cam)
+        for word in (" - Copy", "_backup"):
+            self.put(dict(copy.deepcopy(cam), values=dict(cam["values"], gain_e_per_adu=sp.record(9.99, "e-/ADU", "estimate"))),
+                     cam["profile_id"] + word)
+        doc = {"format": sp.SYSTEM_FORMAT, "format_version": sp.FORMAT_VERSION, "profile_id": "real", "camera_profile": cam["profile_id"],
+               "telescope": {"name": "14 RC", "focal_mm": 2900.0, "aperture_mm": 356.0}, "revision": 1,
+               "learning": {"rules": "old"}, "bands": {}}
+        for name in ("real", "real - Copy", "real_backup"):
+            sp.write_json(os.path.join(sp.sub_dir("systems"), name + ".json"), doc)
+        self.assertEqual([os.path.basename(p) for p in instrument.own_profiles("systems")], ["real.json"])
+        with mock.patch.object(history, "_onsky_profile", return_value=True):
+            self.assertEqual([os.path.basename(p) for p in history.relearn_needed()], ["real.json"])
+        got = systems.build([])
+        settings = [st for s in got for st in s.settings]
+        self.assertEqual({os.path.basename(st.camera_path) for st in settings if st.camera_path}, {cam["profile_id"] + ".json"})
+        self.assertEqual({os.path.basename(st.system_path) for st in settings if st.system_path}, {"real.json"})
+
     def test_a_binned_andor_without_its_sensor_finds_the_spec(self):
         self.andor(1.0, "DZ936N-BV", 2048)
         doc = learn.new_camera_doc(key(ANDOR, 1.0, 2, pixel_um=13.5))
@@ -209,6 +229,8 @@ class TestWindows(TestPages):
     def test_the_older_nights_fit_and_gray_out(self):
         for i in (4, 5, 6):
             log(night=f"2025-07-0{i}", seed=i, target="TOI-3462.01", written="2026-11-05T10:00:00-05:00")
+        for i in range(8):                                                  # no filter, and enough nights for the scroll bar
+            log(night=f"2025-05-1{i}", seed=i, band="CV", mono=True, target="TOI-3462.01", written="2026-11-05T10:00:00-05:00")
         log(night="2026-11-28", seed=7)
         app = self.open()
         page = app.add_page

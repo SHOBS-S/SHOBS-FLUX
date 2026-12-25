@@ -26,6 +26,7 @@ import threading
 from dataclasses import dataclass, field
 
 import history
+import instrument
 import lco_header
 import onsky
 import shobs_profile as sp
@@ -653,7 +654,7 @@ def build(infos: list[dict], own: dict | None = None, skip=None) -> list[System]
 
     # the system profiles: with a focal length first, then the oldest first, so nothing changes its name after a save; a
     # second one at the same gain, offset and binning is a setting of its own
-    docs = [(p, _load(p)) for p in sp.list_profiles("systems")]
+    docs = [(p, _load(p)) for p in instrument.own_profiles("systems")]
     docs = [(p, d) for p, d in docs if d and d.get("format") == sp.SYSTEM_FORMAT]
     docs.sort(key=lambda t: (str(t[1].get("created") or ""), str(t[1].get("profile_id") or "")))
     docs.sort(key=lambda t: not sp._finite((t[1].get("telescope") or {}).get("focal_mm")))
@@ -723,7 +724,7 @@ def build(infos: list[dict], own: dict | None = None, skip=None) -> list[System]
     for n in sorted(waiting, key=lambda n: (n.night, n.target), reverse=True):
         home(n.camera, n.focal).waiting.append(n)
     # a camera profile belongs to every telescope with that camera; with none, it is an entry of its own
-    for path in sp.list_profiles("cameras"):
+    for path in instrument.own_profiles("cameras"):
         doc = _load(path)
         if not doc or doc.get("format") != sp.CAMERA_FORMAT:
             continue

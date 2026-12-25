@@ -1027,7 +1027,8 @@ def relearn_needed() -> list[str]:
     """The system profiles (paths) whose on-sky values were learned before RULES_VERSION (cheap: profiles only)."""
     out = []
     names = _onsky_names() if _lost_once else None
-    for path in sp.list_profiles("systems"):
+    import instrument
+    for path in instrument.own_profiles("systems"):           # never a stray copy: it would be saved over the real one
         try:
             doc = sp.load(path)
         except sp.ProfileError:

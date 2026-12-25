@@ -381,6 +381,21 @@ def _block(doc, key: str) -> dict:
     return got if isinstance(got, dict) else {}
 
 
+def own_profiles(kind: str) -> list:
+    """sp.list_profiles without stray copies ("… - Copy.json", "…_backup.json"). A copy holds another file's profile_id, and
+    saving goes by that id, so anything read from a copy and saved would overwrite the real profile. Every loop that saves
+    what it reads, or shows what can be saved, goes over these. A file that cannot be read stays in (its reader says so)."""
+    out = []
+    for path in sp.list_profiles(kind):
+        try:
+            pid = sp.load(path).get("profile_id")
+        except (sp.ProfileError, OSError, AttributeError):
+            pid = None
+        if not pid or os.path.normcase(f"{pid}.json") == os.path.normcase(os.path.basename(path)):
+            out.append(path)
+    return out
+
+
 def _full_width(camera: dict, binning) -> float | None:
     """The sensor's width in unbinned pixels, None when the profile does not say."""
     w = sp._finite(camera.get("width_px"))
@@ -513,17 +528,11 @@ def refill_saved(written_by: str, say=None) -> list:
     """refill_from_spec for every saved camera profile, each change a new revision. [profile id]; never raises: a damaged
     or locked file is left as it is (say(words) is told)."""
     out = []
-    for path in sp.list_profiles("cameras"):
+    for path in own_profiles("cameras"):
         folder, before = None, set()
         try:
             doc = sp.load(path)
-            if doc.get("format") != sp.CAMERA_FORMAT:
-                continue
-            # a stray copy ("… - Copy.json") holds another file's profile_id: saving it would overwrite that profile
-            own = sp.profile_path("cameras", doc.get("profile_id"), make=False)
-            if os.path.normcase(os.path.abspath(own)) != os.path.normcase(os.path.abspath(path)):
-                continue
-            if not refill_from_spec(doc):
+            if doc.get("format") != sp.CAMERA_FORMAT or not doc.get("profile_id") or not refill_from_spec(doc):
                 continue
             if not os.access(path, os.W_OK):
                 raise PermissionError("the file is read-only")
