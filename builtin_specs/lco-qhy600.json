@@ -1,0 +1,177 @@
+{
+  "format": "shobs-camera-spec",
+  "format_version": 1,
+  "spec_id": "lco-qhy600",
+  "model": "LCO QHY600 (IMX455, 0.4 m DeltaRho)",
+  "matches_instrume": [
+    "LCO QHY600"
+  ],
+  "source": "LCO's own numbers (lco.global DeltaRho 350 + QHY600 page; arXiv 2405.10408) and the lab test of a QHY600M Pro in the same mode, High Gain Mode at gain 0 (Alarcon et al. 2023, PASP, arXiv 2302.03700); QE points measured on its Figure 10, 24 Dec 2026",
+  "entered": "2026-12-24",
+  "curves": {
+    "x": "gain_setting",
+    "read_noise_e": [
+      [
+        0.7,
+        3.3
+      ],
+      [
+        0.8,
+        3.3
+      ]
+    ],
+    "full_well_e": [
+      [
+        0.7,
+        50000
+      ],
+      [
+        0.8,
+        50000
+      ]
+    ]
+  },
+  "curve_notes": {
+    "gain_setting": "LCO runs every camera at one setting; what FLUX shows as its gain setting is the e-/ADU LCO writes in the frame (0.7 to 0.8)",
+    "read_noise_e": "LCO: 3.1 to 3.5 e- typical, the middle used; a frame's RDNOISE keyword has its own camera's (sq41: 3.15). Lab: 3.48",
+    "full_well_e": "lab: 50.0 ke-, reached where the 16-bit file is full (65,532 ADU). LCO's frames say SATURATE = 60000"
+  },
+  "dark_current_curve": {
+    "x": "sensor_temp_c",
+    "unit": "e-/px/s",
+    "chart": "lab test, Table 2 (medians)",
+    "points": [
+      [
+        -10,
+        0.011
+      ],
+      [
+        -5,
+        0.014
+      ],
+      [
+        0,
+        0.018
+      ],
+      [
+        5,
+        0.025
+      ]
+    ],
+    "note": "LCO runs its cameras at 1 to 5 C"
+  },
+  "qe": {
+    "x": "wavelength_nm",
+    "unit": "percent, absolute",
+    "L": [
+      [
+        350,
+        21
+      ],
+      [
+        375,
+        41
+      ],
+      [
+        400,
+        63.7
+      ],
+      [
+        425,
+        74.2
+      ],
+      [
+        450,
+        77.1
+      ],
+      [
+        475,
+        80.1
+      ],
+      [
+        500,
+        79.8
+      ],
+      [
+        525,
+        77.5
+      ],
+      [
+        550,
+        72
+      ],
+      [
+        575,
+        66.3
+      ],
+      [
+        600,
+        60.4
+      ],
+      [
+        625,
+        54
+      ],
+      [
+        650,
+        48.2
+      ],
+      [
+        675,
+        43.2
+      ],
+      [
+        700,
+        36.7
+      ],
+      [
+        725,
+        31.7
+      ],
+      [
+        750,
+        27.4
+      ],
+      [
+        775,
+        22.7
+      ],
+      [
+        800,
+        19.4
+      ],
+      [
+        825,
+        15.8
+      ],
+      [
+        850,
+        13.7
+      ],
+      [
+        875,
+        11.9
+      ],
+      [
+        900,
+        8.8
+      ],
+      [
+        950,
+        5.1
+      ],
+      [
+        1000,
+        2.1
+      ]
+    ],
+    "note": "measured in the lab (about 2 % uncertain), the mono sensor with its window; multiply by the filter"
+  },
+  "points": {
+    "dark_current_e_per_px_s": {
+      "value": 0.025,
+      "at_temp_c": 5
+    },
+    "qe_peak": 0.8
+  }
+}

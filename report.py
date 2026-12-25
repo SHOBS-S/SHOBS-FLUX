@@ -260,7 +260,8 @@ def band_qe(spec: dict | None, band: str, cam: dict | None = None) -> dict | Non
 def camera_spec(cam: dict | None) -> dict | None:
     """The maker's spec for a camera profile's camera (the user's specs folder first, then the built-in ones)."""
     inst = ((cam or {}).get("camera") or {}).get("instrume")
-    return sp.find_spec(inst, (BUILTIN_SPECS,)) if inst else None
+    import instrument
+    return instrument.find_spec(inst, (cam or {}).get("camera")) if inst else None
 
 
 def optics_values(doc: dict, cam: dict | None, overrides: dict | None = None, spec=_FIND,
@@ -381,7 +382,7 @@ def gather(system_path: str, prefs: dict | None = None, event: str = "", optics_
         cam_path = None
     camera = (cam or {}).get("camera") or {}
     mode = (cam or {}).get("mode") or {}
-    spec = sp.find_spec(camera.get("instrume"), (BUILTIN_SPECS,)) if camera.get("instrume") else None
+    spec = camera_spec(cam)
     gain_set = mode.get("gain_setting")
 
     cam_rows = []

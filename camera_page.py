@@ -591,7 +591,7 @@ class CameraPage:
             setup = (cur.setup if cur is not None else None) or (self.res.setup if self.res else None) or \
                 (self.dres.setup if self.dres else {})
             inst = setup.get("instrume") or (self.app.prefs.get("header_answers") or {}).get("INSTRUME")
-            spec = sp.find_spec(inst, (instrument.BUILTIN_SPECS,))
+            spec = instrument.find_spec(inst)
             spec_plots.draw(self.fig, spec, spec_plots.gather(spec, inst, self.res, self.dres))
         elif self.kind == "dark":
             import dark_plots

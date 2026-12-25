@@ -244,8 +244,10 @@ class SpecDialog(tk.Toplevel):
                         None)
         if pick is None and select_instrume:
             want = sp.slug(select_instrume)
-            pick = next((lab for lab, _p, d in self.items
-                         if any(sp.slug(m) == want for m in d.get("matches_instrume") or [])), None)
+            import instrument
+            found = (instrument.find_spec(select_instrume) or {}).get("spec_id")
+            pick = next((lab for lab, _p, d in self.items if (found and d.get("spec_id") == found) or
+                         any(sp.slug(m) == want for m in d.get("matches_instrume") or [])), None)
         if pick is None and labels:
             pick = self.pick_var.get() if self.pick_var.get() in labels else labels[0]
         self.pick_var.set(pick or "")

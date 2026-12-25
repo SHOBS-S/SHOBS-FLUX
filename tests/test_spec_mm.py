@@ -52,10 +52,10 @@ class TestMono(TempData):
         src = os.path.join(instrument.BUILTIN_SPECS, "zwo-asi2600mc.json")
         mine = sp.profile_path("specs", "zwo-asi2600mc")
         shutil.copyfile(src, mine)
-        self.assertEqual([x[0] for x in spec_editor.list_specs()],
+        self.assertEqual([x[0] for x in spec_editor.list_specs() if "2600" in x[0]],
                          ["ZWO ASI2600MC (IMX571) (built in)", "ZWO ASI2600MM Pro (IMX571) (built in)"])
         doc = sp.load(mine)
         doc["curves"]["gain_e_per_adu"][0][1] = 0.8
         sp.write_json(mine, doc)
-        self.assertEqual([x[0] for x in spec_editor.list_specs()][:2],
+        self.assertEqual([x[0] for x in spec_editor.list_specs() if "2600MC" in x[0]],
                          ["ZWO ASI2600MC (IMX571) (yours)", "ZWO ASI2600MC (IMX571) (built in; your copy is used)"])

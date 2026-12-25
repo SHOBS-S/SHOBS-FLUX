@@ -133,6 +133,7 @@ class TestCameraPage(TempData):
         app = self.app
         app.spec_curves()
         dlg = app.spec_dialog
+        dlg.refresh(select_instrume="ZWO ASI2600MC Pro")
         self.assertTrue(any("built in" in lab for lab, _p, _d in dlg.items))
         # change a built-in curve: saved as the user's own copy
         dlg.curve_var.set(spec_editor.CURVES[4][1])

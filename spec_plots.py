@@ -71,6 +71,7 @@ def gather(spec: dict | None, instrume=None, bench_res=None, dark_res=None) -> d
     """{panel key: [point]}; a point = {x, y, sigma, kind ('saved' / 'run' / 'earlier'), label, upper}."""
     out = {k: [] for k, *_ in PANELS}
     steps = {}                                 # profile id → its file ADU step (16: 12-bit camera)
+    import instrument
     names = _matches(spec, instrume)
     ids = []
     for path in sp.list_profiles("cameras"):
@@ -81,7 +82,8 @@ def gather(spec: dict | None, instrume=None, bench_res=None, dark_res=None) -> d
         if doc.get("format") != sp.CAMERA_FORMAT:
             continue
         cam = doc.get("camera") or {}
-        if names and sp.slug(cam.get("instrume")) not in names:
+        if names and sp.slug(cam.get("instrume")) not in names and (spec or {}).get("spec_id") != (
+                instrument.find_spec(cam.get("instrume"), cam) or {}).get("spec_id", ""):
             continue
         pid = str(doc.get("profile_id") or "")
         ids.append(pid)

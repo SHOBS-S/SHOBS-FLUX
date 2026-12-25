@@ -15,6 +15,7 @@ import shobs_profile as sp
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 BUILTIN_SPECS = os.path.join(APP_DIR, "builtin_specs")
+_LCO_QHY600 = re.compile(r"^sq\d{1,3}-[a-z]{3}-0m4-\d")          # LCO's 0.4 m cameras: "sq41 ELP 0m4-15"
 
 # what the Check image page shows, in its order: key → (label, unit)
 CAMERA_KEYS = {
@@ -198,7 +199,7 @@ def camera_in_use(setup: dict, file_max_adu: float = 65535.0, temp_c=None,
     if prof:
         cam.profile_path = sp.profile_path("cameras", cam.cam_id)
         sp.rederive(prof)                  # a worked-out value saved stale by 0.5.0 is used as it should be now
-    spec = sp.find_spec(setup.get("instrume"), (BUILTIN_SPECS,))
+    spec = find_spec(setup.get("instrume"), (prof or {}).get("camera"))
     if spec:
         cam.spec_model = spec.get("model")
     g_set = setup.get("gain_setting")
@@ -388,11 +389,48 @@ def dark_from_curve(points, temp_c: float):
     return math.exp(math.log(v0) + (math.log(v1) - math.log(v0)) * (temp_c - t0) / (t1 - t0))
 
 
+def find_spec(instrume, camera: dict | None = None) -> dict | None:
+    """sp.find_spec (your own specs folder, then the built-in ones), and two kinds of camera whose frames do not name the
+    model: LCO's QHY600s ("sq41 ELP 0m4-15": each has its own name) and a camera behind a general driver ("Andor
+    CCD/EMCCD (SDK2) (ASCOM)"), found by the sensor written in its camera profile (camera: that profile's "camera" block;
+    left out: the saved profiles of this INSTRUME are looked at)."""
+    got = sp.find_spec(instrume, (BUILTIN_SPECS,)) if instrume else None
+    if got or not instrume:
+        return got
+    want = sp.slug(instrume)
+    if _LCO_QHY600.match(want):
+        return sp.find_spec("LCO QHY600", (BUILTIN_SPECS,))
+    sensors = [str((camera or {}).get("sensor") or "")]
+    if not camera:
+        for path in sp.list_profiles("cameras"):
+            try:
+                block = sp.load(path).get("camera") or {}
+            except (sp.ProfileError, OSError):
+                continue
+            if sp.slug(block.get("instrume")) == want:
+                sensors.append(str(block.get("sensor") or ""))
+    sensors = [f"-{sp.slug(x)}-" for x in sensors if x.strip()]
+    if not sensors:
+        return None
+    for folder in (sp.sub_dir("specs", make=False), BUILTIN_SPECS):
+        for name in sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else ():
+            if not name.endswith(".json"):
+                continue
+            try:
+                doc = sp.load(os.path.join(folder, name))
+            except (sp.ProfileError, OSError):
+                continue
+            if doc.get("format") == sp.SPEC_FORMAT and any(
+                    f"-{sp.slug(m)}-" in x for m in doc.get("matches_sensor") or [] for x in sensors):
+                return doc
+    return None
+
+
 def refill_from_spec(doc: dict) -> list:
     """Put the maker's numbers where a camera profile still holds a plain guess (a spec that came after the profile was
     made). Measured, typed and header values are never touched. Returns the keys changed."""
     values, mode, cam = doc.get("values") or {}, doc.get("mode") or {}, doc.get("camera") or {}
-    spec = sp.find_spec(cam.get("instrume"), (BUILTIN_SPECS,))
+    spec = find_spec(cam.get("instrume"), cam)
     if spec is None:
         return []
     g = mode.get("gain_setting")

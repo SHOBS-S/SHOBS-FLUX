@@ -694,7 +694,7 @@ def _one_temperature(res: DarkResult, sc: DarkScan, g: float, chans, gains, load
     # the spec at this temperature
     try:
         import instrument
-        spec = sp.find_spec(sc.setup.get("instrume"), (instrument.BUILTIN_SPECS,))
+        spec = instrument.find_spec(sc.setup.get("instrume"))
         curve = ((spec or {}).get("dark_current_curve") or {}).get("points")
         if curve and not math.isnan(g):
             tr.spec = instrument.dark_from_curve(curve, g)

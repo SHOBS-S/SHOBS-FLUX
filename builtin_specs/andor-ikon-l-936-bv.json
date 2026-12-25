@@ -1,0 +1,159 @@
+{
+  "format": "shobs-camera-spec",
+  "format_version": 1,
+  "spec_id": "andor-ikon-l-936-bv",
+  "model": "Andor iKon-L 936 BV (1 MHz, High Sensitivity)",
+  "matches_instrume": [
+    "Andor iKon-L 936 BV"
+  ],
+  "matches_sensor": [
+    "DZ936N-BV",
+    "DW936N-BV",
+    "iKon-L 936 BV"
+  ],
+  "source": "Andor's iKon-L 936 specification sheets: 19 March 2009 (read noise, dark current: the sheet of this camera's years) and LiKonLSS 0120 R1, 2020 (QE curve BV, points measured on the chart 24 Dec 2026)",
+  "entered": "2026-12-24",
+  "curves": {
+    "x": "gain_setting",
+    "read_noise_e": [
+      [
+        1,
+        6.4
+      ],
+      [
+        4,
+        6.4
+      ]
+    ],
+    "full_well_e": [
+      [
+        1,
+        100000
+      ],
+      [
+        4,
+        100000
+      ]
+    ]
+  },
+  "curve_notes": {
+    "gain_setting": "the pre-amp setting (1, 2, 4)",
+    "read_noise_e": "typical at 1 MHz, High Sensitivity; 10 at most. The 2020 sheet says 7.0. Other speeds: 2.9 at 50 kHz, 11.8 at 3 MHz",
+    "full_well_e": "typical; at least 60,000. The file can fill before the pixel does at the higher pre-amp settings",
+    "gain_e_per_adu": "the 2009 sheet gives 4.2, 2.3 and 1.2 e-/ADU for the three pre-amp settings without saying for which speed, so no curve here: each camera has its own test sheet, or measure it"
+  },
+  "dark_current_curve": {
+    "x": "sensor_temp_c",
+    "unit": "e-/px/s",
+    "chart": "2009 sheet, back-illuminated, typical",
+    "points": [
+      [
+        -100,
+        8e-05
+      ],
+      [
+        -90,
+        0.00013
+      ],
+      [
+        -70,
+        0.001
+      ]
+    ],
+    "note": "at most 0.007 at -70 C. Warmer than -70 C is carried on from the last two points: about 0.008 at -50 C"
+  },
+  "qe": {
+    "x": "wavelength_nm",
+    "unit": "percent, absolute",
+    "L": [
+      [
+        350,
+        21.5
+      ],
+      [
+        375,
+        37
+      ],
+      [
+        400,
+        58.8
+      ],
+      [
+        425,
+        70
+      ],
+      [
+        450,
+        79.5
+      ],
+      [
+        475,
+        87.8
+      ],
+      [
+        500,
+        94.5
+      ],
+      [
+        525,
+        96.2
+      ],
+      [
+        550,
+        96.9
+      ],
+      [
+        575,
+        97
+      ],
+      [
+        600,
+        96.3
+      ],
+      [
+        650,
+        94.2
+      ],
+      [
+        700,
+        90.7
+      ],
+      [
+        750,
+        85.3
+      ],
+      [
+        800,
+        76.5
+      ],
+      [
+        850,
+        63.3
+      ],
+      [
+        900,
+        46.9
+      ],
+      [
+        950,
+        29.2
+      ],
+      [
+        1000,
+        14
+      ],
+      [
+        1050,
+        4
+      ]
+    ],
+    "note": "the sensor at 25 C as its maker gives it; multiply by the filter"
+  },
+  "points": {
+    "dark_current_e_per_px_s": {
+      "value": 0.001,
+      "at_temp_c": -70
+    },
+    "qe_peak": 0.97
+  }
+}
