@@ -32,6 +32,7 @@ import shobs_profile as sp
 
 REG_FORMAT = "shobs-flux-systems"
 FOCAL_TOL = 0.03
+STRANGER = " (new camera name)"                # beside a system that looks like one you have
 OLDER_DAYS, JUST_DONE_DAYS = 30, 7           # Add data folds a night shot longer ago, unless SHOBS-P just finished it
 _LOCK = threading.RLock()                     # flux_systems.json is read, changed and written in one go
 LCO_SITES = {"ELP": "Texas", "TFN": "Tenerife", "OGG": "Hawaii", "LSC": "Chile", "CPT": "South Africa",
@@ -248,7 +249,7 @@ def merge(keep: "System", other: "System") -> None:
     name = row["name"]                              # none given: still worked out from its profiles
     rows = [r for r in rows if r is not row and not any(_member_of(r, m["camera"], m["focal"]) for m in other.members)]
     new = {"name": name, "members": []}
-    for m in list(row["members"]) + [dict(m, **{"from": m.get("from") or other.name}) for m in other.members]:
+    for m in list(row["members"]) + [dict(m, **{"from": m.get("from") or other.name.removesuffix(STRANGER)}) for m in other.members]:
         if not _member_of(new, m["camera"], m["focal"]):
             new["members"].append(dict(m))
     save_registry(rows + [new])
@@ -779,7 +780,7 @@ def _tell_apart(systems: list[System]) -> None:
     for s in systems:
         like = looks_like(s, systems)
         if like is not None and not s.named and s.name.casefold() == like.name.casefold():
-            s.name += " (new camera name)"
+            s.name += STRANGER
         seen.setdefault(s.name.casefold(), []).append(s)
     for same in seen.values():
         if len(same) > 1:

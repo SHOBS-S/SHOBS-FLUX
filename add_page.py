@@ -730,8 +730,11 @@ class ReviewView:
         ttk.Label(bar, text="The nights", style="Section.TLabel").pack(side=tk.LEFT)
         self.look_btn = ttk.Button(bar, text="Look at this night…", command=self.look, state="disabled")
         self.look_btn.pack(side=tk.RIGHT)
-        ttk.Label(bar, text="Untick a night to leave it out: the table works itself out again, and the night stays "
-                            "waiting.", style="Hint.TLabel").pack(side=tk.LEFT, padx=px(app, 10))
+        hint = ttk.Label(bar, text="Untick a night to leave it out: the table works itself out again, and the night stays "
+                                   "waiting.", style="Hint.TLabel", justify=tk.LEFT)
+        hint.pack(side=tk.LEFT, padx=px(app, 10))
+        bar.bind("<Configure>", lambda e: hint.configure(wraplength=max(px(app, 160), e.width - px(app, 130)
+                                                                        - self.look_btn.winfo_reqwidth())), add="+")
         self.nights = self._tree(b, (("night", "Night", 130), ("band", "Filter", 90),
                                      ("status", "What FLUX says", 420)), "Target", 260)
         self.nights.bind("<Button-1>", self._click, add="+")
@@ -1066,6 +1069,8 @@ class NewSystemDialog(tk.Toplevel):
         return self.answer
 
     def ok(self):
+        if not self.what.get():
+            return
         if self.what.get() == "same":
             if self.same.current() < 0:
                 return
