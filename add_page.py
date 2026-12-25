@@ -392,7 +392,7 @@ class AddPage:
                 pad = (s(9) if i == 0 else s(2), s(9) if i == k - 1 else s(2))
                 for c, t in enumerate((display.day(n.night), n.target, "No filter" if n.band == "CV" else n.band,
                                        (str(n.frames) if tight else plural(n.frames, "frame"))
-                                       + ((", again" if tight else ", reduced again") if n.again else "")), 1):
+                                       + (("\nagain" if tight else ", reduced again") if n.again else "")), 1):
                     li.label(body, t, 0 if c in (1, 3) else 0.2 if wide else 0.12 if tight else 0.16,
                              style="Hint.TLabel" if c == 4 else "Card.TLabel").grid(
                         row=row + i, column=c, sticky="nw", padx=(s(12), 0 if tight and c > 1 else s(4)), pady=pad)
