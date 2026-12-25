@@ -34,7 +34,7 @@ class TestQualityWords(TempData):
         # the version FLUX carries (kit 1.0.5; 1.2.1 changed only folder-name matching, which FLUX does not call). The bytes are checked by shared_check against
         # shared_manifest.json (tests/test_shared_files.py); the old hash pin and the SHOBS-DATA sibling compare
         # are retired with the kit's first sync.
-        self.assertEqual(link.SHOBS_DATA_LINK_VERSION, "1.2.1")
+        self.assertEqual(link.SHOBS_DATA_LINK_VERSION, "1.3.0")
 
     def test_plain_note_never_an_icon(self):
         for verdict, word in (("ok", "worth reducing"), ("marginal", "marginal"), ("bad", "not worth reducing")):

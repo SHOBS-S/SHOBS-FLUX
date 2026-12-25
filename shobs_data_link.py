@@ -18,7 +18,8 @@ Three things are read, all a convenience only (the stand-alone rule: every app w
                      (<library>/<Exoplanet|Variables|Discovery>/<target>/<night>/Lights), found by the target's
                      name (or any alias) and the night's date, whatever style the night folder is named in
                      (night_from_folder). "" when there is no library or no such folder. SHOBS-SCHED uses it to
-                     pre-fill a block's Lights folder when it is marked Done or Partial.
+                     pre-fill a block's Lights folder when it is marked Done or Partial. An LCO run of the same night
+                     (<target>/LCO/<telescope>/<night>) is never the answer: it is not the user's own telescope.
 
 A reader never moves, removes or changes a frame because of a quality result: the user is asked (SHOBS-P), or the
 verdict is shown as a note (SHOBS-FLUX)."""
@@ -31,7 +32,7 @@ import re
 import time
 from datetime import date, datetime, timezone
 
-SHOBS_DATA_LINK_VERSION = "1.2.1"
+SHOBS_DATA_LINK_VERSION = "1.3.0"
 
 SETTINGS_NAME = "data_settings.json"
 RESULT_NAME = "night_quality.json"
@@ -44,7 +45,8 @@ VERDICT_WORDS = {"ok": "Worth reducing", "marginal": "Marginal", "bad": "Not wor
 # A night's lights folder, named as SHOBS-DATA's catalogue knows it (catalogue._LIGHT_DIR_RX): Lights, Light, Science,
 # 'Lights post-flip'… A result is looked for in the night folder above such a folder, up to two levels inside it.
 LIGHT_DIR_RX = re.compile(r"^(lights?|science)(?![a-z0-9_])", re.I)
-FITS_EXT = (".fit", ".fits", ".fts")
+FITS_EXT = (".fit", ".fits", ".fts", ".fits.fz", ".fit.fz", ".fts.fz")   # 1.3.0: Las Cumbres Observatory's fpacked frames
+RAW_DIR = "raw"                 # 1.3.0: the lights folder of an LCO run filed by hand (LCO/Texas sq31/<run>/raw)
 LIBRARY_TTL_S = 30.0            # library() is asked on the UI thread: answered from memory for this long
 NEWER = "its results file was written by a newer SHOBS-DATA"
 FOREIGN = "its results file is not one SHOBS-DATA wrote"
@@ -129,7 +131,7 @@ def _candidates(lights_dir: str) -> list:
         parent = os.path.dirname(cur)
         if not parent or parent == cur:
             break
-        if LIGHT_DIR_RX.match(os.path.basename(cur)):
+        if LIGHT_DIR_RX.match(os.path.basename(cur)) or os.path.basename(cur).lower() == RAW_DIR:
             out.append(parent)
             break
         cur = parent
