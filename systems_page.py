@@ -459,6 +459,8 @@ class SystemsPage:
         tr = self.sky_table
         tr.delete(*tr.get_children())
         tr.heading("#0", text=systems.filter_words(band) if band else "No filter saved")
+        pts, counted = self._zero_points(st, band)
+        short = bool(pts) and not counted and all(p.get("too_short") for p in pts)
         for key, words, unit, nd in SKY_ROWS:
             rec = recs.get(key)
             if key == "fwhm_defocus":
@@ -472,7 +474,8 @@ class SystemsPage:
                 tr.insert("", "end", text=words, values=(
                     shown(rec, "", nd) + f" ± {sig:.{nd}f}" if sig else shown(rec, unit, nd), nights_from(rec)))
             elif key in ("zero_point", "extinction_k", "fwhm_in_focus", "sky_brightness"):
-                tr.insert("", "end", text=words, values=("Not measured", ""))
+                tr.insert("", "end", text=words, values=(
+                    "Not measured", "Runs too short" if short and key in ("zero_point", "extinction_k") else ""))
         over = ((st.system_doc or {}).get("cadence") or {}).get("overhead_s")
         if sp.value_of(over) is not None:
             tr.insert("", "end", text="Time between frames", values=(shown(over, "s", 2), display.day(over["date"])
@@ -502,14 +505,30 @@ class SystemsPage:
             n = len({x.key[0] for x in st.saved if not x.out})
             words = (f"This is {st.words[0].lower() + st.words[1:]}, with {plural(n, 'saved night')}. Most of this system's "
                      f"nights are at {main.words[0].lower() + main.words[1:]}: pick it above. " + words).strip()
+        if short:
+            words = (f"{'These runs are' if len(pts) > 1 else 'This run is'} too short to judge the sky (30 minutes needed), so "
+                     f"{'their zero points are' if len(pts) > 1 else 'its zero point is'} shown below but not counted. "
+                     + words).strip()
         self.note_var.set(words)
         if words:
             self.note.pack(anchor="w", fill=tk.X, pady=(0, px(self.app, 8)), before=self.upper)
         else:
             self.note.pack_forget()
-        self._plot(st, band, recs.get("zero_point"))
+        self._plot(pts, counted, band, recs.get("zero_point"))
 
-    def _plot(self, st, band, now):
+    def _zero_points(self, st, band) -> tuple:
+        """(points, counted): the nights' zero points at airmass 1, or, when no night has one that counts, what each run
+        read at its own airmass (an LCO visit of a few minutes), with counted False."""
+        if not (st.system_doc and band):
+            return [], False
+        only = {n.run_key for n in st.saved}
+        for key in ("bands.zero_point", "bands.zero_point_at_x"):
+            pts = history.series_points("system", st.system_doc["profile_id"], key, band, only=only)
+            if pts:
+                return pts, key == "bands.zero_point"
+        return [], False
+
+    def _plot(self, pts, counted, band, now):
         if self.canvas is None:
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
             from matplotlib.figure import Figure
@@ -519,11 +538,10 @@ class SystemsPage:
             w.configure(width=px(self.app, 300), height=px(self.app, 120))
             w.pack(fill=tk.BOTH, expand=True)
         import trend_plots
-        pts = history.series_points("system", st.system_doc["profile_id"], "bands.zero_point", band,
-                                    only={n.run_key for n in st.saved}) if st.system_doc and band else []
         pts, unit, _note = history.unify_units(pts)
-        trend_plots.draw_trend(self.fig, pts, f"Zero point, night by night: {systems.filter_words(band)}" if pts else
-                               "No zero point saved yet", unit, now=now)
+        trend_plots.draw_trend(self.fig, pts, "No zero point saved yet" if not pts else
+                               ("Zero point, night by night: " if counted else "Zero point at each night's airmass, not "
+                                "counted: ") + systems.filter_words(band), unit, now=now)
         for ax in self.fig.axes:                              # the title says it; a short plot has no room for a long label
             ax.set_ylabel("mag")
         self.fig.subplots_adjust(left=0.09, right=0.98, top=0.84, bottom=0.2)

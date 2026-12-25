@@ -508,6 +508,8 @@ class HistoryPage:
         self._figure()
         import trend_plots
         trend_plots.draw_trend(self.fig, self.points, words, unit, now=now, spec=spec, event=event or None)
+        for ax in self.fig.axes:                              # the title names the value; the long label was cut off
+            ax.set_ylabel(history.unit_words(unit))
         self.canvas.draw_idle()
         uw = history.unit_words(unit)
         if event:

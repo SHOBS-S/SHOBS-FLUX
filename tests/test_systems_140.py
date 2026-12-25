@@ -4,6 +4,7 @@ pulldowns list saved data only, names and merges never touch a profile file, and
 is the telescope's alone."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import sys
@@ -765,6 +766,40 @@ class TestPages(Case):
         """Answer the New system window when it opens."""
         import add_page
         return mock.patch.object(add_page.NewSystemDialog, "ask", what)
+
+    def test_a_short_run_is_known_by_its_finding(self):
+        rows = [dict(run_key=f"r{i}", kind="onsky", key="bands.zero_point_at_x", channel="V", value=20.96, date=f"2026-12-2{i}",
+                     started="", status="ok", summary=json.dumps({"photometric": False, "worst": w}))
+                for i, w in enumerate(("too short to judge the sky", "not photometric: clouds or haze"))]
+        with mock.patch.object(history, "_setup_rows", return_value=rows):
+            self.assertEqual([p["too_short"] for p in history.series_points("system", "x")], [True, False])
+        self.app = None
+
+    def test_runs_too_short_to_judge_are_shown_not_denied(self):
+        """John, 24 Dec 2026: LCO visits of six minutes. Overview said nothing was measured; Trends had the points."""
+        app = self.open()
+        page = app.systems_page
+        page.open(page.systems[0])
+        st, band = page.setting(), page.filter()
+        self.assertTrue(page._zero_points(st, band)[1])                    # nights that count: as before
+        real = history.series_points
+
+        def only_short(kind, sid, key=None, *a, **kw):
+            if key == "bands.zero_point":
+                return []
+            return [dict(p, photometric=False, marginal=False, too_short=True) for p in real(kind, sid, key, *a, **kw)]
+        doc = copy.deepcopy(st.system_doc)
+        for k in ("zero_point", "extinction_k"):
+            doc["bands"][band].pop(k, None)
+        with mock.patch.object(history, "series_points", only_short), mock.patch.object(st, "system_doc", doc):
+            page.show_overview()
+            ax = page.fig.axes[0]
+            self.assertIn("not counted", ax.get_title(loc="left") + ax.get_title())
+            self.assertIn("too short to judge the sky", [t.get_text() for t in ax.get_legend().get_texts()])
+            self.assertEqual(ax.yaxis.get_major_formatter().get_offset(), "")
+            self.assertIn("too short", page.note_var.get())
+            first = page.sky_table.item(page.sky_table.get_children()[0])
+            self.assertEqual(list(first["values"]), ["Not measured", "Runs too short"])
 
     def test_opens_on_systems_with_saved_data_only(self):
         log(night="2026-12-19", seed=4, setup=LCO)

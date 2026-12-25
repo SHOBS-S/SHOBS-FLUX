@@ -35,7 +35,7 @@ Every tab follows the filter you pick, except **Camera bench** and the camera's 
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | The telescope and sky numbers SHOBS-SCHED uses, the camera's numbers SHOBS-P and SHOBS-SCHED use, each with where it came from (*30 nights*, *Flats, 9 Nov 2026*, *Header*, *Data sheet*), and the zero point night by night. |
+| **Overview** | The telescope and sky numbers SHOBS-SCHED uses, the camera's numbers SHOBS-P and SHOBS-SCHED use, each with where it came from (*30 nights*, *Flats, 9 Nov 2026*, *Header*, *Data sheet*), and the zero point night by night. When every run was too short to judge the sky (under 30 minutes, as an LCO visit often is), it shows each run's zero point at its own airmass, *not counted*. |
 | **Nights** | Every saved night of this filter, newest first, and what SHOBS-FLUX says of it in a few words: *Used*, *Cloudy, zero point not used*, *Zero point drifted, kept in reserve* (used only when there is no clean night). |
 | **Camera bench** | The camera's numbers with where each came from, its date and the maker's spec. To measure them again: **Add data**, **Flats, bias and darks…** (chapters 5 and 6). |
 | **Trends** | Any value over time, and the runs behind it (chapter 9). |

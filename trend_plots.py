@@ -2,8 +2,8 @@
 report draw it with Agg).
 
 draw_trend(fig, points, words, unit, now=None, spec=None, event=None) fills a Figure with one axis:
-  dots          each night or run, with its error bar; on-sky nights that were not photometric are hollow, a night that
-                was only marginal (the zero point drifted) is orange
+  dots          each night or run, with its error bar; on-sky nights that were not photometric are hollow (gray: too
+                short to judge), a night that was only marginal (the zero point drifted) is orange
   dashed line   the value the profile holds now (blue, with its source)
   dotted line   the maker's spec at this gain setting (gray), for camera values that have one
   event         an optional date (a mirror cleaning, a collimation): a vertical line, and the mean before and after
@@ -116,21 +116,24 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
         return
     groups = (("used", BLUE, BLUE, "o"),
               ("marginal", ORANGE, ORANGE, "o"),
-              ("not photometric", BLUE, "white", "o"))
+              ("not photometric", BLUE, "white", "o"),
+              ("short", SPEC_GREY, "white", "o"))
     for name, edge, face, marker in groups:
         if name == "used":
             sel = [p for p in pts if p.get("photometric") is not False and not p.get("marginal")]
         elif name == "marginal":
             sel = [p for p in pts if p.get("marginal")]
         else:
-            sel = [p for p in pts if p.get("photometric") is False and not p.get("marginal")]
+            sel = [p for p in pts if p.get("photometric") is False and not p.get("marginal")
+                   and bool(p.get("too_short")) == (name == "short")]
         if not sel:
             continue
         x = [_day(p["date"]) for p in sel]
         y = [p["value"] for p in sel]
         e = [p["sigma"] if _finite(p.get("sigma")) else 0.0 for p in sel]
         label = {"used": "measured" if all(p.get("photometric") is None for p in pts) else "photometric night",
-                 "marginal": "marginal night (drifting)", "not photometric": "not photometric"}[name]
+                 "marginal": "marginal night (drifting)", "not photometric": "not photometric",
+                 "short": "too short to judge the sky"}[name]
         ax.errorbar(x, y, yerr=e, fmt=marker, ms=6, mfc=face, mec=edge, ecolor=edge, elinewidth=1, capsize=2,
                     zorder=3, label=label, linestyle="none")
     old = [p for p in pts if p.get("judged_by")]
@@ -165,6 +168,7 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
     hi = max(y + e for y, e in zip([p["value"] for p in pts], es))
     lo, hi = min([lo] + ys), max([hi] + ys)
     pad = (hi - lo) * 0.15 or abs(hi) * 0.05 or 1.0
+    ax.ticklabel_format(axis="y", style="plain", useOffset=False) if max(abs(lo), abs(hi)) >= 1 else None
     ax.set_ylim(lo - pad, hi + pad * (3.0 if compact else 2.2))     # room at the top for the legend
     ax.legend(loc="upper left", fontsize=6.5 if compact else 8, frameon=False, ncol=2 if compact else 3)
 

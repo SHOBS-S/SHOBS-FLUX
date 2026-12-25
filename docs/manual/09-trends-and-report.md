@@ -23,7 +23,7 @@ Use it to answer questions like: *Is my zero point falling?* (dirty mirrors, a d
 
 Each night or run is a point with its error bar. On-sky points from **marginal** nights (the zero point drifted a
 little) and **non-photometric** nights are marked differently from photometric ones, so a cloudy night does not pass
-for a change in the system. The profile's value now is drawn as a line, with its uncertainty, and for a camera value
+for a change in the system. A run **too short to judge the sky** (under 30 minutes) is a gray ring. The profile's value now is drawn as a line, with its uncertainty, and for a camera value
 the **maker's spec** at your gain setting is drawn too.
 
 **Export PNG…** saves the plot as a picture, stamped with the date-time group. **Export CSV…** saves its numbers
