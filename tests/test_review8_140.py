@@ -84,7 +84,11 @@ class TestProfiles(TempData):
                "learning": {"rules": "old"}, "bands": {}}
         for name in ("real", "real - Copy", "real_backup"):
             sp.write_json(os.path.join(sp.sub_dir("systems"), name + ".json"), doc)
-        self.assertEqual([os.path.basename(p) for p in instrument.own_profiles("systems")], ["real.json"])
+        import settings
+        with mock.patch.object(settings, "log") as said:
+            for _ in range(2):
+                self.assertEqual([os.path.basename(p) for p in instrument.own_profiles("systems")], ["real.json"])
+        self.assertEqual(said.call_count, 2)                                # each of the two copies, once
         with mock.patch.object(history, "_onsky_profile", return_value=True):
             self.assertEqual([os.path.basename(p) for p in history.relearn_needed()], ["real.json"])
         got = systems.build([])
@@ -239,6 +243,9 @@ class TestWindows(TestPages):
             app.show_page(1)
             app.update()
             page.show_older = True
+            for g in page.groups:                                           # as if SHOBS-P had reduced them again
+                for n in g.nights:
+                    n.again = True
             page.fill()
             app.update()
             self.assertTrue(any(n.target == "TOI-3462.01" for g in page.groups for n in g.nights))

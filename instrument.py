@@ -381,10 +381,13 @@ def _block(doc, key: str) -> dict:
     return got if isinstance(got, dict) else {}
 
 
+_told: set = set()                                        # files named in flux.log once already
+
+
 def own_profiles(kind: str) -> list:
     """sp.list_profiles without stray copies ("… - Copy.json", "…_backup.json"). A copy holds another file's profile_id, and
     saving goes by that id, so anything read from a copy and saved would overwrite the real profile. Every loop that saves
-    what it reads, or shows what can be saved, goes over these. A file that cannot be read stays in (its reader says so)."""
+    what it reads, or shows what can be saved, goes over these. A file that cannot be read stays in (its reader says so); one left out is named in flux.log."""
     out = []
     for path in sp.list_profiles(kind):
         try:
@@ -393,6 +396,11 @@ def own_profiles(kind: str) -> list:
             pid = None
         if not pid or os.path.normcase(f"{pid}.json") == os.path.normcase(os.path.basename(path)):
             out.append(path)
+        elif path not in _told:                               # a renamed file leaves the pages: say why
+            _told.add(path)
+            import settings
+            settings.log(f"{kind} file {os.path.basename(path)} is not used: it holds the profile {pid}, so it should be "
+                         f"named {pid}.json")
     return out
 
 
