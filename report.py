@@ -526,6 +526,9 @@ HEAD_BG = "#e7eef2"
 ACCENT = "#1f5f99"
 
 
+HEADING_H = 12 / 72 * 1.5 + 0.12                              # what Page.heading takes, in inches
+
+
 class Page:
     """One page laid out top to bottom in inches (a figure with no axes but those placed for plots)."""
 
@@ -539,6 +542,7 @@ class Page:
         self.fig.text(1 - MARGIN / PAGE_W, 0.3 / PAGE_H, f"Page {number}   ·   Created {history.dtg()} · "
                       f"SHOBS-FLUX {version}", fontsize=7, color=HINT, ha="right", va="bottom")
         self.heading(title, size=15)
+        self.top = self.y                                     # y still here: nothing below the title yet
 
     def _t(self, x_in, y_in, text, **kw):
         if self.share:
@@ -560,6 +564,10 @@ class Page:
             self._t(MARGIN + indent, self.y, line, fontsize=size, color=color, va="baseline")
         self.y -= gap
 
+    def bullet_height(self, item, size=9) -> float:
+        width = int((PAGE_W - 2 * MARGIN - 0.2) * 72 / (size * 0.52))
+        return len(textwrap.wrap(display.text(item), width) or [""]) * size / 72 * 1.35 + 0.05
+
     def bullets(self, items, size=9):
         for it in items:
             width = int((PAGE_W - 2 * MARGIN - 0.2) * 72 / (size * 0.52))
@@ -571,6 +579,20 @@ class Page:
                 self._t(MARGIN + 0.2, self.y, line, fontsize=size, color=INK, va="baseline")
             self.y -= 0.05
 
+    @staticmethod
+    def _wrap_row(cells, widths, size) -> list:
+        return [textwrap.wrap(display.text(str(c)), max(4, int((w - 0.1) * 72 / (size * 0.55)))) or [""]
+                for c, w in zip(cells, widths)]
+
+    def table_start(self, header, rows, widths, size=8.5, keep=2) -> float:
+        """The height of a table's header row and its first rows (keep of them), in inches."""
+        lh, high = size / 72 * 1.3, 0.0
+        if any(str(h).strip() for h in header):
+            high += max(len(c) for c in self._wrap_row(header, widths, size)) * lh + 0.08
+        for row in rows[:keep]:
+            high += max(len(c) for c in self._wrap_row(row, widths, size)) * lh + 0.06
+        return high
+
     def table(self, header, rows, widths, size=8.5) -> int:
         """widths in inches; long cells wrap within their column. Returns how many rows fitted on this page (the
         caller carries the rest to a new page: see write_pdf's table())."""
@@ -580,8 +602,7 @@ class Page:
         lh = size / 72 * 1.3
 
         def wrap_row(cells):
-            return [textwrap.wrap(display.text(str(c)), max(4, int((w - 0.1) * 72 / (size * 0.55)))) or [""]
-                    for c, w in zip(cells, widths)]
+            return self._wrap_row(cells, widths, size)
         if any(str(h).strip() for h in header):
             hdr = wrap_row(header)
             hh = max(len(c) for c in hdr) * lh + 0.08
@@ -700,8 +721,14 @@ def write_pdf(info: dict, path: str, share: bool = False, version: str = "") -> 
         pages[0] += 1
         return Page(pdf, info, share, version, pages[0], title)
 
-    def table(pdf, page, title, header, rows, widths):
-        """A table that carries on over as many pages as it needs; returns the page it ended on."""
+    def table(pdf, page, title, header, rows, widths, heading=""):
+        """A table that carries on over as many pages as it needs; returns the page it ended on. Its heading and header row
+        stay with its first rows: with no room for them it starts on a new page (#8)."""
+        if page.y < page.top and (HEADING_H if heading else 0) + page.table_start(header, rows, widths) > page.room():
+            page.done()
+            page = new_page(pdf, f"{title} (continued)")
+        if heading:
+            page.heading(heading)
         while True:
             n = page.table(header, rows, widths)
             if n >= len(rows):
@@ -827,7 +854,6 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
         if info["camera_dates"]:
             rows.append(["Camera values dated", date_span(*info["camera_dates"])])
         p = table(pdf, p, "System report", ["", ""], rows, [1.9, PAGE_W - 2 * MARGIN - 1.9])
-        p.heading("Key numbers")
         key_rows = []
         for r in info["cam_rows"]:
             if r["key"] in ("gain_e_per_adu", "read_noise_e", "dark_current_e_per_px_s", "linear_limit_adu"):
@@ -839,7 +865,8 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
         for bg in info["budgets"]:
             key_rows.append([f"{onsky.BAND_WORDS.get(bg['band'], bg['band'])}: overall throughput",
                              f"{bg['measured_eff'] * 100:.1f} %", f"budget {bg['predicted_eff'] * 100:.1f} %"])
-        p = table(pdf, p, "System report", ["Value", "Now", "Source"], key_rows, [3.4, 2.0, PAGE_W - 2 * MARGIN - 5.4])
+        p = table(pdf, p, "System report", ["Value", "Now", "Source"], key_rows, [3.4, 2.0, PAGE_W - 2 * MARGIN - 5.4],
+                  heading="Key numbers")
         p.done()
 
         # 2 camera
@@ -859,7 +886,6 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
         p = table(pdf, p, "Camera", ["Value", "Now", "Source", "Other values", "Conditions"], rows,
                   [1.2, 1.45, 1.2, 1.7, 1.75])
         if info["per_channel"]:
-            p.heading("Per color")
             keys = [k for k, _w in CAMERA_ROWS if any(k in v for v in info["per_channel"].values())]
             words = dict(CAMERA_ROWS)
             prow = [[words.get(k, k)] + [info["per_channel"][ch].get(k, "—") for ch in info["per_channel"]]
@@ -867,9 +893,12 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             w0 = 2.2
             wc = (PAGE_W - 2 * MARGIN - w0) / max(1, len(info["per_channel"]))
             p = table(pdf, p, "Camera", ["Value"] + list(info["per_channel"]), prow,
-                      [w0] + [wc] * len(info["per_channel"]))
+                      [w0] + [wc] * len(info["per_channel"]), heading="Per color")
         lin = (info["cam"] or {}).get("linearity") or {}
         if _f(lin.get("max_deviation_pct")) is not None:
+            if p.room() < 0.6:
+                p.done()
+                p = new_page(pdf, "Camera (continued)")
             frac = _f(lin.get("measured_to_fraction_of_full_scale"))
             p.para(f"Linearity: within {lin['max_deviation_pct']:g} %"
                    + (f" up to {frac * 100:.0f} % of full scale" if frac is not None else "")
@@ -942,11 +971,8 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
                 sf = bg["shortfall_mag"]
                 rows.append(["Measured against the budget", f"{-sf:+.2f} mag",
                              "fainter than the budget" if sf > 0 else "brighter than the budget"])
-            if p.room() < 1.5:
-                p.done()
-                p = new_page(pdf, "Throughput (continued)")
-            p.heading(onsky.BAND_WORDS.get(bg["band"], bg["band"]))
-            p = table(pdf, p, "Throughput", ["", "Value", "Note"], rows, [2.8, 1.5, PAGE_W - 2 * MARGIN - 4.3])
+            p = table(pdf, p, "Throughput", ["", "Value", "Note"], rows, [2.8, 1.5, PAGE_W - 2 * MARGIN - 4.3],
+                      heading=onsky.BAND_WORDS.get(bg["band"], bg["band"]))
         if info["budgets"] and p.room() > 2.6:
             ax = p.axes(min(2.8, p.room()))
             import sky_plots
@@ -1029,9 +1055,19 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             "uses its own color's curve, a filter band on a one-shot-color camera the RGGB mix. With no curve on "
             "file the peak QE (or 0.6) is used and marked assumed.",
         ])
-        p.heading("Caveats")
-        p.bullets(info["caveats"] or ["None found in the data."])
+        caveats_, first = info["caveats"] or ["None found in the data."], True
+        for c in caveats_:                                    # a long list carries on over the page, never off it
+            if p.room() < p.bullet_height(c) + (HEADING_H if first else 0):
+                p.done()
+                p = new_page(pdf, "Methods and caveats (continued)")
+            if first:
+                p.heading("Caveats")
+            first = False
+            p.bullets([c])
         if not share:
+            if p.room() < HEADING_H + 0.8:
+                p.done()
+                p = new_page(pdf, "Methods and caveats (continued)")
             p.heading("Files")
             p.para(f"System profile: {info['system_path']}", size=7.5, color=HINT)
             if info["camera_path"]:

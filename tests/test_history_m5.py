@@ -365,6 +365,47 @@ class TestReviewFixes(TempData):
         self.assertTrue(any("aperture is not known" in c for c in info["caveats"]))
         report.write_pdf(info, self.path("n.pdf"), version="t")         # and the PDF still comes out
 
+    def test_no_page_ends_on_a_heading_or_a_lone_header_row(self):
+        """#8: whatever stands above them, a heading and a table's header row stay with the first rows."""
+        import copy
+        import report
+        base = report.gather(self.d["system_path"])
+        if not base["per_channel"]:
+            base["per_channel"] = {c: {"gain_e_per_adu": "0.25", "read_noise_e": "1.1"} for c in "RGB"}
+        ends, low, orig = [], [], (report.Page.heading, report.Page.table, report.Page.done, report.Page._t)
+        bottom = report.MARGIN / report.PAGE_H
+
+        def heading(page, text, size=12):
+            page.last = "" if size == 15 else f"heading {text}"
+            return orig[0](page, text, size)
+
+        def table(page, header, rows, widths, size=8.5):
+            n = orig[1](page, header, rows, widths, size)
+            page.last = "" if n else f"header {header}"
+            return n
+
+        def done(page):
+            ends.append(page.last)
+            return orig[2](page)
+
+        def text(page, x, y, words, **kw):
+            page.last = ""
+            low.append(y / report.PAGE_H)
+            return orig[3](page, x, y, words, **kw)
+        report.Page.heading, report.Page.table, report.Page.done, report.Page._t = heading, table, done, text
+        try:
+            for extra in range(0, 45, 2):
+                info = copy.deepcopy(base)
+                info["cam_rows"] = info["cam_rows"] + [dict(info["cam_rows"][0], key=f"x{i}") for i in range(extra)]
+                info["caveats"] = [f"Caveat {i}: " + "words " * 30 for i in range(extra)]
+                for bg in info["budgets"]:
+                    bg["parts"] = list(bg["parts"]) + [("a part", 0.9, "note")] * extra
+                report.write_pdf(info, self.path("h.pdf"), version="t")
+        finally:
+            report.Page.heading, report.Page.table, report.Page.done, report.Page._t = orig
+        self.assertEqual([e for e in ends if e], [])
+        self.assertGreaterEqual(min(low), bottom)
+
     def test_locked_target_leaves_no_part_file(self):
         import report
         target = os.path.join(self.tmp, "a_folder.pdf")

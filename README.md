@@ -95,6 +95,9 @@ Highlights:
 - **What else changed with the layout:** FLUX opens on Systems. A profile is learned from the nights you saved and the
   ones you add, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
   keep their format and names, so SHOBS-P and SHOBS-SCHED read them as before.
+- **Fixed.** A stray copy of a profile in `~/.shobs` (*… - Copy.json*) could be learned at start and saved over the real one
+  (#11): files not named after their own profile are left out now, and `flux.log` names them. In the system report, a
+  table's heading and header row stay with its first rows (#8).
 
 ## New in 1.3.0
 
