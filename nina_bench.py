@@ -1,12 +1,13 @@
 """SHOBS-FLUX: the bench ladder (bench.plan_ladder) as a sequence for N.I.N.A.'s Advanced Sequencer (1.4.0, John 26 Dec).
 
 "Load complete sequence from JSON file" opens it. It holds camera instructions, messages and waits only: NOTHING that
-moves the mount, the focuser or the rotator. The frames are inside a target container because NINA takes the folder and
-file name from the target's name; its position (0, 0) is never used.
+moves the mount, the focuser or the rotator. The frames are inside a target container because NINA then writes its name in
+their OBJECT keyword (and in the path, when the user's file pattern has $$TARGETNAME$$; NINA's default has not):
+bench.scan_folder tells the ladder from other flats by it. Its position (0, 0) is never used.
 
 The format was matched to a sequence NINA 3.2 saved on John's rig (tests/nina_template.json; names changed) and
 to NINA's source, branch release/3.2.x (commit 9c1661d, NINA.Sequencer): TakeExposure (ImageType "FLAT" / "BIAS", gain
-or offset -1 = the camera's own), MessageBox (its Cancel stops the sequence), WaitForTimeSpan (seconds), CoolCamera,
+or offset -1 = the default set in NINA's camera settings), MessageBox (its Cancel stops the sequence), WaitForTimeSpan (seconds), CoolCamera,
 WarmCamera. SHOBS-SCHED writes a night's sequence the same way (its nina_sequence.py); each app keeps its own copy, so
 each works without the other. Pure functions: no Tk, no files."""
 from __future__ import annotations
@@ -14,8 +15,11 @@ from __future__ import annotations
 import json
 import math
 
+import bench
+
 WARM_UP_MIN = 30
-BIAS_FRAMES = 40
+BIAS_FRAMES = 2 * bench.BIAS_PAIRS
+ABORT = 2                    # NINA.Sequencer/Utility/InstructionErrorBehavior.cs: AbortOnError (0 = go on)
 _SEQ = "NINA.Sequencer"
 _LIST = "System.Collections.ObjectModel.ObservableCollection`1[[{0}, NINA.Sequencer]], System.ObjectModel"
 _CONDITIONS = _LIST.format("NINA.Sequencer.Conditions.ISequenceCondition")
@@ -36,13 +40,13 @@ class _Ids:
         return str(self.n)
 
 
-def _item(kind: str, **fields):
+def _item(kind: str, on_error: int = 0, **fields):
     """An instruction; a field may be a function (ids) -> a nested object, numbered in its place."""
     def make(ids, parent):
         out = {"$id": ids.new(), "$type": f"{_SEQ}.SequenceItem.{kind}, {_SEQ}"}
         for k, v in fields.items():
             out[k] = v(ids) if callable(v) else v
-        out.update({"Parent": {"$ref": parent}, "ErrorBehavior": 0, "Attempts": 1})
+        out.update({"Parent": {"$ref": parent}, "ErrorBehavior": on_error, "Attempts": 1})
         return out
     return make
 
@@ -78,10 +82,10 @@ def _whole(x) -> int | None:
 
 
 def bench_name(setup: dict) -> str:
-    """The folder NINA puts the frames in: "ZWO ASI2600MM Pro gain 100 bench" (letters, digits, spaces, . _ - only)."""
+    """The target name the frames carry (OBJECT): "ZWO ASI2600MM Pro gain 100 bench" (letters, digits, spaces, . _ - only)."""
     cam = str((setup or {}).get("instrume") or "Camera")
     gain = _whole((setup or {}).get("gain_setting"))
-    name = f"{cam}{f' gain {gain}' if gain is not None else ''} bench"
+    name = f"{cam}{f' gain {gain}' if gain is not None else ''}{bench.BENCH_WORD}"
     return " ".join("".join(c if (c.isascii() and c.isalnum()) or c in "._-" else " " for c in name).split())
 
 
@@ -117,15 +121,16 @@ def sequence(plan: dict, setup: dict, bias: bool = False) -> dict:
 
     first, second = split(plan)
     ref = [plan["drift"]]
-    cool = [_item("Camera.CoolCamera", Temperature=float(temp), Duration=0.0)] if temp is not None else []
+    # a camera that does not get cold stops the run: warm frames would measure nothing
+    cool = [_item("Camera.CoolCamera", on_error=ABORT, Temperature=float(temp), Duration=0.0)] if temp is not None else []
     steps = []
     if bias:
         steps += [_item("Utility.MessageBox", Text="SHOBS-FLUX bench, step 1: bias. Panel OFF, scope capped, dark. Then "
                                                    "continue."),
                   *cool, _container("SequentialContainer", "Bias", [shot(0.0, "BIAS")] * BIAS_FRAMES)]
     steps.append(_item("Utility.MessageBox", Text=(
-        f"SHOBS-FLUX bench{', step 2' if bias else ''}: flats. {'Cap off. ' if bias else ''}Panel ON, at the brightness of "
-        f"the test flat, everything else dark. Don't touch the panel or the scope after this. Then continue: the panel "
+        f"SHOBS-FLUX bench{', step 2' if bias else ''}: flats. {'Cap off. ' if bias else ''}Panel ON, at the brightness the "
+        f"plan was made for, everything else dark. Don't touch the panel or the scope after this. Then continue: the panel "
         f"warms up for {WARM_UP_MIN} minutes, and the flats follow by themselves.")))
     steps += [] if bias else cool
     steps += [_item("Utility.WaitForTimeSpan", Time=float(WARM_UP_MIN * 60)),

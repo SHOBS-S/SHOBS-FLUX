@@ -42,6 +42,8 @@ STEADY_PCT = 0.2             # the light counts as steady when repeated exposure
 RATIO_MAX_K = 0.9            # color-ratio check: the dimmer color must sit below this fraction of the brighter one,
                              # or a bend at one level shows in both and cancels (blue and green alike, 9 Nov 2026)
 RATIO_MIN_POINTS = 3         # color-ratio points above the straight base needed to judge the linear limit
+BIAS_PAIRS = 20              # the shooting plan's bias pairs
+BENCH_WORD = " bench"        # how the target name of a ladder shot with FLUX's NINA sequence ends (nina_bench.py)
 SAT_FRACTION = 0.001         # a pair with more than this fraction of region pixels at saturation is saturated
 PAIR_RATIO_TOL = 0.01        # the two frames of a pair must agree to 1 % (panel flicker / drift)
 REGIONS = {"Central 25 %": 0.25, "Central 50 %": 0.5, "Central 10 %": 0.10}
@@ -165,6 +167,17 @@ def scan_folder(folder: str, step=None, bias_folder: str | None = None) -> Scan:
     if not infos:
         sc.problems.append("none of the frames in this folder could be read")
         return sc
+
+    # a ladder shot with FLUX's NINA sequence says so in OBJECT: other flats beside it (the test flat, dawn flats) are
+    # not part of it, and would pair up with its exposures (Fable review, 26 Dec 2026)
+    flats = [f for f in infos if f.kind == "flat"]
+    ladder = {id(f) for f in flats if str(f.header.get("OBJECT") or "").strip().endswith(BENCH_WORD)}
+    stray = [f for f in flats if id(f) not in ladder] if len(ladder) >= 4 else []
+    if stray:
+        gone = {id(f) for f in stray}
+        infos = sc.frames = [f for f in infos if id(f) not in gone]
+        sc.notes.append(("info", f"{len(stray)} flat{'s' if len(stray) != 1 else ''} left out: not part of the ladder NINA "
+                                 "shot with FLUX's sequence (the test flat, for example)."))
 
     # one setup only: gain, offset, binning, frame size
     used = [f for f in infos if f.kind in ("flat", "bias")]
@@ -1735,7 +1748,7 @@ def plan_ladder(rates: dict, bias: float, sat_adu: float = 65535.0, steps: int =
     return {"exposures": ts, "drift": drift, "notes": notes}
 
 
-def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs: int = 20, color: bool = True,
+def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs: int = BIAS_PAIRS, color: bool = True,
               binning=None) -> str:
     ex = plan["exposures"]
 
@@ -1773,7 +1786,7 @@ def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs:
     lines += ["",
               "ASIAIR: use the flat frame type with the exposure typed by hand (not auto-flat), or a Plan with one "
               "line per exposure.",
-              "NINA: Save as NINA sequence… below writes steps 2 to 6 (and step 1 when ticked) as a file NINA runs. Not the "
+              "NINA: Save as NINA sequence… (in the Shooting plan window) writes steps 2 to 6 (and step 1 when ticked) as a file NINA runs. Not the "
               "Flat Wizard: it changes the exposure to reach one brightness.",
               "Put every frame in one folder (the bias frames may go in a folder of their own), then Add data → Flats, bias and darks → "
               "Flats folder… (and Bias folder…) → Run."]
@@ -1795,9 +1808,12 @@ def rates_from_test_flat(path: str, bias: float | None = None) -> tuple[dict, fl
         off = fr.hfloat(frame.header, "OFFSET")
         bias = 10.0 * off if off is not None else 0.0          # ZWO: about 10 ADU per offset step at 16 bits
     level = {c: clipped_stats(v)[0] for c, v in pl.items()}
-    if max(level.values()) >= TEST_FLAT_MAX_ADU:
+    # pixels piled up at one top value: a full well, or a 12- or 14-bit camera at its own top
+    piled = any(float(p95) == float(p995) and p995 - bias > 1000.0
+                for p95, p995 in (np.nanpercentile(v, (95, 99.5), method="nearest") for v in pl.values()))
+    if piled or max(level.values()) >= TEST_FLAT_MAX_ADU:
         raise BenchError(f"the test flat is saturated ({max(level.values()):,.0f} ADU): shoot it shorter, or dim the "
-                         "panel (around 30,000 ADU is good)")
+                         "panel (about half of the camera's range is good, 30,000 ADU for most)")
     rates = {c: (v - bias) / frame.exptime for c, v in level.items()}
     return rates, bias, frame.exptime
 

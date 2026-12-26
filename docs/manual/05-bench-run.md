@@ -38,7 +38,8 @@ near the camera's minimum, the plan says so: dim the panel, or add a layer of pa
 
 **Copy** puts the plan on the clipboard, and **Save as text…** keeps it as a file to take to the telescope. The buttons
 are gray until there is a plan. A test flat that is saturated is refused (*✖ No plan: the test flat is saturated…*): shoot it
-shorter, or dim the panel. Around 30,000 ADU is good.
+shorter, or dim the panel. About half of the camera's range is good (30,000 ADU for
+most cameras).
 
 ### Let NINA shoot it
 
@@ -54,10 +55,13 @@ It holds only camera steps, messages and waits: it never moves the mount, the fo
 5. In NINA, open the **Advanced Sequencer**, load the file (*Load complete sequence from JSON file*) and start it.
 6. NINA shows a message: panel on, everything else dark. Continue, and leave it alone. It cools the camera, waits 30 minutes for
    the panel to settle, shoots the reference flats and the pairs in the plan's order, and warms the camera at the end.
+   A camera that does not reach its temperature stops the run. (When the test flat has no set temperature, the file leaves
+   the cooler alone; the result line says so.)
    (With bias frames, a first message asks for the panel off and the scope capped.)
-7. The frames are under a target named after the camera, for example *ZWO ASI2600MM Pro gain 100 bench*. If NINA sorts frames
-   into folders by type, pick its FLAT folder as **Flats folder…** and its BIAS folder, or your own bias frames, as
-   **Bias folder…**.
+7. NINA saves the frames where its own file pattern says (Options > Imaging): by default a FLAT and a BIAS folder under the
+   night's date. Pick the FLAT folder as **Flats folder…**, and the BIAS folder, or your own bias frames, as
+   **Bias folder…**. The frames carry the name of the camera and *bench* (*ZWO ASI2600MM Pro gain 100 bench*), so
+   SHOBS-FLUX leaves out other flats in the same folder, such as the test flat, and says how many.
 
 NINA's **Flat Wizard** cannot shoot this ladder: it changes the exposure to reach one brightness, and the ladder needs a
 fixed brightness at many exposures.

@@ -767,9 +767,14 @@ class PlanDialog(tk.Toplevel):
                         command=self.make, state="normal" if page.res is not None else "disabled").pack(side=tk.LEFT)
         ttk.Radiobutton(row, text="From one test flat…", value="flat", variable=self.src, style="Card.TRadiobutton",
                         command=self.pick_flat).pack(side=tk.LEFT, padx=(px(app, 12), 0))
-        self.text = tk.Text(body, wrap="word", font=style.font(10), width=78, height=22, relief="flat",
+        tf = ttk.Frame(body, style="Card.TFrame")
+        tf.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
+        self.text = tk.Text(tf, wrap="word", font=style.font(10), width=78, height=22, relief="flat",
                             background="#ffffff", foreground=style.TEXT, padx=px(app, 6), pady=px(app, 6))
-        self.text.pack(fill=tk.BOTH, expand=True, pady=(px(app, 8), 0))
+        bar = ttk.Scrollbar(tf, orient=tk.VERTICAL, command=self.text.yview)
+        self.text.configure(yscrollcommand=bar.set)
+        bar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         btns = ttk.Frame(body, style="Card.TFrame")
         btns.pack(fill=tk.X, pady=(px(app, 10), 0))
         ttk.Button(btns, text="Close", command=self.destroy).pack(side=tk.RIGHT)
@@ -868,10 +873,13 @@ class PlanDialog(tk.Toplevel):
         own = [w for w, v in (("gain", gain), ("offset", off)) if v is None]
         self.msg.set(
             f"✔ Saved {os.path.basename(path)}: {flats} flats" + (f" and {nb} bias frames" if nb else "") + ". In NINA's "
-            "Advanced Sequencer, load it (Load complete sequence from JSON file). It never moves the mount. NINA puts the "
-            f"frames under “{name}”." + ("" if nb else " For the run, point Bias folder… at your own bias frames, taken at "
+            "Advanced Sequencer, load it (Load complete sequence from JSON file). It never moves the mount. The frames "
+            f"carry the name “{name}”; NINA saves them where its own file pattern says." + ("" if nb else " For the run, point Bias folder… at your own bias frames, taken at "
                                          "the same gain, offset and temperature.")
-            + (f" The test flat does not say its {' or '.join(own)}: NINA uses the camera's own." if own else ""))
+            + (f" The frames the plan came from do not say their {' or '.join(own)}: NINA uses the default in its camera "
+               "settings." if own else "")
+            + (" No set temperature is known: the file does not cool the camera, so set the cooler yourself."
+               if self.setup.get("set_temp_c") is None else ""))
 
     def copy(self):
         self.clipboard_clear()
