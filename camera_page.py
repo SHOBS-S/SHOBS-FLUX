@@ -788,7 +788,7 @@ class PlanDialog(tk.Toplevel):
         path = filedialog.askopenfilename(
             parent=self, title="One test flat (any exposure, below saturation)",
             initialdir=self.page._start_dir(self.page.folder_var.get()),
-            filetypes=[("FITS or XISF frames", "*.fit *.fits *.fts *.xisf *.FIT *.FITS *.FTS *.XISF")])
+            filetypes=[frames.FRAME_FILETYPE])
         if path:
             self.flat_path = path
         self.make()

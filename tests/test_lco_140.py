@@ -17,6 +17,20 @@ import sky_folder
 SHA = "8dd6d1845f248d78ca520a747e7320b983a18f3fb4de0f563296169f466ddefc"
 
 
+class TestOpenWindow(unittest.TestCase):
+    def test_every_frame_kind_is_listed(self):
+        """John, 26 Dec: "image check can't open a .fz frame": it could read one, but the window hid them."""
+        import fnmatch
+        for ext in fr.FRAME_EXTS:
+            for name in ("tfn0m419-sq32-20261224-0169-e00" + ext, "A" + ext.upper()):
+                self.assertTrue(any(fnmatch.fnmatchcase(name, p) for p in fr.FRAME_FILETYPE[1].split()), name)
+        for module in ("flux_app.py", "camera_page.py"):
+            with open(os.path.join(os.path.dirname(fr.__file__), module), encoding="utf-8") as fh:
+                text = fh.read()
+            self.assertIn("filetypes=[frames.FRAME_FILETYPE", text)
+            self.assertNotIn("*.xisf", text)
+
+
 class TestHeader(unittest.TestCase):
     def test_the_shared_copy(self):
         with open(lco_header.__file__, "rb") as fh:

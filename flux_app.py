@@ -248,11 +248,12 @@ class CheckPage:
 
     # ---- actions
     def choose(self):
+        import frames
         last = self.app.prefs.get("last_folder")   # 1.2.0 (DATA M6): a folder that is gone falls through to the library
         start = last if last and os.path.isdir(last) else (data_link.library() or os.path.expanduser("~"))
         path = filedialog.askopenfilename(
             parent=self.app, title="Open a frame", initialdir=start if os.path.isdir(start) else None,
-            filetypes=[("FITS or XISF frames", "*.fit *.fits *.fts *.xisf *.FIT *.FITS *.FTS *.XISF"),
+            filetypes=[frames.FRAME_FILETYPE,
                        ("All files", "*.*")])
         if path:
             self.app.prefs["last_folder"] = os.path.dirname(path)

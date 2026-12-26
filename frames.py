@@ -20,6 +20,8 @@ import lco_header
 import shobs_profile as sp
 
 FRAME_EXTS = (".fit", ".fits", ".fts", ".xisf", ".fits.fz")   # 1.4.0 (#10): + fpack (LCO)
+# the open-a-frame windows' file type (John 26 Dec: .fz frames could be read, but the window did not list them)
+FRAME_FILETYPE = ("FITS or XISF frames", " ".join(f"*{e} *{e.upper()}" for e in (".fit", ".fits", ".fts", ".xisf", ".fz")))
 BAYER_PATTERNS = ("RGGB", "BGGR", "GRBG", "GBRG")
 
 
