@@ -36,7 +36,31 @@ For a color camera the plan adds that one color should be clearly dimmer than an
 sheet of paper over it); the next section says why. If the panel is so bright that the shortest useful exposure is
 near the camera's minimum, the plan says so: dim the panel, or add a layer of paper.
 
-**Copy** puts the plan on the clipboard, and **Save as text…** keeps it as a file to take to the telescope.
+**Copy** puts the plan on the clipboard, and **Save as text…** keeps it as a file to take to the telescope. The buttons
+are gray until there is a plan. A test flat that is saturated is refused (*✖ No plan: the test flat is saturated…*): shoot it
+shorter, or dim the panel. Around 30,000 ADU is good.
+
+### Let NINA shoot it
+
+New in 1.4.0. **Save as NINA sequence…** writes the plan as a file for N.I.N.A.'s Advanced Sequencer (matched to NINA 3.2).
+It holds only camera steps, messages and waits: it never moves the mount, the focuser or the rotator.
+
+1. Shoot the test flat with NINA at the gain, offset and temperature of your lights. The file takes these settings from it.
+   Work in the dark: daylight on an open tube adds to the panel.
+2. In the **Shooting plan** window, choose **From one test flat…** and pick it. The brightness must stay as it is now until the
+   ladder is done.
+3. Tick **with 40 bias frames first** only if you have no bias frames at these settings.
+4. Press **Save as NINA sequence…**, save the file, and copy it to the computer that runs NINA.
+5. In NINA, open the **Advanced Sequencer**, load the file (*Load complete sequence from JSON file*) and start it.
+6. NINA shows a message: panel on, everything else dark. Continue, and leave it alone. It cools the camera, waits 30 minutes for
+   the panel to settle, shoots the reference flats and the pairs in the plan's order, and warms the camera at the end.
+   (With bias frames, a first message asks for the panel off and the scope capped.)
+7. The frames are under a target named after the camera, for example *ZWO ASI2600MM Pro gain 100 bench*. If NINA sorts frames
+   into folders by type, pick its FLAT folder as **Flats folder…** and its BIAS folder, or your own bias frames, as
+   **Bias folder…**.
+
+NINA's **Flat Wizard** cannot shoot this ladder: it changes the exposure to reach one brightness, and the ladder needs a
+fixed brightness at many exposures.
 
 ![The Shooting plan window, worked out from one test flat](img/05-shooting-plan.png)
 

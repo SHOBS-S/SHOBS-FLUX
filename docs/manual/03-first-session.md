@@ -36,7 +36,8 @@ of their own. SHOBS-FLUX tells you exactly what to shoot:
 2. Press **Shooting plan…**, choose **From one test flat…** and pick one flat you have shot of your panel. The plan
    lists the exposures to shoot, the reference exposure to repeat at the start, the middle and the end, the
    30-minute warm-up and the bias frames.
-3. Shoot the ladder with your capture program, into one folder.
+3. Shoot the ladder with your capture program, into one folder. (With NINA, **Save as NINA sequence…** does it for you:
+   chapter 5.)
 
 ![The Shooting plan window: the exposure ladder worked out from one test flat](img/05-shooting-plan.png)
 

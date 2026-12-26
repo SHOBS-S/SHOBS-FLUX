@@ -69,7 +69,8 @@ CDK1000 / Andor profile) in a picker or list that shows; the main window maximiz
 ## 1.4.0 reshoot (NOT DONE: do it in one session before the release)
 
 **On hold (John, 24 Dec 2026, 20:20):** more changes may come before 1.4.0 is published, so nothing is reshot until just
-before the release, as with SHOBS-P 2.4.0. Add `08-spec-curves.png` (chapter 8: the new window) to the list below.
+before the release, as with SHOBS-P 2.4.0. Add `08-spec-curves.png` (chapter 8: the new window) and
+`05-shooting-plan.png` (chapters 3 and 5: the new NINA row; its link is still in both chapters) to the list below.
 
 The layout is new, so every picture of the main window is out of date. Their links were taken out of the chapters; the old
 files are still in `img/` until the new ones replace them. On a COPY of `.shobs`, maximized, elevation boxes empty, no other

@@ -1735,17 +1735,21 @@ def plan_ladder(rates: dict, bias: float, sat_adu: float = 65535.0, steps: int =
     return {"exposures": ts, "drift": drift, "notes": notes}
 
 
-def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs: int = 20, color: bool = True) -> str:
+def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs: int = 20, color: bool = True,
+              binning=None) -> str:
     ex = plan["exposures"]
+
+    def num(x, unknown):
+        return f"{x:g}" if isinstance(x, (int, float)) else str(x) if x is not None else unknown
 
     def fmt(t):
         return f"{t * 1000:g} ms" if t < 1 else f"{t:g} s"
     half = (len(ex) + 1) // 2
     ref = fmt(plan["drift"])
     lines = ["SHOBS-FLUX bench ladder: shooting plan",
-             f"Camera: gain {gain_setting if gain_setting is not None else '(as for your lights)'}, offset "
-             f"{offset if offset is not None else '(as for your lights)'}, "
-             f"{temp if temp is not None else 'your usual'} °C, bin 1. Same settings for every frame.",
+             f"Camera: gain {num(gain_setting, '(as for your lights)')}, offset "
+             f"{num(offset, '(as for your lights)')}, "
+             f"{num(temp, 'your usual')} °C, bin {int(binning or 1)}. Same settings for every frame.",
              "",
              f"1. Bias: panel OFF, scope capped, shortest exposure the camera allows: {2 * bias_pairs} frames "
              f"({bias_pairs} pairs).",
@@ -1769,10 +1773,15 @@ def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs:
     lines += ["",
               "ASIAIR: use the flat frame type with the exposure typed by hand (not auto-flat), or a Plan with one "
               "line per exposure.",
+              "NINA: Save as NINA sequence… below writes steps 2 to 6 (and step 1 when ticked) as a file NINA runs. Not the "
+              "Flat Wizard: it changes the exposure to reach one brightness.",
               "Put every frame in one folder (the bias frames may go in a folder of their own), then Add data → Flats, bias and darks → "
               "Flats folder… (and Bias folder…) → Run."]
     lines += [""] + plan["notes"] if plan["notes"] else []
     return "\n".join(lines)
+
+
+TEST_FLAT_MAX_ADU = 62000.0     # a test flat this bright says nothing about the panel
 
 
 def rates_from_test_flat(path: str, bias: float | None = None) -> tuple[dict, float, float]:
@@ -1785,7 +1794,11 @@ def rates_from_test_flat(path: str, bias: float | None = None) -> tuple[dict, fl
     if bias is None:
         off = fr.hfloat(frame.header, "OFFSET")
         bias = 10.0 * off if off is not None else 0.0          # ZWO: about 10 ADU per offset step at 16 bits
-    rates = {c: (clipped_stats(v)[0] - bias) / frame.exptime for c, v in pl.items()}
+    level = {c: clipped_stats(v)[0] for c, v in pl.items()}
+    if max(level.values()) >= TEST_FLAT_MAX_ADU:
+        raise BenchError(f"the test flat is saturated ({max(level.values()):,.0f} ADU): shoot it shorter, or dim the "
+                         "panel (around 30,000 ADU is good)")
+    rates = {c: (v - bias) / frame.exptime for c, v in level.items()}
     return rates, bias, frame.exptime
 
 

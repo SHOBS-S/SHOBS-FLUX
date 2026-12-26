@@ -199,6 +199,13 @@ def s3b_bench():
     fig = Figure(figsize=(9, 6))
     bench_plots.draw(fig, r)
     fig.savefig(os.path.join(TMP, "bench.png"))
+    import json
+    import nina_bench
+    plan = bench.plan_ladder({"L": 30000.0}, 500.0)
+    back = json.loads(nina_bench.text(nina_bench.sequence(plan, {"gain_setting": 100, "offset": 50}, True)))
+    check("shooting plan as a NINA sequence", len(back["Items"]["$values"]) == 3 and
+          json.dumps(back).count(".TakeExposure") == sum(nina_bench.frame_counts(plan, True)),
+          f"{len(plan['exposures'])} exposures")
     check("PTC and linearity plots draw", os.path.getsize(os.path.join(TMP, "bench.png")) > 10000)
 
 

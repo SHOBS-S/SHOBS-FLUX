@@ -92,6 +92,9 @@ Highlights:
 - **Las Cumbres Observatory (LCO) frames** (#10): compressed `.fits.fz` files, LCO's own names for the frame type,
   site, gain and plate scale, and one setup and profile per site, telescope and camera (LCO moves cameras between
   sites). The New system window fills itself from the frames.
+- **The bench ladder as a NINA sequence.** **Save as NINA sequence…** in the **Shooting plan** window writes the flat pairs,
+  the three sets of reference flats and the 30-minute warm-up as a file NINA's Advanced Sequencer runs. It never moves the
+  mount. A saturated test flat is now refused, instead of giving a wrong plan.
 - **What else changed with the layout:** FLUX opens on Systems. A profile is learned from the nights you saved and the
   ones you add, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
   keep their format and names, so SHOBS-P and SHOBS-SCHED read them as before.

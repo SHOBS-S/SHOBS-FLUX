@@ -20,6 +20,7 @@ import darks
 import display      # 1.3.0 (FLUX-15): Dates and Temperatures choices
 import frames
 import history
+import nina_bench
 import settings
 import shobs_profile as sp
 import style
@@ -772,10 +773,25 @@ class PlanDialog(tk.Toplevel):
         btns = ttk.Frame(body, style="Card.TFrame")
         btns.pack(fill=tk.X, pady=(px(app, 10), 0))
         ttk.Button(btns, text="Close", command=self.destroy).pack(side=tk.RIGHT)
-        style.green_button(btns, "Save as text…", self.save).pack(side=tk.RIGHT, padx=(0, px(app, 8)))
-        style.green_button(btns, "Copy", self.copy).pack(side=tk.RIGHT, padx=(0, px(app, 8)))
+        self.text_btn = style.green_button(btns, "Save as text…", self.save)
+        self.text_btn.pack(side=tk.RIGHT, padx=(0, px(app, 8)))
+        self.copy_btn = style.green_button(btns, "Copy", self.copy)
+        self.copy_btn.pack(side=tk.RIGHT, padx=(0, px(app, 8)))
+        # 1.4.0 (John 26 Dec): the same ladder as a file NINA runs
+        nina = ttk.Frame(body, style="Card.TFrame")
+        nina.pack(fill=tk.X, pady=(px(app, 10), 0), before=btns)
+        self.nina_btn = style.green_button(nina, "Save as NINA sequence…", self.save_nina)
+        self.nina_btn.pack(side=tk.LEFT)
+        self.bias_var = tk.BooleanVar(value=False)
+        self.bias_box = ttk.Checkbutton(nina, text=f"with {nina_bench.BIAS_FRAMES} bias frames first",
+                                        variable=self.bias_var, style="Card.TCheckbutton")
+        self.bias_box.pack(side=tk.LEFT, padx=(px(app, 10), 0))
+        ttk.Label(nina, text="(not needed if you have bias frames at these settings)", style="Hint.TLabel").pack(
+            side=tk.LEFT, padx=(px(app, 6), 0))
         self.msg = tk.StringVar()
-        ttk.Label(btns, textvariable=self.msg, style="Card.TLabel").pack(side=tk.LEFT)
+        ttk.Label(body, textvariable=self.msg, style="Card.TLabel", wraplength=px(app, 620), justify=tk.LEFT).pack(
+            anchor="w", fill=tk.X, pady=(px(app, 8), 0), before=nina)
+        self.the_plan, self.setup = None, {}
         self.flat_path = None
         self.make()
 
@@ -793,8 +809,16 @@ class PlanDialog(tk.Toplevel):
             self.flat_path = path
         self.make()
 
+    def _ready(self, plan, setup):
+        """The plan on screen (None: there is none, and the buttons that need one are gray)."""
+        self.the_plan, self.setup = plan, dict(setup or {})
+        for b in (self.nina_btn, self.bias_box, self.text_btn, self.copy_btn):
+            b.configure(state="normal" if plan else "disabled")
+
     def make(self):
         page = self.page
+        self.msg.set("")
+        self._ready(None, None)
         try:
             if self.src.get() == "run" and page.res is not None:
                 res = page.res
@@ -819,9 +843,35 @@ class PlanDialog(tk.Toplevel):
                 return
             plan = bench.plan_ladder(rates, bias, sat)
             self._set(head + bench.plan_text(plan, s.get("gain_setting"), s.get("offset"), s.get("set_temp_c"),
-                                             color=len(rates) > 1))
+                                             color=len(rates) > 1, binning=s.get("binning")))
+            self._ready(plan, s)
         except (bench.BenchError, frames.FrameError, OSError, ValueError) as exc:
             self._set(f"✖ No plan: {exc}.")
+
+    def save_nina(self):
+        """The ladder as a NINA Advanced Sequencer file (nina_bench.py)."""
+        bias = bool(self.bias_var.get())
+        name = nina_bench.bench_name(self.setup)
+        path = filedialog.asksaveasfilename(parent=self, title="Save as NINA sequence", defaultextension=".json",
+                                            initialfile=f"FLUX {name}.json", filetypes=[("NINA sequence", "*.json")])
+        if not path:
+            return
+        text = nina_bench.text(nina_bench.sequence(self.the_plan, self.setup, bias))
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                fh.write(text)
+        except OSError as exc:
+            self.msg.set(f"✖ Not saved ({exc.strerror or exc}).")
+            return
+        flats, nb = nina_bench.frame_counts(self.the_plan, bias)
+        gain, off = self.setup.get("gain_setting"), self.setup.get("offset")
+        own = [w for w, v in (("gain", gain), ("offset", off)) if v is None]
+        self.msg.set(
+            f"✔ Saved {os.path.basename(path)}: {flats} flats" + (f" and {nb} bias frames" if nb else "") + ". In NINA's "
+            "Advanced Sequencer, load it (Load complete sequence from JSON file). It never moves the mount. NINA puts the "
+            f"frames under “{name}”." + ("" if nb else " For the run, point Bias folder… at your own bias frames, taken at "
+                                         "the same gain, offset and temperature.")
+            + (f" The test flat does not say its {' or '.join(own)}: NINA uses the camera's own." if own else ""))
 
     def copy(self):
         self.clipboard_clear()
