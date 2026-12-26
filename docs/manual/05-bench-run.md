@@ -61,7 +61,9 @@ It holds only camera steps, messages and waits: it never moves the mount, the fo
 7. NINA saves the frames where its own file pattern says (Options > Imaging): by default a FLAT and a BIAS folder under the
    night's date. Pick the FLAT folder as **Flats folder…**, and the BIAS folder, or your own bias frames, as
    **Bias folder…**. The frames carry the name of the camera and *bench* (*ZWO ASI2600MM Pro gain 100 bench*), so
-   SHOBS-FLUX leaves out other flats in the same folder, such as the test flat, and says how many.
+   SHOBS-FLUX can tell them from other flats in the same folder. Flats taken before the ladder, such as the test flat, are
+   left out. Flats taken during or after it are used, with a ⚠ line: fine if you added them to the ladder yourself; move
+   them out of the folder if not (dawn flats, for example).
 
 NINA's **Flat Wizard** cannot shoot this ladder: it changes the exposure to reach one brightness, and the ladder needs a
 fixed brightness at many exposures.

@@ -168,16 +168,23 @@ def scan_folder(folder: str, step=None, bias_folder: str | None = None) -> Scan:
         sc.problems.append("none of the frames in this folder could be read")
         return sc
 
-    # a ladder shot with FLUX's NINA sequence says so in OBJECT: other flats beside it (the test flat, dawn flats) are
-    # not part of it, and would pair up with its exposures (Fable review, 26 Dec 2026)
+    # a ladder shot with FLUX's NINA sequence says so in OBJECT. Flats taken before it (the test flat the plan came from,
+    # dusk flats) are not part of it and would pair up with its exposures: left out. Flats taken during or after it may
+    # be the user's own additions: used, and told (Fable review, 26 Dec 2026)
     flats = [f for f in infos if f.kind == "flat"]
-    ladder = {id(f) for f in flats if str(f.header.get("OBJECT") or "").strip().endswith(BENCH_WORD)}
-    stray = [f for f in flats if id(f) not in ladder] if len(ladder) >= 4 else []
-    if stray:
-        gone = {id(f) for f in stray}
-        infos = sc.frames = [f for f in infos if id(f) not in gone]
-        sc.notes.append(("info", f"{len(stray)} flat{'s' if len(stray) != 1 else ''} left out: not part of the ladder NINA "
-                                 "shot with FLUX's sequence (the test flat, for example)."))
+    ladder = {id(f) for f in flats if str(f.header.get("OBJECT") or "").strip().lower().endswith(BENCH_WORD)}
+    began = min((_secs(f.when) for f in flats if id(f) in ladder and _secs(f.when) is not None), default=None)
+    if len(ladder) >= 4 and began is not None:
+        others = [f for f in flats if id(f) not in ladder]
+        early = {id(f) for f in others if _secs(f.when) is not None and _secs(f.when) < began}
+        late = len(others) - len(early)
+        if early:
+            infos = sc.frames = [f for f in infos if id(f) not in early]
+            sc.notes.append(("info", f"{len(early)} flat{'s' if len(early) != 1 else ''} taken before the ladder left out "
+                                     "(the test flat, for example)."))
+        if late:
+            sc.notes.append(("warn", f"⚠ {late} flat{'s' if late != 1 else ''} without the NINA sequence's name used as "
+                                     "part of the ladder: move them out of the folder if you did not shoot them for it."))
 
     # one setup only: gain, offset, binning, frame size
     used = [f for f in infos if f.kind in ("flat", "bias")]
@@ -1809,8 +1816,8 @@ def rates_from_test_flat(path: str, bias: float | None = None) -> tuple[dict, fl
         bias = 10.0 * off if off is not None else 0.0          # ZWO: about 10 ADU per offset step at 16 bits
     level = {c: clipped_stats(v)[0] for c, v in pl.items()}
     # pixels piled up at one top value: a full well, or a 12- or 14-bit camera at its own top
-    piled = any(float(p95) == float(p995) and p995 - bias > 1000.0
-                for p95, p995 in (np.nanpercentile(v, (95, 99.5), method="nearest") for v in pl.values()))
+    piled = any(float(lo) == float(hi) and hi - bias > 1000.0
+                for lo, hi in (np.nanpercentile(v, (95, 99.95), method="nearest") for v in pl.values()))
     if piled or max(level.values()) >= TEST_FLAT_MAX_ADU:
         raise BenchError(f"the test flat is saturated ({max(level.values()):,.0f} ADU): shoot it shorter, or dim the "
                          "panel (about half of the camera's range is good, 30,000 ADU for most)")

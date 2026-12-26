@@ -103,6 +103,9 @@ class TestSequence(unittest.TestCase):
         self.assertEqual(nb.bench_name(SETUP), "ZWO ASI2600MM Pro gain 100 bench")
         self.assertEqual(nb.bench_name({"instrume": "A/B: «x»", "gain_setting": None}), "A B x bench")
         self.assertEqual(nb.bench_name({}), "Camera bench")
+        long = nb.bench_name({"instrume": "X" * 90, "gain_setting": 100})
+        self.assertLessEqual(len(long), 60)
+        self.assertTrue(long.endswith(" gain 100 bench"))
 
 
 class TestTestFlat(TempData):
@@ -200,11 +203,24 @@ class TestFluxReadsIt(TempData):
         cam = self.shoot(stray=((None, 0.985),))
         sc = bench.scan_folder(self.path("FLAT"), bias_folder=self.path("BIAS"))
         self.assertEqual(sc.problems, [])
-        self.assertTrue(any("1 flat left out" in t for _k, t in sc.notes), sc.notes)
+        self.assertTrue(any("1 flat taken before the ladder left out" in t for _k, t in sc.notes), sc.notes)
         res = bench.run_bench(self.path("FLAT"), scan=sc)
         self.assertAlmostEqual(res.gain, cam["gain"], delta=0.01)
         self.assertAlmostEqual(res.read_noise_e, cam["read_noise"], delta=0.1)
         self.assertTrue(res.light_steady)
+
+    def test_hand_made_additions_are_kept(self):
+        """Fable round 2: a ladder finished or extended by hand keeps every frame, and says so."""
+        from astropy.io import fits
+        self.shoot()
+        files = sorted(os.listdir(self.path("FLAT")))
+        for renamed in (files[4:], files[-6:]):
+            for f in files:
+                fits.setval(os.path.join(self.path("FLAT"), f), "OBJECT",
+                            value="" if f in renamed else nb.bench_name(SETUP).upper())
+            sc = bench.scan_folder(self.path("FLAT"), bias_folder=self.path("BIAS"))
+            self.assertEqual((sc.problems, 2 * len(sc.flat_pairs)), ([], len(files)))
+            self.assertTrue(any(t.startswith(f"⚠ {len(renamed)} flats without") for _k, t in sc.notes), sc.notes)
 
     def test_ordinary_flats_are_left_alone(self):
         folder = self.path("plain")

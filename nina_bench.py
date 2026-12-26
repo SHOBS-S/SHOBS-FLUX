@@ -85,8 +85,9 @@ def bench_name(setup: dict) -> str:
     """The target name the frames carry (OBJECT): "ZWO ASI2600MM Pro gain 100 bench" (letters, digits, spaces, . _ - only)."""
     cam = str((setup or {}).get("instrume") or "Camera")
     gain = _whole((setup or {}).get("gain_setting"))
-    name = f"{cam}{f' gain {gain}' if gain is not None else ''}{bench.BENCH_WORD}"
-    return " ".join("".join(c if (c.isascii() and c.isalnum()) or c in "._-" else " " for c in name).split())
+    cam = " ".join("".join(c if (c.isascii() and c.isalnum()) or c in "._-" else " " for c in cam).split())
+    # at most 60 characters: NINA cuts a FITS text at 68, and the last word is what bench.scan_folder looks for
+    return f"{cam[:40].strip() or 'Camera'}{f' gain {gain}' if gain is not None else ''}{bench.BENCH_WORD}"
 
 
 def split(plan: dict) -> tuple[list, list]:
