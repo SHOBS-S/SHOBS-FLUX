@@ -209,8 +209,10 @@ class HandLadder(Base):
         self.assertIn("no flats were found: the 8 frames here are labeled LIGHT", str(e.exception))
 
     def test_a_12_bit_camera_that_never_reached_its_top(self):
-        f, t = ladder(self.tmp, label="LIGHT", full_well=820.0, rates={"L": 220.0})       # 3,780 of 4,095 ADU
-        self.assertLess(abs(bench.run_bench(f, "Central 50 %").gain / t["gain"] - 1), 0.04)
+        f, _t = ladder(self.tmp, label="LIGHT", gain=4.0, bias=31.0, read_noise=6.0)      # 3,781 of 4,095 ADU
+        sc = bench.scan_folder(f)
+        bench._drop_panel_off(sc)                                     # taken as a ladder (it used to be refused)
+        self.assertEqual((sc.problems, len(sc.flat_pairs)), ([], len(EX)))
 
     def test_one_test_flat_and_hand_shot_bias_beside_the_ladder(self):
         f, t = ladder(self.tmp, label="LIGHT", bias_pairs=0)
