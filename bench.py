@@ -42,6 +42,16 @@ STEADY_PCT = 0.2             # the light counts as steady when repeated exposure
 RATIO_MAX_K = 0.9            # color-ratio check: the dimmer color must sit below this fraction of the brighter one,
                              # or a bend at one level shows in both and cancels (blue and green alike, 9 Nov 2026)
 RATIO_MIN_POINTS = 3         # color-ratio points above the straight base needed to judge the linear limit
+COLOR_RATIO, EDGE_RATIO = "color ratio", "center-to-edge ratio"      # the two light-free checks (color / mono, 1.4.0)
+EDGE_MAX_K = 0.96            # center-to-edge ratio: the edge at least 4 % darker than the center
+EDGE_GAPS = 2.2, 1.35        # … neighboring levels at most this many times apart: up to 30 % of the range, and above it
+EDGE_MAX_ERR = 0.25          # … and its curve known to this many percent
+EDGE_BIAS_ERR = 1.0, 0.3     # … ADU: how well the bias frames give the flats' bias level, and the edge's against the center's
+EDGE_DIM_PCT = 0.03          # … the ratio steady to this many percent over the dim end it is anchored on
+MIN_RUNGS = 4                # different exposures a ladder needs
+EDGE_PTC_PCT = 1.0           # … and the noise (which light cannot fool either) in line with its curve to this many percent
+DARK_ADU, DARK_SHARE = 20.0, 0.005     # a flat pair under this light, or this share of a shorter exposure's: the panel was off
+HAND_TOP = 0.20              # a ladder of LIGHT frames reaches at least this share of the range
 BIAS_PAIRS = 20              # the shooting plan's bias pairs
 BENCH_WORD = " bench"        # how the target name of a ladder shot with FLUX's NINA sequence ends (nina_bench.py)
 SAT_FRACTION = 0.001         # a pair with more than this fraction of region pixels at saturation is saturated
@@ -104,6 +114,7 @@ class Scan:
     shape: tuple | None = None
     notes: list = field(default_factory=list)          # (kind, text): kind ok / warn / bad / info
     problems: list = field(default_factory=list)       # stop the run (plain sentences)
+    hand: str = ""                                     # a ladder not labeled FLAT: what it is labeled (1.4.0)
 
 
 def _exp_key(t: float) -> float:
@@ -112,6 +123,28 @@ def _exp_key(t: float) -> float:
 
 def _setup_word(h: dict) -> tuple:
     return (fr.hfloat(h, "GAIN"), fr.hfloat(h, "OFFSET", "BLKLEVEL"), fr.hfloat(h, "XBINNING", "BINNING") or 1.0)
+
+
+def _rungs(frames_: list) -> int:
+    """How many exposures have two or more of these frames."""
+    n: dict = {}
+    for f in frames_:
+        if f.exptime is not None:
+            n[_exp_key(f.exptime)] = n.get(_exp_key(f.exptime), 0) + 1
+    return sum(1 for v in n.values() if v >= 2)
+
+
+def _labels(frames_: list) -> str:
+    """What the headers call these frames: 'LIGHT', 'LIGHT and SNAPSHOT', 'nothing'."""
+    got = {str(next((f.header[k] for k in ("IMAGETYP", "FRAME", "FRAMETYP", "IMAGETYPE") if f.header.get(k)), "")).strip().upper()
+           for f in frames_}
+    return " and ".join(sorted(x for x in got if x)) or "nothing"
+
+
+def _no_flats(n: int, labels: str) -> str:
+    return (f"no flats were found: the {n} frame{'s' if n != 1 else ''} here {'are' if n != 1 else 'is'} labeled {labels}. FLUX "
+            f"takes frames labeled FLAT (IMAGETYP, or 'Flat' in the file name), or a flat ladder labeled otherwise: two frames "
+            f"at each of {MIN_RUNGS} or more exposures, brighter with each, through one filter")
 
 
 def scan_folder(folder: str, step=None, bias_folder: str | None = None) -> Scan:
@@ -167,6 +200,28 @@ def scan_folder(folder: str, step=None, bias_folder: str | None = None) -> Scan:
     if not infos:
         sc.problems.append("none of the frames in this folder could be read")
         return sc
+
+    # frames shot by hand from NINA's Imaging panel are labeled LIGHT (John's MM ladder, 26 Dec 2026): with no flat in the
+    # folder, light or unlabeled frames that make a ladder are taken as one, and told
+    here = [f for f in infos if f.path not in set(bias_paths)]
+    labeled = [f for f in here if f.kind == "flat"]
+    if _rungs(labeled) < MIN_RUNGS:
+        plain = [f for f in here if f.kind in ("light", "unknown") and f.exptime is not None]
+        ladder_ = [f for f in plain if f.exptime > 0.001]
+        filters = {str(f.header.get("FILTER") or "").strip() for f in ladder_}
+        if _rungs(ladder_) >= MIN_RUNGS and len(filters) == 1:
+            sc.hand = _labels(plain)
+            for f in plain:
+                f.kind = "flat" if f.exptime > 0.001 else "bias"      # as short as a camera goes: a bias frame
+            infos = [f for f in infos if not any(f is x for x in labeled)]
+            sc.frames = infos
+            sc.notes.append(("info", f"The ladder is labeled {sc.hand}, not FLAT (NINA's Imaging panel writes LIGHT): two or more "
+                                     f"frames at each of {_rungs(ladder_)} exposures, so they are used as flats." +
+                             (f" The {len(labeled)} labeled FLAT {'are' if len(labeled) != 1 else 'is'} left out."
+                              if labeled else "")))
+        elif not labeled and plain:
+            sc.problems.append(_no_flats(len(plain), _labels(plain)))
+            return sc
 
     # a ladder shot with FLUX's NINA sequence says so in OBJECT. Flats taken before it (the test flat the plan came from,
     # dusk flats) are not part of it and would pair up with its exposures: left out. Flats taken during or after it may
@@ -258,7 +313,7 @@ def scan_folder(folder: str, step=None, bias_folder: str | None = None) -> Scan:
                                  "exposure left out (pairs only)."))
     if not sc.flat_pairs:
         sc.problems.append("no flat pairs (two flats at the same exposure) were found")
-    elif len({p.exptime for p in sc.flat_pairs}) < 4:
+    elif len({p.exptime for p in sc.flat_pairs}) < MIN_RUNGS:
         sc.problems.append(f"only {len({p.exptime for p in sc.flat_pairs})} different flat exposures: a photon "
                            "transfer curve needs at least 4 (10–20 is best)")
     if not sc.bias_pairs:
@@ -433,6 +488,13 @@ class BenchResult:
     ratio_is_bound: bool = False
     ratio_how: str = ""
     ratio_why_not: str = ""                             # why the color-ratio check could not be made
+    ratio_name: str = COLOR_RATIO                       # which light-free check: COLOR_RATIO, or EDGE_RATIO (mono)
+    edge_pixels: tuple = (0, 0)                         # pixels averaged in the center and in one edge strip
+    edge_seen_pct: float = float("nan")                 # share of the levels above 30 % of the range some pair looked at, %
+    edge_ptc_pct: float = float("nan")                  # the photon noise against its curve, bright end, %
+    edge_gap: tuple = ()                                # levels too far apart, where its curve had to stop
+    edge_dark_pct: float = float("nan")                 # how much darker the edge is, %
+    ratio_alone_no: str = ""                            # why it may not set the limit alone in unsteady light ("": it may)
     ratio_noise_pct: float = float("nan")               # scatter of the ratio on the straight base (one pair)
     ratio_anchor_pct: float = 12.0                      # the dimmest part of the range the ratio is anchored on
     light_steady: bool | None = None                    # None: no repeated exposure to tell
@@ -499,6 +561,42 @@ def _saturation_level(arrs: list, file_top: float, step: int) -> float:
     return best if best is not None else file_top
 
 
+def _drop_panel_off(sc: Scan) -> None:
+    """Leaves out flat pairs shot with the panel off (a check for stray light, say): at the bias level, or a longer
+    exposure with almost none of a shorter one's light. Reads a small box in the middle of one frame of each pair. A
+    ladder that is not labeled FLAT must look like one: brighter with each exposure, and well into the range."""
+    ys, xs = region_of(sc.shape, 0.05)
+
+    def level(f):
+        return float(np.median(read_region(f.path, (ys, xs))))
+    lv = {id(p): level(p.a) for p in sc.flat_pairs}
+    floor = level(sc.bias_pairs[0].a) if sc.bias_pairs else min(lv.values())
+    off = [p for p in sc.flat_pairs
+           if (sc.bias_pairs and lv[id(p)] - floor < DARK_ADU)
+           or lv[id(p)] - floor < DARK_SHARE * max(lv[id(q)] - floor for q in sc.flat_pairs if q.exptime <= p.exptime)]
+    if sc.hand:
+        by_t: dict = {}
+        for p in sc.flat_pairs:
+            if p not in off:
+                by_t.setdefault(p.exptime, []).append(lv[id(p)] - floor)
+        s = [float(np.median(by_t[t])) for t in sorted(by_t)]
+        peak = max(lv.values())
+        top = next((t for t in (4095.0, 16383.0) if 0.98 * t <= peak <= t), 65535.0)    # a 12- or 14-bit camera's own ADU
+        # well into the range; a camera's own 12- or 14-bit ADU that never reached its top: a wide spread of light instead
+        far = bool(s) and (s[-1] >= HAND_TOP * top or (peak < 16383.0 and s[-1] >= 20.0 * max(s[0], 1.0)))
+        if not far or any(b < 0.9 * a for a, b in zip(s, s[1:])):
+            raise BenchError(_no_flats(2 * len(sc.flat_pairs), sc.hand))
+    if not off or len(off) == len(sc.flat_pairs):
+        return
+    sc.flat_pairs = [p for p in sc.flat_pairs if p not in off]
+    ts = ", ".join(f"{t:g}" for t in sorted({p.exptime for p in off}))
+    sc.notes.append(("info", f"{len(off)} pair{'s' if len(off) != 1 else ''} at {ts} s left out: almost no light (the panel "
+                             "was off)."))
+    if len({p.exptime for p in sc.flat_pairs}) < MIN_RUNGS:
+        raise BenchError(f"only {len({p.exptime for p in sc.flat_pairs})} different flat exposures with light on them: a photon "
+                         "transfer curve needs at least 4 (10–20 is best)")
+
+
 def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: Scan | None = None,
               bias_folder: str | None = None) -> BenchResult:
     """The whole bench run on a folder (and, optionally, bias frames from a folder of their own). BenchError (plain
@@ -506,6 +604,7 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
     sc = scan or scan_folder(folder, step, bias_folder)
     if sc.problems:
         raise BenchError(sc.problems[0])
+    _drop_panel_off(sc)
     frac = REGIONS.get(region_name, REGIONS[DEFAULT_REGION])
     reg = region_of(sc.shape, frac)
     res = BenchResult(folder=folder, region=reg, region_name=region_name, shape=sc.shape, bayer=sc.bayer,
@@ -522,11 +621,22 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
     total = 2 * (len(sc.flat_pairs) + len(sc.bias_pairs))
     done = [0]
 
+    mono = len(chans) == 1
+    left, right = _strips(sc.shape)
+    zone_of = {}                                       # mono: path → (center, left edge, right edge), raw ADU
+    res.edge_pixels = ((reg[0].stop - reg[0].start) * (reg[1].stop - reg[1].start),
+                       (reg[0].stop - reg[0].start) * (left.stop - left.start))
+
     def load(f: FrameInfo) -> np.ndarray:
         done[0] += 1
         if step:
             step(f"Reading frames… {done[0]} of {total}")
-        return read_region(f.path, reg)
+        if not mono:
+            return read_region(f.path, reg)
+        rows = read_region(f.path, (reg[0], slice(0, sc.shape[1])))      # the edges of the same rows too (1.4.0)
+        mid = rows[:, reg[1]].copy()
+        zone_of[f.path] = tuple(clipped_stats(a, 6.0)[0] for a in (mid, rows[:, left], rows[:, right]))
+        return mid
 
     # ADU step from the first flat: a 12/14-bit camera scaled to 16 bits
     first = load(sc.flat_pairs[0].a)
@@ -676,6 +786,9 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
         _walk(res.channels[c], res.channels[c].pairs)
     res.drift_pct = _drift(res, raw)
     _ratio_linearity(res)
+    if mono:
+        _edge_linearity(res, {p.order: (zone_of[p.a.path], zone_of[p.b.path]) for p in sc.flat_pairs},
+                        [zone_of[f.path] for p in sc.bias_pairs for f in (p.a, p.b)])
     _light(res)
     _choose_limit(res)
     for c in chans:
@@ -1142,8 +1255,7 @@ def _ratio_linearity(res: BenchResult) -> None:
     res.ratio_why_not, res.ratio_noise_pct = "", float("nan")
     chans = list(res.channels)
     if len(chans) < 3:
-        res.ratio_why_not = "a mono camera has no colors to compare"
-        return
+        return                                          # mono: _edge_linearity
     if not all(math.isfinite(res.channels[c].bias_adu) for c in chans):
         res.ratio_why_not = "the bias level is not known"
         return
@@ -1254,33 +1366,43 @@ def _ratio_linearity(res: BenchResult) -> None:
         res.ratio_why_not = (f"the dimmest pairs start above {100 * zone:.0f} % of the range, so the color ratio has "
                              "nothing straight to anchor on (shoot a few shorter exposures)")
         return
+    _ratio_limit(res, curve, levels, devs)
+
+
+def _ratio_limit(res: BenchResult, curve: list, levels: list, devs: list) -> None:
+    """The linear limit from a light-free curve (color ratio or center-to-edge ratio): the last level within
+    ±LIN_TOL_PCT before the first one outside it."""
     above = [p for p in curve if not p["base"]]
     if len(above) < RATIO_MIN_POINTS:
-        res.ratio_why_not = (f"only {len(above)} pair{'s' if len(above) != 1 else ''} above the straight base with "
-                             "colors far enough apart in brightness")
+        res.ratio_why_not = (f"only {len(above)} pair{'s' if len(above) != 1 else ''} above the straight base" +
+                             (" with colors far enough apart in brightness" if res.ratio_name == COLOR_RATIO else ""))
         return
     # the limit: the last level within ±LIN_TOL_PCT before the first outside it
     last_ok, first_bad = None, None
     for pt in sorted(curve, key=lambda q: q["level"]):
-        if abs(pt["dev_pct"]) <= LIN_TOL_PCT:
+        if abs(pt["dev_pct"]) + 2.0 * pt.get("err_pct", 0.0) <= LIN_TOL_PCT:      # center to edge: twice its own error counts too
             last_ok = pt
         else:
             first_bad = pt
             break
     if last_ok is None:
-        res.ratio_why_not = "no level on the color-ratio curve was within tolerance"
+        res.ratio_why_not = f"no level on its curve was within ±{LIN_TOL_PCT:g} %"
         return
     res.ratio_limit_adu = float(last_ok["level"])
-    if first_bad is not None:
+    if first_bad is not None and all(abs(q["dev_pct"]) <= LIN_TOL_PCT for q in curve):
+        res.ratio_is_bound = True                      # not seen bending: the curve's own error reaches the band
+        res.ratio_how = (f"{res.ratio_name}: within ±{LIN_TOL_PCT:g} % up to {last_ok['level']:,.0f} ADU; above that the check is "
+                         "not certain enough")
+    elif first_bad is not None:
         res.ratio_is_bound = False
-        res.ratio_how = (f"color ratio: the last level within ±{LIN_TOL_PCT:g} % ({last_ok['level']:,.0f} ADU, "
+        res.ratio_how = (f"{res.ratio_name}: the last level within ±{LIN_TOL_PCT:g} % ({last_ok['level']:,.0f} ADU, "
                          f"{last_ok['dev_pct']:+.2f} %); at {first_bad['level']:,.0f} ADU the sensor is off by "
-                         f"{first_bad['dev_pct']:+.2f} %")
+                         f"{first_bad['dev_pct']:+.2f}" + (f" ± {first_bad['err_pct']:.2f}" if first_bad.get("err_pct") else "") + " %")
     else:
         res.ratio_is_bound = True
         top_sat = any(p.saturated for ch in res.channels.values() for p in ch.pairs
                       if p.exptime > 0 and p.mean_raw > last_ok["level"])
-        res.ratio_how = (f"color ratio: within ±{LIN_TOL_PCT:g} % up to the brightest unsaturated level "
+        res.ratio_how = (f"{res.ratio_name}: within ±{LIN_TOL_PCT:g} % up to the brightest unsaturated level "
                          f"({last_ok['level']:,.0f} ADU)" + ("; the next pair saturated, so the limit is at least that"
                                                             if top_sat else "; the limit may be higher"))
     # the light-free curve at every pair's own level (the gain refit and the plot use it)
@@ -1289,6 +1411,173 @@ def _ratio_linearity(res: BenchResult) -> None:
         for p in ch.pairs:
             p.sensor_dev_pct = (float(np.interp(p.mean_raw, levels, devs)) if p.exptime > 0 and not p.saturated
                                 and p.mean_raw <= top else float("nan"))
+
+
+def _strips(shape: tuple) -> tuple:
+    """The columns of the frame's left and right edges the center-to-edge ratio uses: 8 % of the width each, 1 % in."""
+    w = shape[1]
+    m, n = max(1, round(0.01 * w)), max(4, round(0.08 * w))
+    return slice(m, m + n), slice(w - m - n, w - m)
+
+
+def _edge_linearity(res: BenchResult, zones: dict, bias_zones: list) -> None:
+    """The center-to-edge ratio (mono cameras, 1.4.0; John's MM ladder of 26 Dec 2026, a panel that wandered by 3 %): the
+    telescope darkens the edges of every flat, so the edge sees the SAME light as the center, times a fixed share k. The
+    ratio edge/center cancels the light's brightness, its drift and its flicker; only f(k·S) / f(S) is left, the
+    sensor's response f at two levels. Same rows for both, so a panel that flickers while the rows are read out does not
+    enter. Over that small step, the ratio's change is the response's slope there (percent per e-fold of signal);
+    added up from the straight, dim end, the slopes give the whole curve. zones: pair order → [(center, left, right) for
+    its two frames], raw ADU; bias_zones: the same from the bias frames, so each place has its own bias taken off."""
+    ch = res.channels["L"]
+    res.ratio_name = EDGE_RATIO
+    if ch.bias_source != "measured" or not bias_zones:
+        res.ratio_why_not = "it needs clean bias frames"
+        return
+    if not math.isfinite(ch.gain):
+        res.ratio_why_not = "the gain is not known"
+        return
+    bz = np.median(np.array(bias_zones, dtype=float), axis=0)
+    rng = res.saturation_adu - ch.bias_adu
+    use = [p for p in ch.pairs if not p.saturated and p.exptime > 0 and p.signal > 0.02 * rng and p.order in zones]
+    if len(use) < 4:
+        res.ratio_why_not = "too few unsaturated pairs"
+        return
+    z = {p.order: np.array(zones[p.order], dtype=float) - bz for p in use}
+    if any(np.any(v <= 0) for v in z.values()):
+        res.ratio_why_not = "an edge of the frame is as dark as the bias frames"
+        return
+    mid = z[sorted(use, key=lambda p: p.signal)[len(use) // 2].order].mean(axis=0)
+    side = 1 if mid[1] <= mid[2] else 2                                 # the darker edge: the most contrast
+    y2 = {o: np.log(v[:, side] / v[:, 0]) for o, v in z.items()}        # the two frames, each its own ratio
+    y = {o: float(v.mean()) for o, v in y2.items()}
+    # the light's pattern may change as a panel warms: taken out from the repeated (reference) exposure
+    _t, refs = _reference(use)
+    if len({q.t_mid for q in refs}) > 1:
+        tr, vr = [q.t_mid for q in refs], [y[q.order] for q in refs]
+        y = {p.order: y[p.order] - float(np.interp(p.t_mid, tr, vr)) + float(np.mean(vr)) for p in use}
+    use.sort(key=lambda p: p.signal)
+    S = np.array([p.signal for p in use])
+    Y = np.array([y[p.order] for p in use])
+    # each ratio's own error: photon and read noise over the edge strip and the center, and how far the two frames differ
+    n_c, n_e = res.edge_pixels
+    rn2 = (ch.read_noise_adu if math.isfinite(ch.read_noise_adu) else 0.0) ** 2
+    k0 = float(np.exp(np.median(Y)))
+    sig = np.sqrt(((S / ch.gain + rn2) / S ** 2 / n_c + (k0 * S / ch.gain + rn2) / (k0 * S) ** 2 / n_e) / 2.0)
+    split = np.array([abs(y2[p.order][0] - y2[p.order][1]) for p in use]) / 2.0
+    sig = np.maximum(sig * max(1.0, float(np.median(split / sig)) / 0.6745), 1e-5)
+    zone = 0.12 if int(np.count_nonzero(S <= 0.12 * rng)) >= 2 else 0.20
+    dim = S <= zone * rng
+    if int(np.count_nonzero(dim)) < 2:
+        res.ratio_why_not = (f"fewer than 2 pairs in the dimmest {100 * zone:.0f} % of the range to anchor it on (shoot a few "
+                             "shorter exposures)")
+        return
+    res.ratio_anchor_pct = 100.0 * zone
+    wa = np.where(dim, 1.0 / sig ** 2, 0.0)
+    wa /= wa.sum()
+    c = float(np.sum(wa * Y))                                            # ln k, where the response is surely straight
+    # the ratio must hold still over the dim end, or everything above inherits the error (Fable review): a bias level that
+    # moved since the bias frames, or a shutter that uncovers the edge later, shows there first
+    wob = 100.0 * np.abs(Y[dim] - c)
+    if np.any(wob > np.maximum(EDGE_DIM_PCT, 400.0 * sig[dim])):
+        res.ratio_why_not = (f"the edge-to-center ratio is not steady over the dimmest flats ({wob.max():.2f} %): bias frames from "
+                             "another session, or stray light")
+        return
+    span = [q.t_mid for q in refs]
+    every = [p.t_mid for p in ch.pairs]
+    if zone > 0.12:
+        res.ratio_alone_no = "too few pairs in the dimmest 12 % of the range to rely on it alone"
+    elif S[dim].max() < 2.0 * S[dim].min():
+        res.ratio_alone_no = "its dimmest pairs are too close in brightness to show a wrong bias level"
+    elif len(set(span)) < 2 or max(span) - min(span) < 0.5 * (max(every) - min(every)):
+        res.ratio_alone_no = ("without one exposure repeated from start to end, a change in the panel's pattern cannot be told from "
+                              "a bend")
+    if c > math.log(EDGE_MAX_K):
+        res.ratio_why_not = (f"the edges of the flats are only {100 * (1 - math.exp(c)):.1f} % darker than the center; it needs "
+                             f"{100 * (1 - EDGE_MAX_K):.0f} %")
+        return
+    # levels too far apart say nothing about what lies between them: the curve stops at such a gap
+    top = len(S)
+    for i in range(1, len(S)):
+        if not dim[i] and S[i] / S[i - 1] > EDGE_GAPS[0 if S[i - 1] <= 0.30 * rng else 1]:
+            top = i
+            break
+    res.edge_gap = (use[top - 1].mean_raw, use[top].mean_raw) if top < len(S) else ()
+    use, S, Y, sig, dim, wa = use[:top], S[:top], Y[:top], sig[:top], dim[:top], wa[:top]
+    x0 = math.log(S[dim].max())
+    lx = np.log(S)
+    base = (S >= 0.02 * rng) & (S <= 0.30 * rng)
+
+    def curve_of(yy, slopes=False):
+        """The response (ln f) at every pair's center level, zero on average over the straight base (or its slope there)."""
+        slope = (float(np.sum(wa * yy)) - yy) / -c                       # d ln f / d ln S, at the middle of each step
+        nodes = {x0: [0.0]}                                             # straight up to the top of the anchor zone
+        for x, h, d in zip(lx + c / 2.0, slope, dim):
+            if not d:
+                nodes.setdefault(max(float(x), x0 + 1e-6), []).append(float(h))
+        xs = np.array(sorted(nodes))
+        # pairs at nearly one level (the references): one node, their average
+        groups = [[xs[0]]]
+        for x in xs[1:]:
+            if x - groups[-1][0] < 0.03 and groups[-1][0] != x0:
+                groups[-1].append(x)
+            else:
+                groups.append([x])
+        gx = np.array([np.mean(g) for g in groups])
+        gh = np.array([np.mean([h for x in g for h in nodes[x]]) for g in groups])
+        if slopes:
+            return np.interp(np.maximum(lx, x0), gx, gh)
+        fine = np.unique(np.concatenate([np.linspace(x0, max(lx.max(), x0 + 1e-6), 400), gx, np.maximum(lx, x0)]))
+        hh = np.interp(fine, gx, gh)
+        acc = np.concatenate([[0.0], np.cumsum(0.5 * (hh[1:] + hh[:-1]) * np.diff(fine))])
+        g = np.interp(np.maximum(lx, x0), fine, acc)
+        return g - float(np.mean(g[base])) if base.any() else g
+
+    g = curve_of(Y)
+    n = len(Y)
+    J = np.array([(curve_of(Y + 1e-4 * np.eye(n)[i]) - g) / 1e-4 for i in range(n)]).T
+    k = math.exp(c)
+    both = EDGE_BIAS_ERR[0] * (1.0 / (k * S) - 1.0 / S)                  # the bias level, a little off for both places
+    one = EDGE_BIAS_ERR[1] / (k * S)                                     # … and for the edge alone
+    err = 100.0 * np.sqrt(np.sum((J * sig) ** 2, axis=1) + (J @ both) ** 2 + (J @ one) ** 2)
+    devs = [float(100.0 * (math.exp(v) - 1.0)) for v in g]
+    levels = [p.mean_raw for p in use]
+    curve = [{"level": round(p.mean_raw, 1), "dev_pct": round(d, 4), "err_pct": round(float(e), 4),
+              "direct_pct": round(100.0 * (math.exp(float(v) - c) - 1.0), 4), "hi": "center", "lo": "edge",
+              "exptime": p.exptime, "t": p.t_mid, "base": bool(b)}
+             for p, d, e, v, b in zip(use, devs, err, Y, base)]
+    res.ratio_curve = curve
+    res.ratio_noise_pct = float(100.0 * np.median(sig))
+    if float(err.max()) > EDGE_MAX_ERR:
+        res.ratio_why_not = f"too noisy here (± {err.max():.2f} % at the top)"
+        res.ratio_curve = []
+        return
+    # the photon noise does not care about the light either: with the response f, variance / signal goes as
+    # f·(1 + d ln f / d ln S)². A step between two levels, or a response that is a power law all the way, shows there
+    want = np.exp(g) * (1.0 + curve_of(Y, slopes=True)) ** 2
+    q_v = np.array([(p.var - rn2) / p.signal for p in use]) / want
+    ok = np.isfinite(q_v) & (q_v > 0) & (np.abs(g) < 0.01)      # not the bent part, where small errors in the slope count most,
+    ok &= S <= 0.9 * max(p.signal for p in ch.pairs)             # nor near the top, where filling pixels lose their noise
+    if ok.sum() >= 6:                                    # its trend over the ladder, from the dim end to the bright end
+        x, v = lx[ok], np.log(q_v[ok])
+        i, j = np.triu_indices(len(x), 1)
+        apart = np.abs(x[j] - x[i]) > 0.3                 # a robust slope (the median over pairs well apart in level)
+        b = float(np.median((v[j] - v[i])[apart] / (x[j] - x[i])[apart])) if apart.any() else 0.0
+        rest = v - b * x
+        rms = 1.4826 * float(np.median(np.abs(rest - np.median(rest))))
+        reach = float(np.ptp(x))
+        off = 100.0 * b * reach
+        res.edge_ptc_pct = off
+        if abs(off) > max(EDGE_PTC_PCT, 300.0 * rms * reach / math.sqrt(float(np.sum((x - x.mean()) ** 2)))):
+            res.ratio_why_not = f"the photon noise does not agree with it (by {off:+.1f} % at the bright end)"
+            res.ratio_curve = []
+            return
+    res.edge_dark_pct = 100.0 * (1.0 - k)
+    # how much of the range above the base some pair looked at (from the edge's level to the center's)
+    fine = np.linspace(math.log(0.30 * rng), lx.max(), 500) if S.max() > 0.30 * rng else np.array([])
+    res.edge_seen_pct = 100.0 * float(np.mean([np.any((f <= lx) & (f >= lx + c)) for f in fine])) if fine.size else float("nan")
+    _ratio_limit(res, curve, levels, devs)
+    if not math.isfinite(res.ratio_limit_adu):
+        res.ratio_curve = []
 
 
 def _light(res: BenchResult) -> None:
@@ -1310,9 +1599,9 @@ def _light(res: BenchResult) -> None:
 
 
 def _choose_limit(res: BenchResult) -> None:
-    """Which answer sets each color's linear limit. The color-ratio curve is light-free: with unsteady light it alone
+    """Which answer sets each color's linear limit. The color-ratio curve (mono: center to edge) is light-free: with unsteady light it alone
     decides (the time ladder cannot judge ±0.5 % then); otherwise the lower of the two, since the time ladder also
-    sees a bend the ratio might soften. A mono camera, or no color-ratio curve: the time ladder."""
+    sees a bend the ratio might soften. No light-free curve: the time ladder."""
     has_ratio = math.isfinite(res.ratio_limit_adu)
     res.lin_method = "time ladder"
     if not has_ratio:
@@ -1321,7 +1610,9 @@ def _choose_limit(res: BenchResult) -> None:
     for ch in res.channels.values():
         ladder = (ch.ladder_limit_adu, ch.ladder_is_bound, ch.ladder_how)
         ratio = (res.ratio_limit_adu, res.ratio_is_bound, res.ratio_how)
-        if res.light_steady is False or not math.isfinite(ladder[0]):
+        if res.light_steady is False and res.ratio_alone_no:
+            pick = ladder                              # neither can be trusted: the time ladder's (or none), with its warning
+        elif res.light_steady is False or not math.isfinite(ladder[0]):
             pick = ratio
         else:
             # the lower answer, except that an "at least" level at or below a measured bend does not contradict it:
@@ -1334,10 +1625,10 @@ def _choose_limit(res: BenchResult) -> None:
         if pick is ratio:
             below = [abs(d) for lv, d in curve_lv if lv <= pick[0]]
             ch.max_dev_pct = float(max(below)) if below else float("nan")
-    picks = {("color ratio" if ch.linear_limit_how.startswith("color ratio") else "time ladder")
-             for ch in res.channels.values()}
-    res.lin_method = "color ratio" if picks == {"color ratio"} else (
-        "time ladder" if picks == {"time ladder"} else "color ratio and time ladder")
+    name = res.ratio_name
+    picks = {(name if ch.linear_limit_how.startswith(name) else "time ladder") for ch in res.channels.values()}
+    res.lin_method = name if picks == {name} else (
+        "time ladder" if picks == {"time ladder"} else f"{name} and time ladder")
 
 
 def _exps(ts: list) -> str:
@@ -1363,14 +1654,15 @@ def _light_findings(res: BenchResult) -> None:
         res.add("info", "No exposure was repeated, so the light's drift during the ladder cannot be measured or taken "
                         "out. Shoot one exposure (the Shooting plan's reference, e.g. 8 s) at the start, the middle "
                         "and the end of the ladder.")
-    elif res.lin_method == "color ratio":
+    elif res.lin_method == res.ratio_name:
         res.add("info", "The light was not steady (" + "; ".join(why) + "), so the time ladder cannot judge "
-                        f"±{LIN_TOL_PCT:g} %; the color ratio, which the light's brightness cancels out of, sets the "
+                        f"±{LIN_TOL_PCT:g} %; the {res.ratio_name}, which the light's brightness cancels out of, sets the "
                         "linear limit instead. The gain is not affected (each pair's two frames are scaled to each "
                         "other).")
     else:
         res.add("warn", "⚠ The light was not steady (" + "; ".join(why) + "): the linear limit from the time ladder "
-                        "carries that doubt" + (" (no colors to compare on a mono camera)" if len(res.channels) == 1
+                        "carries that doubt" + (f" (center-to-edge check: {res.ratio_why_not or res.ratio_alone_no})"
+                                                if res.ratio_name == EDGE_RATIO and (res.ratio_why_not or res.ratio_alone_no)
                                                 else "") + ". Let the panel run 30 minutes first, keep the camera off "
                         "it, and shoot the reference exposure at the start, middle and end.",
                 short="light not steady")
@@ -1424,7 +1716,22 @@ def _findings(res: BenchResult, sc: Scan) -> None:
     if math.isfinite(res.linear_limit_adu):
         per = ", ".join(f"{c} {res.channels[c].linear_limit_adu:,.0f}" + ("+" if res.channels[c].linear_is_bound else "")
                         for c in chans if math.isfinite(res.channels[c].linear_limit_adu))
-        if res.lin_method == "color ratio":
+        if res.lin_method == EDGE_RATIO:
+            mx = max((ch.max_dev_pct for ch in res.channels.values() if math.isfinite(ch.max_dev_pct)), default=None)
+            big = f", largest {mx:.2f} %" if mx is not None else ""
+            why = (f"In every flat the edge is {res.edge_dark_pct:.0f} % darker than the center and sees the same light, so their "
+                   "ratio does not care how bright or steady the light was."
+                   + (f" The pairs looked at {res.edge_seen_pct:.0f} % of the levels above 30 % of the range; a step between them "
+                      "would not show." if res.edge_seen_pct < 95 else ""))
+            far = ("up to a gap in the ladder (nothing between " f"{res.edge_gap[0]:,.0f} and {res.edge_gap[1]:,.0f} ADU)"
+                   if res.edge_gap else "up to there; above it the check is not certain enough" if "not certain" in res.ratio_how
+                   else "up to the brightest unsaturated pair")
+            if res.linear_is_bound:
+                res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU, from the center-to-edge ratio: the "
+                              f"sensor stays within ±{LIN_TOL_PCT:g} %{big}, {far}. {why}")
+            else:
+                res.add("ok", f"✔ Linear limit {res.linear_limit_adu:,.0f} ADU (±{LIN_TOL_PCT:g} %{big}), {res.ratio_how}. {why}")
+        elif res.lin_method == COLOR_RATIO:
             mx = max((ch.max_dev_pct for ch in res.channels.values() if math.isfinite(ch.max_dev_pct)), default=None)
             big = f" (largest {mx:.2f} %)" if mx is not None else ""
             if res.linear_is_bound:
@@ -1458,19 +1765,23 @@ def _findings(res: BenchResult, sc: Scan) -> None:
                          and not res.channels[c].linear_is_bound), key=lambda c: res.channels[c].linear_limit_adu)
             res.add("ok", f"✔ Linear limit {res.linear_limit_adu:,.0f} ADU (±{LIN_TOL_PCT:g} %; {per}). "
                           f"{worst}: {res.channels[worst].linear_limit_how}.")
-        if res.lin_method != "color ratio" and math.isfinite(res.ratio_limit_adu):
+        if res.lin_method != res.ratio_name and math.isfinite(res.ratio_limit_adu):
             # 1.3.0 (Fable FLUX-3): "the time ladder found the lower limit" only when it really did
             lower = res.linear_limit_adu < res.ratio_limit_adu - 0.5
-            res.add("info", f"Color-ratio check (light-free): " + ("at least " if res.ratio_is_bound else "") +
+            res.add("info", f"{'Center-to-edge' if res.ratio_name == EDGE_RATIO else 'Color-ratio'} check (light-free): " + ("at least " if res.ratio_is_bound else "") +
                             f"{res.ratio_limit_adu:,.0f} ADU" +
                             ("; the time ladder found the lower limit, which is used." if lower else "."))
     else:
-        res.add("warn", "⚠ The linear limit could not be found: too few unsaturated pairs at different exposures.",
+        res.add("warn", "⚠ The linear limit could not be found: " + (
+                    "the light was not steady, and nothing else could judge it." if res.light_steady is False and res.ratio_alone_no
+                    else "too few unsaturated pairs at different exposures."),
                 short="linear limit not found")
     if len(chans) == 3 and res.ratio_why_not:
         res.add("info", f"Color-ratio check: not possible ({res.ratio_why_not}).")
+    elif len(chans) == 1 and res.ratio_why_not and res.light_steady is not False:      # else the light's line says it
+        res.add("info", f"Center-to-edge check: not possible ({res.ratio_why_not}).")
     elif res.ratio_curve and res.ratio_anchor_pct > 12.0:
-        res.add("info", f"The color ratio is anchored on the dimmest {res.ratio_anchor_pct:.0f} % of the range (too few "
+        res.add("info", f"The {res.ratio_name} is anchored on the dimmest {res.ratio_anchor_pct:.0f} % of the range (too few "
                         "pairs below 12 %); a few shorter exposures would anchor it lower.")
     if math.isfinite(res.t_offset):
         sig = res.t_offset_sigma if math.isfinite(res.t_offset_sigma) else 0.0
@@ -1572,7 +1883,7 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
              else "ADC top: (saturation − bias) × gain"),
             ("saturation_adu", res.saturation_adu, "ADU", None, None, 0, "level the brightest flats pile up at"),
             ("linear_limit_adu", res.linear_limit_adu, "ADU", None, None, 0,
-             (f"color ratio (light-free), one curve for the sensor: " if res.lin_method == "color ratio" else "") +
+             (f"{res.ratio_name} (light-free), one curve for the sensor: " if res.lin_method == res.ratio_name else "") +
              (f"at least: straight (±{LIN_TOL_PCT:g} %) to the brightest unsaturated pair" if res.linear_is_bound
               else f"last pair within ±{LIN_TOL_PCT:g} % of the straight line (lowest color)")),
             ("bias_level_adu", res.bias_adu, "ADU", None, res.n_bias_pairs, 1, "bias pairs"),
@@ -1590,13 +1901,13 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
     lead = res.channels.get("G") or next(iter(res.channels.values()))
     ladder = [[round(p.mean_raw, 1), round(p.deviation_pct, 3)] for p in sorted(lead.pairs, key=lambda p: p.signal)
               if math.isfinite(p.deviation_pct) and not p.saturated]
-    by_ratio = lead.linear_limit_how.startswith("color ratio") and bool(res.ratio_curve)
+    by_ratio = lead.linear_limit_how.startswith(res.ratio_name) and bool(res.ratio_curve)
     curve = ([[q["level"], round(q["dev_pct"], 3)] for q in sorted(res.ratio_curve, key=lambda q: q["level"])]
              if by_ratio else ladder)
     top = res.saturation_adu if math.isfinite(res.saturation_adu) else 65535.0
     # the SAVED method value stays "colour ratio" (stored data, read back by earlier FLUX versions; 1.3.0 respelled
     # only what is shown, Fable FLUX-14 / X-22)
-    lin = {"curve_adu": curve, "method": "colour ratio" if by_ratio else "time ladder",
+    lin = {"curve_adu": curve, "method": (EDGE_RATIO if res.ratio_name == EDGE_RATIO else "colour ratio") if by_ratio else "time ladder",
            "max_deviation_pct": None if not math.isfinite(lead.max_dev_pct) else
            round(lead.max_dev_pct, 3),
            # the fraction the max deviation holds to: the linear limit, not the top of the whole curve (0.6.1)
@@ -1619,8 +1930,8 @@ def _gain_pairs_used(res) -> int:
 def _limit_note(ch: ChannelResult) -> str:
     if ch.linear_limit_how.startswith("the camera's level"):        # 1.3.0 (FLUX-3)
         return "at least: " + ch.linear_limit_how
-    pre = "color ratio (light-free), one curve for the sensor: " if ch.linear_limit_how.startswith("color ratio") \
-        else ""
+    pre = next((f"{n} (light-free), one curve for the sensor: " for n in (COLOR_RATIO, EDGE_RATIO)
+                if ch.linear_limit_how.startswith(n)), "")
     return pre + (f"at least: straight (±{LIN_TOL_PCT:g} %) to the brightest unsaturated level" if ch.linear_is_bound
                   and pre else f"at least: straight (±{LIN_TOL_PCT:g} %) to this color's brightest unsaturated pair"
                   if ch.linear_is_bound else f"last level within ±{LIN_TOL_PCT:g} % of the straight line" if pre
@@ -1747,6 +2058,11 @@ def plan_ladder(rates: dict, bias: float, sat_adu: float = 65535.0, steps: int =
         for f in np.linspace(0.6, 1.0, knee_pairs):
             ts.add(_nice(f * rng / r))
     ts = sorted(t for t in ts if t >= min_exp)
+    if len(rates) == 1:                                 # mono: no step the center-to-edge ratio would stop at
+        for a, b in list(zip(ts, ts[1:])):
+            if 0.25 * rng < b * rmax and a * rmax < rng and b / a > 0.96 * EDGE_GAPS[1]:
+                ts += [m for m in (float(f"{math.sqrt(a * b):.3g}"),) if a < m < b]
+        ts.sort()
     notes = []
     if t_lo < min_exp * 2:
         notes.append(f"The panel is bright: the shortest useful exposure ({t_lo * 1000:.1f} ms) is near the camera's "
@@ -1790,6 +2106,10 @@ def plan_text(plan: dict, gain_setting=None, offset=None, temp=None, bias_pairs:
         lines.append("Color camera: FLUX also checks linearity from the colors' ratio in each frame, which a "
                      "drifting light cannot spoil. That needs one color clearly dimmer than another (a warm panel, or "
                      "a sheet of paper over it, does it); with all three colors equally bright it cannot be made.")
+    else:
+        lines.append("Mono camera: FLUX also checks linearity from each flat's edge against its center, which a drifting light "
+                     "cannot spoil. That needs clean bias frames and flats through the telescope, whose edges are a few % darker "
+                     "than the center (do not even them out).")
     lines += ["",
               "ASIAIR: use the flat frame type with the exposure typed by hand (not auto-flat), or a Plan with one "
               "line per exposure.",

@@ -95,6 +95,11 @@ Highlights:
 - **The bench ladder as a NINA sequence.** **Save as NINA sequence…** in the **Shooting plan** window writes the flat pairs,
   the three sets of reference flats and the 30-minute warm-up as a file NINA's Advanced Sequencer runs. It never moves the
   mount. A saturated test flat is now refused, instead of giving a wrong plan.
+- **A mono camera's linear limit in unsteady light.** A mono camera has no colors to compare, so a flickering panel used to
+  give a false, low limit. FLUX now compares each flat's edge with its center, which see the same light: the
+  **center-to-edge ratio**.
+- **A ladder shot by hand** in NINA's Imaging panel (labeled LIGHT) is taken as it is, and a pair shot with the panel off is
+  left out. When a folder holds no flats, the message says what its frames are labeled.
 - **What else changed with the layout:** FLUX opens on Systems. A profile is learned from the nights you saved and the
   ones you add, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
   keep their format and names, so SHOBS-P and SHOBS-SCHED read them as before.

@@ -21,14 +21,15 @@ import synth
 
 def flat_frame(shape, rates: dict, exptime: float, gain: float, read_noise: float, bias: float, full_well: float,
                nonlin: float = 0.0, t_offset: float = 0.0, bayer: str | None = "RGGB", adc_bits: int = 16,
-               light_scale: float = 1.0, rng=None) -> np.ndarray:
+               light_scale: float = 1.0, rng=None, vignetting: float = 0.08,
+               response=None) -> np.ndarray:
     """One frame in file ADU (float32). rates: {'R','G','B'} e⁻/s/px for color, {'L': …} for mono. exptime 0 (or a
     zero rate) gives a bias frame. nonlin: fractional loss of signal AT full well (response e·(1 − nonlin·(e/FW)²)),
     so the curve stays straight at low signal and bends near the top."""
     rng = rng or np.random.default_rng(0)
     h, w = shape
     yy, xx = np.mgrid[0:h, 0:w]
-    vignette = 1.0 - 0.08 * (((xx - w / 2) / w) ** 2 + ((yy - h / 2) / h) ** 2) * 4
+    vignette = 1.0 - vignetting * (((xx - w / 2) / w) ** 2 + ((yy - h / 2) / h) ** 2) * 4
     lam = np.zeros(shape)
     t_eff = max(0.0, exptime + t_offset) if exptime > 0 else 0.0
     if bayer:
@@ -41,6 +42,8 @@ def flat_frame(shape, rates: dict, exptime: float, gain: float, read_noise: floa
     e = rng.poisson(np.clip(lam, 0, None)).astype(float)
     if nonlin:
         e = e * (1.0 - nonlin * np.clip(e / full_well, 0, 1.0) ** 2)
+    if response is not None:                    # electrons in, electrons counted
+        e = response(e)
     e = np.minimum(e, full_well)
     e = e + rng.normal(0.0, read_noise, shape)
     adu = e / gain + bias
@@ -68,14 +71,18 @@ def make_ladder(folder: str, shape=(256, 320), gain=0.25, read_noise=1.4, bias=5
                 nonlin=0.03, t_offset=0.0, bayer: str | None = "RGGB", adc_bits=16, rates=None,
                 exposures=DEFAULT_EXPOSURES, bias_pairs=5, drift_per_frame=0.0, lit_bias: float = 0.0, lit_white: bool = False,
                 seed=7, instrume="Synthetic Bench Cam", color_drift: dict | None = None, jumps: dict | None = None,
-                frame_jitter: float = 0.0) -> dict:
+                frame_jitter: float = 0.0, vignetting: float = 0.08, label: str = "Flat",
+                panel_off: tuple = (), bias_shift: float = 0.0, pattern_drift: float = 0.0, response=None) -> dict:
     """Write a bias + flat-pair ladder into folder (ASIAIR-like names). Returns what went in. drift_per_frame: the
     panel's fractional change per frame shot (0.001 = 0.1 % per frame). lit_bias: e⁻/s/px of panel light leaking
     into the 'bias' frames (shot at 1 ms with the panel on), as on 27 Oct: in the flats' colors (the panel), or the same
     in every color (lit_white=True: room light). 1.0.0, an unsteady panel like 9 Nov 2026's: color_drift {color: extra
     fractional change per frame} (the panel's color drifting as it warms); jumps {index in exposures: factor} (the
     light stepping at one rung, in every color alike); frame_jitter: the light's random change from one frame to
-    the next (fraction, Gaussian). An exposure listed more than once is a reference (drift) exposure."""
+    the next (fraction, Gaussian). 1.4.0: vignetting: how much darker the left and right edges are (fraction); label: the
+    flats' IMAGETYP ('Light', as NINA's Imaging panel writes); panel_off: exposures shot at the end with no light;
+    bias_shift: ADU the flats' bias sits above the bias frames'; pattern_drift: change of vignetting per flat frame;
+    response: a function of the electrons, for odd sensors. An exposure listed more than once is a reference (drift) exposure."""
     os.makedirs(folder, exist_ok=True)
     rng = np.random.default_rng(seed)
     if rates is None:
@@ -87,12 +94,14 @@ def make_ladder(folder: str, shape=(256, 320), gain=0.25, read_noise=1.4, bias=5
         nonlocal n
         name = (f"{'Bias' if kind == 'bias' else 'Flat'}_"
                 f"{(f'{t * 1000:.1f}ms' if t < 1 else f'{t:.1f}s')}_{tag}_20261027-{193000 + n:06d}_0deg_{i:04d}.fit")
-        synth.write_fits(os.path.join(folder, name), data, header(kind, t, bayer, n=n, instrume=instrume,
-                                                                     adc_bits=adc_bits))
+        hdr = header(kind, t, bayer, n=n, instrume=instrume, adc_bits=adc_bits)
+        if kind == "flat" and label != "Flat":
+            hdr["IMAGETYP"], name = label, name.replace("Flat", "MM")
+        synth.write_fits(os.path.join(folder, name), data, hdr)
         n += 1
 
     common = dict(gain=gain, read_noise=read_noise, bias=bias, full_well=full_well, nonlin=nonlin, bayer=bayer,
-                  adc_bits=adc_bits)
+                  adc_bits=adc_bits, response=response)
     for i in range(2 * bias_pairs):
         t_b = 0.001 if lit_bias else 0.0
         if lit_bias and lit_white:
@@ -102,7 +111,8 @@ def make_ladder(folder: str, shape=(256, 320), gain=0.25, read_noise=1.4, bias=5
             lr = {k: lit_bias * v / top for k, v in rates.items()}
         else:
             lr = {k: 0.0 for k in rates}
-        put("bias", t_b, flat_frame(shape, lr, t_b, t_offset=0.0, rng=rng, **common), i + 1)
+        put("bias", t_b, flat_frame(shape, lr, t_b, t_offset=0.0, rng=rng, vignetting=vignetting, **common), i + 1)
+    common["bias"] = bias + bias_shift
     seen: dict = {}
     for k, t in enumerate(exposures):
         seen[t] = seen.get(t, 0) + 1
@@ -111,7 +121,11 @@ def make_ladder(folder: str, shape=(256, 320), gain=0.25, read_noise=1.4, bias=5
             if frame_jitter:
                 scale *= 1.0 + rng.normal(0.0, frame_jitter)
             r = {c: v * (1.0 + (color_drift or {}).get(c, 0.0) * n) for c, v in rates.items()}
-            put("flat", t, flat_frame(shape, r, t, t_offset=t_offset, light_scale=scale, rng=rng, **common),
+            put("flat", t, flat_frame(shape, r, t, t_offset=t_offset, light_scale=scale, rng=rng,
+                                      vignetting=vignetting + pattern_drift * n, **common),
                 2 * (seen[t] - 1) + i + 1)
+    for t in panel_off:
+        for i in range(2):
+            put("flat", t, flat_frame(shape, {k: 0.0 for k in rates}, t, rng=rng, vignetting=vignetting, **common), i + 1)
     return {"gain": gain, "read_noise": read_noise, "bias": bias, "full_well": full_well, "nonlin": nonlin,
             "t_offset": t_offset, "bayer": bayer, "adc_bits": adc_bits, "rates": rates, "exposures": list(exposures)}

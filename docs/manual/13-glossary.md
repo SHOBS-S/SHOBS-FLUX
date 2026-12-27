@@ -19,6 +19,9 @@ one red, two green and one blue pixel.
 
 **C_Y.** See *scintillation*.
 
+**Center-to-edge ratio.** SHOBS-FLUX's way of finding a mono camera's linear limit from the ratio of a flat's edge to its
+center, which a flickering light cannot change (chapter 5).
+
 **Color ratio.** SHOBS-FLUX's way of finding a color camera's linear limit from the ratio of two colors in the same
 frame, which the light's brightness and drift cancel out of (chapter 5).
 

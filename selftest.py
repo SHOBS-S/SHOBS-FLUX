@@ -189,6 +189,15 @@ def s3b_bench():
           and ru.light_steady is False and abs(ru.linear_limit_adu - truth) < 3500,
           f"steady-light time ladder {truth:,.0f}; unsteady time ladder {ru.channels['G'].ladder_limit_adu:,.0f}")
     check("unsteady light: no timing offset saved", "exposure_offset_s" not in bench.measured_records(ru)[0])
+    # 1.4.0: a mono camera has no colors; in unsteady light the center-to-edge ratio must find the bend
+    shaky = os.path.join(TMP, "ladder_mono_shaky")
+    t = synth_bench.make_ladder(shaky, shape=(800, 1200), bayer=None, exposures=ex, rates={"L": 4000.0}, nonlin=0.03,
+                                vignetting=0.25, drift_per_frame=0.001, frame_jitter=0.01)
+    rm = bench.run_bench(shaky, "Central 50 %")
+    want = t["full_well"] * math.sqrt(bench.LIN_TOL_PCT / 100 / t["nonlin"]) / t["gain"] + t["bias"]
+    check(f"mono in unsteady light: {rm.linear_limit_adu:,.0f} ADU from the center-to-edge ratio", rm.lin_method == bench.EDGE_RATIO
+          and abs(rm.linear_limit_adu - want) < 4000, f"bends at about {want:,.0f}; time ladder "
+          f"{rm.channels['L'].ladder_limit_adu:,.0f}")
     lit = os.path.join(TMP, "ladder_lit")
     synth_bench.make_ladder(lit, shape=(400, 500), lit_bias=60000.0)
     check("bias frames that saw light are caught", bench.run_bench(lit, "Central 50 %").lit_bias)

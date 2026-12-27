@@ -33,7 +33,8 @@ ladder, and SHOBS-FLUX takes that drift out. Keep the camera off the panel (rest
 touch the panel or the scope during the ladder.
 
 For a color camera the plan adds that one color should be clearly dimmer than another (a warm panel does it, or a
-sheet of paper over it); the next section says why. If the panel is so bright that the shortest useful exposure is
+sheet of paper over it); *The linear limit* below says why. For a mono camera it asks for clean bias frames and flats
+through the telescope, for the same reason. If the panel is so bright that the shortest useful exposure is
 near the camera's minimum, the plan says so: dim the panel, or add a layer of paper.
 
 **Copy** puts the plan on the clipboard, and **Save as text…** keeps it as a file to take to the telescope. The buttons
@@ -70,6 +71,13 @@ fixed brightness at many exposures.
 
 ![The Shooting plan window, worked out from one test flat](img/05-shooting-plan.png)
 
+### Shooting it by hand in NINA
+
+The **Imaging** panel works too: type each exposure, two shots at each, with *Save* on. NINA labels such frames LIGHT, not
+FLAT. SHOBS-FLUX takes them all the same when they make a ladder (two or more at each of 4 or more exposures, brighter with
+each, through one filter), with a line that says so. Shots of 1 ms or less are taken as bias frames. Keep other pictures out of
+that folder.
+
 > **Tip (ASIAIR):** use the flat frame type with the exposure typed by hand (not auto-flat), or a Plan with one line
 > per exposure. Keep the same gain, offset, binning and temperature for every frame.
 
@@ -85,7 +93,8 @@ fixed brightness at many exposures.
 4. Press the green **Run**.
 
 SHOBS-FLUX reads each frame's header to sort it. A frame is a flat or a bias by its **IMAGETYP**, or by *Flat* or
-*Bias* in its file name; frames at the same exposure are paired. Frames that are neither (lights, darks) are left out,
+*Bias* in its file name (from 1.4.0 also a hand-shot ladder, see above); frames at the same exposure are paired.
+A pair shot with the panel off, to check for stray light say, is left out, with a line. Frames that are neither (lights, darks) are left out,
 with a line saying how many. A run needs one camera setting: frames from different gains, offsets or sizes are refused, and the
 message says which. If the sensor temperature changed during the ladder, a line says by how much.
 
@@ -102,8 +111,8 @@ With **Picture** at **This run**, the left side shows three panels:
   straight line whose **slope is 1 / gain**. At the top the line turns over, or stops at the ADC's top: that is the
   full well.
 - **The linearity curve:** each pair's signal, as a percent off a straight line, with the **±0.5 %** band, the
-  linear limit dashed and the saturation level dotted. The title names the method used (the color ratio or the
-  time ladder).
+  linear limit dashed and the saturation level dotted. The title names the method used (the color ratio, the
+  center-to-edge ratio or the time ladder). The dark line is the light-free curve.
 
 **Against the spec** draws the maker's curves for your camera (gain, read noise and full well against the gain
 setting) with every measured point on them: your saved profiles, earlier runs and this run. Chapter 8 tells how the
@@ -146,7 +155,8 @@ pair it measured inside that band**, never a level it worked out past the last g
 brightest pixels count a little short, and photometry with them comes out faint without any warning. SHOBS-SCHED
 keeps every target's and comp's peak under it; SHOBS-P will from 2.4.0.
 
-SHOBS-FLUX has two ways of finding it.
+SHOBS-FLUX has three ways of finding it: one that needs a steady light, and two that do not (one for color cameras, one
+for mono).
 
 **The color ratio (one-shot-color cameras).** In every frame the three colors see the same light. The ratio of a
 dimmer color to a brighter one therefore does not care how bright the panel was, or how it drifted or stepped
@@ -158,17 +168,42 @@ It needs one color clearly dimmer than another, below 90 % of the brighter. With
 would show in both and cancel, so the color ratio cannot be used, and the Findings say *Color-ratio check: not
 possible (…)*. A warm (yellowish) panel, or paper over it, does it.
 
+**The center-to-edge ratio (mono cameras, 1.4.0).** A mono camera has no colors to compare, but it has something as good:
+the telescope makes the edges of every flat a little darker than the center, always by the same share. The edge and the
+center see the same light, so their ratio does not care how bright the panel was or how it flickered. If the sensor counts
+straight, the ratio is the same at every brightness; where the sensor begins to bend, the ratio moves. SHOBS-FLUX adds those
+small movements up, from the dim end, into the response curve. It uses the darker of the left and right edges, in the same
+rows as the center.
+
+It needs:
+
+- **bias frames** from the same setting and temperature. When the bias level has moved since, the ratio is unsteady over the
+  dimmest flats and the check is refused;
+- at least two pairs in the dimmest 12 % of the range, one twice as bright as the other, and three above 30 %;
+- one exposure repeated from start to end (the plan's reference flats), so that a panel whose pattern changes as it warms is
+  not taken for a bend. Without it the ratio does not set the limit by itself;
+- edges at least **4 %** darker than the center. Flats through a telescope have that. A bare camera on an even panel may not;
+- a ladder without big jumps, since what happens between two pairs is not seen: each brightness at most about twice the one
+  before, and at most 1.35 times above 30 % of the range (the Shooting plan keeps to that). At a bigger jump the curve stops,
+  and the limit is *at least* the level before it;
+- enough pixels: on a very small sensor it can be too noisy.
+
+As a cross-check, the photon noise must agree with the curve to about 1 %; it does not care about the light either. The
+ratio shows bending against the dim end of the ladder, and twice its own error counts against the limit, so the answer is on the low
+side. A line says how much of the bright range the pairs looked at.
+
+When it cannot be made, the Findings say why, in the line about the light or as *Center-to-edge check: not possible (…)*.
+
 **The time ladder.** Each pair's signal against its exposure, a straight line fitted on the low part of the ladder,
-after the light's drift has been taken out using the reference exposures. This is the only way for a mono camera,
-and it needs a steady light: when the reference exposures disagree, or a pair's two frames do, it cannot judge
+after the light's drift has been taken out using the reference exposures. It needs a steady light: when the reference exposures disagree, or a pair's two frames do, it cannot judge
 ±0.5 %. A pair off the line by the same amount in every color is named as **the light at that exposure** ("repeat
 it"), not the end of the linear range.
 
-**Which is used.** With a steady light both are worked out, and the **lower** of the two is used, with a plain line
+**Which is used.** With a steady light the time ladder and the ratio are both worked out, and the **lower** of the two is used, with a plain line
 giving the other. Two exceptions: when one answer is a bend and the other only an *at least* below it, the bend is
 used; and when **both** are *at least* levels (neither saw a bend), the **higher** one is used, because the color
 stayed straight at least that far. A dim color whose own pairs stopped short of the top so keeps the sensor's level
-rather than its own lower one. With an unsteady light the color ratio alone is used (it is not fooled), and the
+rather than its own lower one. With an unsteady light the ratio alone is used, and the
 exposure-timing offset from that run is not saved.
 
 **"At least".** When the sensor stays straight right up to the brightest pair that is not saturated, the limit is
@@ -183,6 +218,11 @@ between that level and saturation next time (**Shooting plan… → From this be
 > **Example.** The Shiloh Hill Observatory's ladder of 9 November 2026 was shot with a panel that drifted 6.9 % and
 > stepped at several rungs. The time ladder alone put the limit at 2,175 ADU, a false answer caused by the light.
 > The color ratio found the camera straight within ±0.5 % to at least 60,931 ADU, and that is what was saved.
+
+> **Example, mono.** The observatory's ASI2600MM ladder of 26 December 2026 was shot with a panel that wandered by 3 % (and by 5.7 % inside
+> one pair). The time ladder put the limit at 13,732 ADU. The edges were 13 % darker than the center, and the center-to-edge
+> ratio found the camera straight within ±0.5 % (largest 0.26 %) to at least 49,349 ADU. The next pair, at 58,684 ADU, was off by
+> 0.38 ± 0.11 %: probably still good, but not certain enough to count.
 
 ## The gain in your FITS header (EGAIN)
 
@@ -224,7 +264,9 @@ A re-run that cannot find a color's linear limit clears that color's old measure
 | *✖ The bias frames saw light* | Cap the scope and switch the panel off for the bias frames. |
 | *⚠ The bias level … is above what OFFSET … gives* | Light leak, or the bias frames were not at the shortest exposure. |
 | *⚠ The colors disagree on the gain by …%* | The panel drifted; shoot again after a 30-minute warm-up, with the reference exposures. |
-| *⚠ The light was not steady (…)* | Let the panel warm up, keep the camera off it, and shoot the references. On a color camera the color ratio still gives a good linear limit. |
+| *⚠ The light was not steady (…)* | Let the panel warm up, keep the camera off it, and shoot the references. The gain is good all the same. |
+| *Center-to-edge check: not possible (…)* | It says what is missing: bias frames, darker edges, more pairs. With a steady light the time ladder's answer is fine without it. |
+| *… no flats were found: the … frames here are labeled …* | The wrong folder, or too few frames for a ladder: two at each of 4 or more exposures. |
 | *Color-ratio check: not possible (…)* | The colors are too alike: a warmer panel, or paper over it. |
 | *⚠ The linear limit could not be found* | Too few unsaturated pairs: use the Shooting plan. |
 | *⚠ … of the … flat pairs are saturated* | The panel is brighter than planned: Shooting plan → From this bench run. |

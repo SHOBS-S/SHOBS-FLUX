@@ -24,7 +24,7 @@
    **Save as starting camera profile**.
 5. **[Camera: the bench run](05-bench-run.md)**: the **Shooting plan**, the flats and bias folders, **Region**, the
    **Findings**, **Values** and **Pairs** tabs, gain and read noise, full well, the linear limit from the colors'
-   ratio and from the time ladder, unsteady light, the exposure-timing offset, the gain in your FITS header (EGAIN),
+   ratio, a mono flat's center-to-edge ratio and the time ladder, unsteady light, shooting by hand in NINA, the exposure-timing offset, the gain in your FITS header (EGAIN),
    **Against the spec**, **Save to camera profile…**.
 6. **[Camera: the dark run](06-dark-run.md)**: laying out a dark library, the dark current two ways, upper limits,
    hot pixels and edge glow, several temperatures and the doubling temperature, frames left out and why.

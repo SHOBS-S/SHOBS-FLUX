@@ -53,7 +53,7 @@ Then measure it:
 7. Press **Save to camera profile…**. A window shows each value, the profile's value **Now** and the **Measured**
    value that replaces it. Press **Save**. The status strip says *✔ Camera profile … saved.*
 
-Chapter 5 explains the run: the linear limit, the two ways of finding it (the colors' ratio and the time ladder),
+Chapter 5 explains the run: the linear limit, the ways of finding it (the colors' ratio, a mono flat's center and edge, and the time ladder),
 what an unsteady panel looks like, and the gain in your FITS header.
 
 > **Tip:** The dark current can wait. When you have a dark library, set **Measure** to **Dark current (darks)**,
