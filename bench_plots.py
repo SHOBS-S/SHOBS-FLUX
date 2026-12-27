@@ -127,7 +127,7 @@ def _linearity(ax, res):
         ax.axvline(res.linear_limit_adu, color="#8a5a00", linewidth=1.2, linestyle="--")
         ax.text(res.linear_limit_adu, ymax * 0.92, ("at least " if res.linear_is_bound else "")
                 + f"{res.linear_limit_adu:,.0f} ADU  ", color="#8a5a00", fontsize=8.5, va="top", ha="right")
-    if math.isfinite(res.saturation_adu):
+    if math.isfinite(res.saturation_adu) and res.saturation_how != "unknown":
         ax.axvline(res.saturation_adu, color="#b00020", linewidth=1.0, linestyle=":")
     ax.set_ylim(-ymax, ymax)
     ax.set_xlim(left=0)

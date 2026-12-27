@@ -100,6 +100,9 @@ Highlights:
   **center-to-edge ratio**.
 - **A ladder shot by hand** in NINA's Imaging panel (labeled LIGHT) is taken as it is, and a pair shot with the panel off is
   left out. When a folder holds no flats, the message says what its frames are labeled.
+- **Fixed: no gain for a camera whose pixels fill well below the top of its files** (#14), such as a 12- or 14-bit camera that
+  writes its own ADU. FLUX took 65,535 ADU as the top and found no straight part in the curve. It now sees where the pixels
+  fill from the noise, which collapses there.
 - **What else changed with the layout:** FLUX opens on Systems. A profile is learned from the nights you saved and the
   ones you add, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
   keep their format and names, so SHOBS-P and SHOBS-SCHED read them as before.

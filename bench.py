@@ -52,8 +52,11 @@ MIN_RUNGS = 4                # different exposures a ladder needs
 EDGE_PTC_PCT = 1.0           # … and the noise (which light cannot fool either) in line with its curve to this many percent
 DARK_ADU, DARK_SHARE = 20.0, 0.005     # a flat pair under this light, or this share of a shorter exposure's: the panel was off
 HAND_TOP = 0.20              # a ladder of LIGHT frames reaches at least this share of the range
+HAND_SPAN = 20.0             # … or, from a camera with 12- or 14-bit ADU of its own, spans this much light …
+HAND_LONG = 30.0             # … with no exposure longer than this (s): a night's lights are
 BIAS_PAIRS = 20              # the shooting plan's bias pairs
 BENCH_WORD = " bench"        # how the target name of a ladder shot with FLUX's NINA sequence ends (nina_bench.py)
+LOW_LADDER = 0.30            # a ladder that never gets this far up the file's range says nothing about the camera's top
 SAT_FRACTION = 0.001         # a pair with more than this fraction of region pixels at saturation is saturated
 PAIR_RATIO_TOL = 0.01        # the two frames of a pair must agree to 1 % (panel flicker / drift)
 REGIONS = {"Central 25 %": 0.25, "Central 50 %": 0.5, "Central 10 %": 0.10}
@@ -144,7 +147,8 @@ def _labels(frames_: list) -> str:
 def _no_flats(n: int, labels: str) -> str:
     return (f"no flats were found: the {n} frame{'s' if n != 1 else ''} here {'are' if n != 1 else 'is'} labeled {labels}. FLUX "
             f"takes frames labeled FLAT (IMAGETYP, or 'Flat' in the file name), or a flat ladder labeled otherwise: two frames "
-            f"at each of {MIN_RUNGS} or more exposures, brighter with each, through one filter")
+            f"at each of {MIN_RUNGS} or more exposures, brighter with each, through one filter, the brightest at least {100 * HAND_TOP:.0f} % of the way up the "
+            f"file's range (a 12- or 14-bit camera's own numbers: {HAND_SPAN:.0f} times the dimmest, with bias frames and no exposure over {HAND_LONG:g} s)")
 
 
 def scan_folder(folder: str, step=None, bias_folder: str | None = None) -> Scan:
@@ -464,6 +468,11 @@ class BenchResult:
     read_noise_e: float = float("nan")
     full_well_e: float = float("nan")
     saturation_adu: float = float("nan")
+    # how saturation_adu is known: "piled" (pixels pile up at the ADC's top), "well" (the pixels fill first: the level
+    # they stop at), "header" / "file" (nothing filled: the top the header gives, or the file's), "unknown" (nothing
+    # filled, and the ladder stayed far below the file's top: it may not be this camera's)
+    saturation_how: str = "piled"
+    range_top_adu: float = float("nan")                # the top of the range in use: saturation, or the brightest pair
     linear_limit_adu: float = float("nan")
     linear_is_bound: bool = False
     bias_adu: float = float("nan")
@@ -511,6 +520,20 @@ class BenchResult:
             self.shorts[len(self.lines) - 1] = short
 
     @property
+    def bend_hint(self) -> str:
+        """Where to shoot more pairs, when the sensor was straight as far as the ladder went."""
+        up_to = (f"above {self.linear_limit_adu:,.0f} ADU" if self.saturation_how == "unknown" else
+                 f"between {self.linear_limit_adu:,.0f} and {self.saturation_adu:,.0f} ADU")
+        return f"A few pairs {up_to} would find where it bends."
+
+    @property
+    def plan_top_adu(self) -> float:
+        """The top the next ladder is planned to: saturation; not known, a few times this ladder's brightest pair."""
+        if not math.isfinite(self.saturation_adu):
+            return 65535.0
+        return min(self.saturation_adu, 4.0 * self.range_top_adu) if self.saturation_how == "unknown" else self.saturation_adu
+
+    @property
     def status(self) -> str:
         kinds = {k for k, _ in self.lines}
         return "bad" if "bad" in kinds else ("warn" if "warn" in kinds else "ok")
@@ -549,16 +572,51 @@ def _wls(x, y, w):
     return float(a), float(b), cov, chi2
 
 
-def _saturation_level(arrs: list, file_top: float, step: int) -> float:
-    """The level pixels pile up at in the brightest frames: the frame maximum when many pixels share it (an ADC
-    top or full-well clip), else the file's top."""
+def _saturation_level(arrs: list, step: int) -> float | None:
+    """The level pixels pile up at in the brightest frames: the frame maximum when many pixels share it, more than sit
+    one step below it (an ADC top). None: no pile-up. Full pixels at a level of their own scatter around it, and with few
+    ADU per electron many of them share the maximum too, but fewer than sit just below."""
     best = None
     for a in arrs:
         m = float(np.max(a))
         n_at = int(np.count_nonzero(a >= m - 0.5 * step))
-        if n_at >= max(20, a.size * 0.0005):
+        n_below = int(np.count_nonzero((a >= m - 1.5 * step) & (a < m - 0.5 * step)))
+        if n_at >= max(20, a.size * 0.0005) and n_at >= n_below:
             best = m if best is None else max(best, m)
-    return best if best is not None else file_top
+    return best
+
+
+def _well_level(raw: list, chans: tuple) -> tuple[float, float] | None:
+    """Where the pixels fill, when they fill before the ADC tops out and so never pile up at one value: the photon noise
+    grows with the light and then collapses, because a full pixel reads the same in both frames of a pair. (The mean level
+    of the brightest pair past the collapse, how far its pixels scatter around it), any color: one sensor; or None when the
+    brightest pairs are still noisy.
+    Needs no gain, no bias level and no top of the range: it is what those are worked out from (issue 14)."""
+    best = None
+    for c in chans:
+        pts = []
+        for _p, mom in raw:
+            m = mom[c]
+            k = m.ma / m.mb if m.mb > 0 else 1.0
+            pts.append((0.5 * (m.ma + m.mb), (m.va + k * k * m.vb - 2.0 * k * m.cab) / (1.0 + k * k), math.sqrt(max(m.va, 0.0))))
+        pts.sort()
+        while len(pts) > 2:
+            x0, v0, _s = pts[0]
+            i = max(range(len(pts)), key=lambda j: pts[j][1])
+            slopes = [(v - v0) / (x - x0) for x, v, _s in pts[1:i + 1] if x > x0]
+            # one pair far noisier than its neighbors (a flicker during the readout, a passing shadow) is no peak, nor is
+            # anything in the dim half of the ladder: the noise peaks just before the pixels fill
+            if (pts[i][0] - x0 < 0.5 * (pts[-1][0] - x0)
+                    or len(slopes) > 2 and slopes[-1] > 1.5 * float(np.median(slopes))):
+                pts.pop(i)
+                continue
+            break
+        else:
+            continue
+        x, v, sd = pts[-1]
+        if i > 0 and i < len(pts) - 1 and v < 0.5 * pts[i][1]:
+            best = (x, sd) if best is None else max(best, (x, sd))
+    return best
 
 
 def _drop_panel_off(sc: Scan) -> None:
@@ -582,8 +640,12 @@ def _drop_panel_off(sc: Scan) -> None:
         s = [float(np.median(by_t[t])) for t in sorted(by_t)]
         peak = max(lv.values())
         top = next((t for t in (4095.0, 16383.0) if 0.98 * t <= peak <= t), 65535.0)    # a 12- or 14-bit camera's own ADU
-        # well into the range; a camera's own 12- or 14-bit ADU that never reached its top: a wide spread of light instead
-        far = bool(s) and (s[-1] >= HAND_TOP * top or (peak < 16383.0 and s[-1] >= 20.0 * max(s[0], 1.0)))
+        # well into the range; a camera's own 12- or 14-bit ADU that never reached its top: a wide spread of light above
+        # the bias frames instead (without them the dimmest frame's light is not known), and no pixel past 14 bits
+        far = bool(s) and s[-1] >= HAND_TOP * top
+        if s and not far and sc.bias_pairs and s[-1] >= HAND_SPAN * max(s[0], 1.0) and max(by_t) <= HAND_LONG:
+            brightest = max(sc.flat_pairs, key=lambda p: lv[id(p)]).a
+            far = float(np.max(read_region(brightest.path, (slice(0, sc.shape[0]), slice(0, sc.shape[1]))))) <= 16383.0
         if not far or any(b < 0.9 * a for a, b in zip(s, s[1:])):
             raise BenchError(_no_flats(2 * len(sc.flat_pairs), sc.hand))
     if not off or len(off) == len(sc.flat_pairs):
@@ -643,7 +705,6 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
     res.adu_step = fr.adu_step(first)
     q = res.adu_step ** 2 / 12.0                      # quantization variance per frame
     top_hdr = fr.hfloat(sc.flat_pairs[0].a.header, "DATAMAX", "SATURATE", "MAXADU")
-    file_top = top_hdr if top_hdr and top_hdr > 0 else 65535.0
 
     # bias pairs
     bias_lv = {c: [] for c in chans}
@@ -669,20 +730,50 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
     cache = {}
     for p in tops:
         cache[id(p)] = (first if p.a is sc.flat_pairs[0].a else load(p.a), load(p.b))
-    sat_level = _saturation_level([x for ab in cache.values() for x in ab], file_top, res.adu_step)
+    piled = _saturation_level([x for ab in cache.values() for x in ab], res.adu_step)
+    peak = max(float(np.max(x)) for ab in cache.values() for x in ab)
+    if not (top_hdr and top_hdr >= peak):              # none, or pixels above it: not where this camera stops
+        top_hdr = None
+    sat_level = piled if piled is not None else top_hdr or 65535.0 - (res.adu_step - 1)
     sat_at = sat_level - 0.5 * res.adu_step
-    raw = []
+    raw, twins = [], []
     for i, p in enumerate(ordered):
         if id(p) in cache:
             A, B = cache.pop(id(p))
         else:
             A = first if p.a is sc.flat_pairs[0].a else load(p.a)
             B = load(p.b)
+        if np.array_equal(A, B) and np.count_nonzero(A >= sat_at) < 0.5 * A.size:
+            # one frame twice: no noise between them, as if the pixels were full (two clipped frames are alike by right)
+            twins.append(p)
+            continue
         pa, pb = channel_planes(A, sc.bayer), channel_planes(B, sc.bayer)
         raw.append((p, {c: pair_moments(pa[c], pb[c], sat_at) for c in chans}))
         if res.thumb is None and i == len(ordered) // 3:
             res.thumb, res.thumb_scale = _thumb(p.a.path, sc.shape)
-    res.saturation_adu = sat_level
+    if twins:
+        sc.flat_pairs = [p for p in sc.flat_pairs if p not in twins]
+        res.add("warn", f"⚠ {len(twins)} pair{'s' if len(twins) != 1 else ''} at "
+                        + ", ".join(f"{t:g}" for t in sorted({p.exptime for p in twins})) + " s left out: both frames are the "
+                        "same picture (a copy), so there is no noise to compare.", short="a flat was copied")
+        if len({p.exptime for p in sc.flat_pairs}) < MIN_RUNGS:
+            raise BenchError(f"only {len({p.exptime for p in sc.flat_pairs})} different flat exposures are left without the "
+                             "pairs whose two frames are the same picture: a photon transfer curve needs at least 4")
+    # the range the fits below work in (2 to 70 % of it, …) ends where the light did, not at the top of the file
+    range_top = sat_level
+    if piled is None:
+        well = _well_level(raw, chans)
+        brightest = max(0.5 * (mom[c].ma + mom[c].mb) for _p, mom in raw for c in chans)
+        if well is not None and well[0] < sat_level:
+            res.saturation_how, range_top = "well", well[0]
+        else:
+            range_top = min(sat_level, brightest)
+            res.saturation_how = "header" if top_hdr else "unknown" if brightest < LOW_LADDER * sat_level else "file"
+    full_top = range_top if res.saturation_how == "well" else sat_level          # _mark_full: what a full pair is held to
+    # full pixels scatter around their level: the saturation saved sits under nearly all of them, or a full pixel in a
+    # star would be missed half the time
+    res.saturation_adu = full_top - min(3.0 * well[1], 0.02 * full_top) if res.saturation_how == "well" else full_top
+    res.range_top_adu = range_top
 
     # the bias level per channel: measured from the bias pairs, unless those saw light
     lit = False
@@ -716,7 +807,7 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
         zs = []
         for c in chans:
             mid = [m for _, mom in raw for m in [mom[c]] if m.n_sat == 0 and 0.5 * (m.ma + m.mb) - lv[c] >
-                   20 * max(rn[c], 1.0) and 0.5 * (m.ma + m.mb) < lv[c] + 0.6 * (sat_level - lv[c])]
+                   20 * max(rn[c], 1.0) and 0.5 * (m.ma + m.mb) < lv[c] + 0.6 * (range_top - lv[c])]
             if not mid or not bias_blocks[c]:
                 continue
             fb = max(mid, key=lambda m: m.ma).blocks
@@ -769,7 +860,7 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
         except Exception:                                  # a hint only: never stops the run
             rn_hint = None
     for c in chans:
-        _channel(res.channels[c], raw, c, q, sat_level, res.adu_step, rn_hint_e=rn_hint)
+        _channel(res.channels[c], raw, c, q, sat_level, range_top, full_top, res.adu_step, rn_hint_e=rn_hint)
     # a bias worked out from the flats: one level for all colors (one ADC), each color's own estimate is noisier
     derived = [res.channels[c].bias_adu for c in chans if res.channels[c].bias_source == "derived"]
     if len(chans) > 1 and len(derived) == len(chans):
@@ -777,7 +868,7 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
         for c in chans:
             ch = res.channels[c]
             ch.bias_adu = common
-            _channel(ch, raw, c, q, sat_level, res.adu_step, derive=False, rn_hint_e=rn_hint)
+            _channel(ch, raw, c, q, sat_level, range_top, full_top, res.adu_step, derive=False, rn_hint_e=rn_hint)
             ch.bias_source = "derived"
     # 1.0.0: pairs off the line alike in every color (the light), the color-ratio curve, the light's steadiness,
     # and which of the two answers sets each color's linear limit; then the gain on the straight part, and full well
@@ -792,7 +883,7 @@ def run_bench(folder: str, region_name: str = DEFAULT_REGION, step=None, scan: S
     _light(res)
     _choose_limit(res)
     for c in chans:
-        _finish_channel(res.channels[c], sat_level)
+        _finish_channel(res.channels[c], sat_level, range_top)
     for c in chans:
         ch = res.channels[c]
         if not math.isnan(ch.gain) and not math.isnan(ch.read_noise_adu):
@@ -917,7 +1008,7 @@ def light_in_bias(bias_blocks: np.ndarray, flat_blocks: np.ndarray) -> tuple[flo
     return (slope / se if se > 0 else 0.0), slope
 
 
-def _channel(ch: ChannelResult, raw: list, c: str, q: float, sat_level: float, step: int,
+def _channel(ch: ChannelResult, raw: list, c: str, q: float, sat_level: float, range_top: float, full_top: float, step: int,
              derive: bool = True, rn_hint_e: float | None = None) -> None:
     """Fill one color's PTC, linearity and timing from the flat pairs (raw: [(Pair, {ch: Moments})]). derive=False:
     keep ch.bias_adu as given (a common level for all colors)."""
@@ -942,14 +1033,14 @@ def _channel(ch: ChannelResult, raw: list, c: str, q: float, sat_level: float, s
             out.append(ps)
         return out
 
-    def fit(pts, top):
-        _fit_gain(ch, pts, top)
-        if _mark_full(ch, pts, top):
-            _fit_gain(ch, pts, top)
+    def fit(pts, bias):
+        _fit_gain(ch, pts, range_top - bias)
+        if _mark_full(ch, pts, full_top - bias):
+            _fit_gain(ch, pts, range_top - bias)
 
     bias = ch.bias_adu if math.isfinite(ch.bias_adu) else 0.0     # provisional 0: the PTC slope does not care
     pts = measure(bias)
-    fit(pts, sat_level - bias)
+    fit(pts, bias)
     if derive and ch.bias_source != "measured" and math.isfinite(ch.gain) and math.isfinite(ch.ptc_intercept):
         # V = (M − bias)/g + RN²  →  intercept on raw means = −bias/g + RN²; RN² is small next to bias/g
         rn2 = ch.read_noise_adu ** 2 if math.isfinite(ch.read_noise_adu) else ((rn_hint_e or 0.0) / ch.gain) ** 2
@@ -958,13 +1049,13 @@ def _channel(ch: ChannelResult, raw: list, c: str, q: float, sat_level: float, s
         if 0 <= b_est < lo:
             ch.bias_adu, ch.bias_source = b_est, "derived"
             pts = measure(b_est)
-            fit(pts, sat_level - b_est)
+            fit(pts, b_est)
     ch.pairs = pts
-    ch.saturation_adu = sat_level
-    _fit_linearity(ch, pts, sat_level)
+    ch.saturation_adu = full_top
+    _fit_linearity(ch, pts, range_top)
 
 
-def _finish_channel(ch: ChannelResult, sat_level: float) -> None:
+def _finish_channel(ch: ChannelResult, sat_level: float, range_top: float) -> None:
     """Once the linear limit is settled (time ladder or color ratio): the gain again on the straight part only (a
     bending response bends the variance three times as fast), and the full well."""
     pts = ch.pairs
@@ -979,7 +1070,7 @@ def _finish_channel(ch: ChannelResult, sat_level: float) -> None:
             straight = [p for p in pts if not p.saturated and 0 < p.signal <= lin_top and p.var > 0 and
                         (not math.isfinite(dev(p)) or abs(dev(p)) <= tol)]
             if len(straight) >= 4:
-                _fit_gain(ch, pts, sat_level - ch.bias_adu, only=straight)
+                _fit_gain(ch, pts, range_top - ch.bias_adu, only=straight)
                 break
     _full_well(ch, pts, sat_level)
 
@@ -1053,7 +1144,7 @@ def _light_at(refs: list, t: float, value) -> float:
     return float(np.interp(t, tr, vr) / np.mean(vr))
 
 
-def _fit_linearity(ch: ChannelResult, pts: list, sat_level: float) -> None:
+def _fit_linearity(ch: ChannelResult, pts: list, range_top: float) -> None:
     """The time ladder: the raw mean level against exposure, M = c + rate·t, fitted on the pairs between 2 % and 30 %
     of the range; each pair's deviation from that line, in percent of its exposure's signal (rate·t). When an exposure
     was repeated through the ladder (reference pairs), the light's drift between them is taken out first: each pair's
@@ -1079,7 +1170,7 @@ def _fit_linearity(ch: ChannelResult, pts: list, sat_level: float) -> None:
                 level[id(p)] = ch.bias_adu + p.signal / _light_at(refs, p.t_mid, lambda q: q.signal)
         ch.drift_corrected = True
     lo_raw = min(level[id(p)] for p in good)
-    rng = sat_level - (ch.bias_adu if math.isfinite(ch.bias_adu) else lo_raw)
+    rng = range_top - (ch.bias_adu if math.isfinite(ch.bias_adu) else lo_raw)
     base = [p for p in good if 0.02 * rng <= level[id(p)] - floor <= 0.30 * rng]
     if len({p.exptime for p in base}) < 3:
         base = sorted(good, key=lambda p: p.exptime)[: max(3, len(good) // 2)]
@@ -1265,7 +1356,7 @@ def _ratio_linearity(res: BenchResult) -> None:
         res.ratio_why_not = ("the bias level was worked out from the flats, not measured from clean bias frames; the "
                              "color ratio needs it to a few ADU")
         return
-    sat = res.saturation_adu
+    sat = res.range_top_adu
     rng = {c: sat - res.channels[c].bias_adu for c in chans}
     rows, allok = [], []
     for _o, by in _by_order(res):
@@ -1437,7 +1528,7 @@ def _edge_linearity(res: BenchResult, zones: dict, bias_zones: list) -> None:
         res.ratio_why_not = "the gain is not known"
         return
     bz = np.median(np.array(bias_zones, dtype=float), axis=0)
-    rng = res.saturation_adu - ch.bias_adu
+    rng = res.range_top_adu - ch.bias_adu
     use = [p for p in ch.pairs if not p.saturated and p.exptime > 0 and p.signal > 0.02 * rng and p.order in zones]
     if len(use) < 4:
         res.ratio_why_not = "too few unsaturated pairs"
@@ -1738,8 +1829,7 @@ def _findings(res: BenchResult, sc: Scan) -> None:
                 res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU, from the color ratio: the "
                               f"sensor stays within ±{LIN_TOL_PCT:g} %{big} right up to the brightest unsaturated level. "
                               "The colors share each frame's light, so their ratio does not care how bright or steady the "
-                              "light was; one ADC reads them all, so it is one curve for every color. A few pairs between "
-                              f"{res.linear_limit_adu:,.0f} and {res.saturation_adu:,.0f} ADU would find where it bends.")
+                              "light was; one ADC reads them all, so it is one curve for every color. " + res.bend_hint)
             else:
                 res.add("ok", f"✔ Linear limit {res.linear_limit_adu:,.0f} ADU (±{LIN_TOL_PCT:g} %"
                               + (f", largest {mx:.2f} % below it" if mx is not None else "") + f"), {res.ratio_how}. "
@@ -1747,9 +1837,7 @@ def _findings(res: BenchResult, sc: Scan) -> None:
                               "the light was; one ADC reads them all, so it is one curve for every color.")
         elif res.linear_is_bound and len(chans) == 1:     # FLUX-9 (1.3.0): mono, no color wording
             res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU: it stayed within "
-                          f"±{LIN_TOL_PCT:g} % of a straight line right up to its last unsaturated pair. A few pairs "
-                          f"between {res.linear_limit_adu:,.0f} and {res.saturation_adu:,.0f} ADU would find where it "
-                          "bends.")
+                          f"±{LIN_TOL_PCT:g} % of a straight line right up to its last unsaturated pair. " + res.bend_hint)
         elif res.linear_is_bound:
             # 1.3.0 (Fable F130-12): each color's OWN last pair, not the camera's level it was lifted to
             def reach(ch):
@@ -1758,8 +1846,7 @@ def _findings(res: BenchResult, sc: Scan) -> None:
                             for c in chans if math.isfinite(reach(res.channels[c])))
             res.add("ok", f"✔ Linear limit at least {res.linear_limit_adu:,.0f} ADU: every color stayed within "
                           f"±{LIN_TOL_PCT:g} % of a straight line right up to its last unsaturated pair ({own}). One "
-                          "ADC reads all colors, so the highest of those holds for the camera. A few pairs between "
-                          f"{res.linear_limit_adu:,.0f} and {res.saturation_adu:,.0f} ADU would find where it bends.")
+                          "ADC reads all colors, so the highest of those holds for the camera. " + res.bend_hint)
         else:
             worst = min((c for c in chans if math.isfinite(res.channels[c].linear_limit_adu)
                          and not res.channels[c].linear_is_bound), key=lambda c: res.channels[c].linear_limit_adu)
@@ -1881,7 +1968,10 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
             ("full_well_e", res.full_well_e, "e-", None, None, 0,
              "where the pixels fill" if {c.full_well_how for c in res.channels.values() if c.full_well_how} == {"well"}
              else "ADC top: (saturation − bias) × gain"),
-            ("saturation_adu", res.saturation_adu, "ADU", None, None, 0, "level the brightest flats pile up at"),
+            ("saturation_adu", res.saturation_adu, "ADU", None, None, 0,
+             {"piled": "level the brightest flats pile up at", "well": "the level the brightest flats stop at (the pixels fill before the ADC tops out)",
+              "header": "from the frame header: the flats did not reach it"}.get(
+                 res.saturation_how, "the top of the file's range: the flats did not reach it")),
             ("linear_limit_adu", res.linear_limit_adu, "ADU", None, None, 0,
              (f"{res.ratio_name} (light-free), one curve for the sensor: " if res.lin_method == res.ratio_name else "") +
              (f"at least: straight (±{LIN_TOL_PCT:g} %) to the brightest unsaturated pair" if res.linear_is_bound
@@ -1889,6 +1979,8 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
             ("bias_level_adu", res.bias_adu, "ADU", None, res.n_bias_pairs, 1, "bias pairs"),
             ("exposure_offset_s", res.t_offset if res.offset_trusted else float("nan"), "s", res.t_offset_sigma,
              None, 4, "linearity fit")):
+        if key == "saturation_adu" and res.saturation_how == "unknown":
+            continue                                    # nothing measured: a 12-bit camera must not be saved as 65,535
         r = _rec(v, unit, sig, n, d, cond, run_key, note, nd)
         if r is not None:
             vals[key] = r
@@ -1912,7 +2004,8 @@ def measured_records(res: BenchResult, run_key: str | None = None) -> tuple[dict
            round(lead.max_dev_pct, 3),
            # the fraction the max deviation holds to: the linear limit, not the top of the whole curve (0.6.1)
            "measured_to_fraction_of_full_scale": (round(lead.linear_limit_adu / top, 3)
-                                                  if math.isfinite(lead.linear_limit_adu) else None) if curve else None,
+                                                  if math.isfinite(lead.linear_limit_adu) and res.saturation_how != "unknown"
+                                                  else None) if curve else None,
            "source": "measured", "date": d}
     if by_ratio:
         lin["time_ladder_curve_adu"] = ladder
@@ -1983,6 +2076,13 @@ def apply_to_profile(res: BenchResult, doc: dict | None, written_by: str, run_ke
         old = doc["values"].get("linear_limit_adu")
         if isinstance(old, dict) and old.get("source") == "measured":
             doc["values"].pop("linear_limit_adu", None)
+    if "saturation_adu" not in vals:
+        # FLUX 1.3.0 and earlier saved 65,535 as measured from a ladder that never got there (no full well with it), even
+        # for a 12-bit camera: not kept as if this run agreed
+        old, well = doc["values"].get("saturation_adu"), doc["values"].get("full_well_e")
+        if isinstance(old, dict) and old.get("source") == "measured" and not (
+                isinstance(well, dict) and well.get("source") == "measured"):
+            doc["values"].pop("saturation_adu", None)
     for k, r in vals.items():
         old = doc["values"].get(k)
         if keep_user and isinstance(old, dict) and old.get("source") == "user":

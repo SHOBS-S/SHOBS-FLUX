@@ -452,7 +452,7 @@ class CameraPage:
                                                           (" ~" if res.channels[c].bias_source == "derived" else "")
                                                           for c in chans]),
             ("Full well (e⁻)", _fmt(res.full_well_e), [_fmt(res.channels[c].full_well_e) for c in chans]),
-            ("Saturation (ADU)", _fmt(res.saturation_adu), ["" for _ in chans]),
+            ("Saturation (ADU)", "not reached" if res.saturation_how == "unknown" else _fmt(res.saturation_adu), ["" for _ in chans]),
             ("Linear limit (ADU)", ("≥ " if res.linear_is_bound else "") + _fmt(res.linear_limit_adu),
              [("≥ " if res.channels[c].linear_is_bound else "") + _fmt(res.channels[c].linear_limit_adu)
               for c in chans]),
@@ -832,7 +832,7 @@ class PlanDialog(tk.Toplevel):
                 off = res.setup.get("offset")
                 bias = res.bias_adu if math.isfinite(res.bias_adu) else (
                     min(finite) if finite else (10.0 * off if off else 0.0))
-                sat = res.saturation_adu if math.isfinite(res.saturation_adu) else 65535.0
+                sat = res.plan_top_adu
                 s = res.setup
                 head = (f"From the bench run on {os.path.basename(res.folder)} (signal rates per second: " +
                         ", ".join(f"{c} {r:,.0f}" for c, r in rates.items()) + " ADU).\n\n")

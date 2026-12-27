@@ -207,12 +207,23 @@ class HandLadder(Base):
         with self.assertRaises(bench.BenchError) as e:
             bench.run_bench(f)
         self.assertIn("no flats were found: the 8 frames here are labeled LIGHT", str(e.exception))
+        f, _t = ladder(self.tmp, "nobias", exposures=(30.0, 60.0, 120.0, 180.0), rates={"L": 2.0}, label="Light", bias_pairs=0)
+        with self.assertRaises(bench.BenchError) as e:              # no bias frames: how dim the dimmest is, is not known
+            bench.run_bench(f)
+        self.assertIn("no flats were found", str(e.exception))
+        self.assertIn("at least 20 % of the way up the file's range", str(e.exception))
+        f, _t = ladder(self.tmp, "wide", exposures=(5.0, 30.0, 60.0, 180.0), rates={"L": 2.0}, label="Light")
+        with self.assertRaises(bench.BenchError):                   # 36 times the light, but a night's exposures
+            bench.run_bench(f)
 
     def test_a_12_bit_camera_that_never_reached_its_top(self):
         f, _t = ladder(self.tmp, label="LIGHT", gain=4.0, bias=31.0, read_noise=6.0)      # 3,781 of 4,095 ADU
         sc = bench.scan_folder(f)
         bench._drop_panel_off(sc)                                     # taken as a ladder (it used to be refused)
         self.assertEqual((sc.problems, len(sc.flat_pairs)), ([], len(EX)))
+        for name, k in (("own12", dict(gain=4.0, bias=31.0, read_noise=6.0)), ("small", dict(full_well=820.0, rates={"L": 220.0}))):
+            f, t = ladder(self.tmp, name, label="LIGHT", **k)
+            self.assertLess(abs(bench.run_bench(f, "Central 50 %").gain / t["gain"] - 1), 0.04, name)
 
     def test_one_test_flat_and_hand_shot_bias_beside_the_ladder(self):
         f, t = ladder(self.tmp, label="LIGHT", bias_pairs=0)

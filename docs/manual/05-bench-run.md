@@ -75,7 +75,9 @@ fixed brightness at many exposures.
 
 The **Imaging** panel works too: type each exposure, two shots at each, with *Save* on. NINA labels such frames LIGHT, not
 FLAT. SHOBS-FLUX takes them all the same when they make a ladder (two or more at each of 4 or more exposures, brighter with
-each, through one filter), with a line that says so. Shots of 1 ms or less are taken as bias frames. Keep other pictures out of
+each, through one filter, the brightest at least 20 % of the way up the file's range), with a line that says so. A camera that
+writes its own 12- or 14-bit numbers may stop lower: with bias frames and no exposure over 30 s, a brightest flat 20 times the
+dimmest is enough. Shots of 1 ms or less are taken as bias frames. Keep other pictures out of
 that folder.
 
 > **Tip (ASIAIR):** use the flat frame type with the exposure typed by hand (not auto-flat), or a Plan with one line
@@ -130,8 +132,8 @@ The **Findings** tab, line by line (✔ good, ⚠ needs attention, a plain note 
 - **Full well and saturation.** *✔ Full well 16,669 e⁻ (the ADC tops out first, so this is the most the camera can
   record; the sensor's well may be deeper); saturation 65,535 ADU.* When the ADC tops out first, the full well is
   (saturation − bias) × gain, even if the brightest pair only just touched the top. When the pixels fill first
-  (*the pixels fill before the ADC tops out*), it is where the saturated pairs level off. If no pair reached
-  saturation, add a few longer exposures.
+  (*the pixels fill before the ADC tops out*), it is where the saturated pairs level off, and saturation is
+  that level in ADU, less the small scatter of the full pixels. If no pair reached saturation, add a few longer exposures.
 - **Linear limit.** See below.
 - **Exposure-timing offset.** How much longer (or shorter) the camera really exposes than it is told, in
   milliseconds. A few ms matters only for very short exposures.
@@ -270,7 +272,9 @@ A re-run that cannot find a color's linear limit clears that color's old measure
 | *Color-ratio check: not possible (…)* | The colors are too alike: a warmer panel, or paper over it. |
 | *⚠ The linear limit could not be found* | Too few unsaturated pairs: use the Shooting plan. |
 | *⚠ … of the … flat pairs are saturated* | The panel is brighter than planned: Shooting plan → From this bench run. |
-| *Full well: not reached* | Add a few longer exposures past saturation. |
+| *Full well: not reached* | Add a few longer exposures past saturation. If the ladder also stayed under 30 % of the file's range (every unfilled ladder of a camera that writes 12- or 14-bit numbers), no saturation is saved: FLUX cannot tell where the camera stops. |
+| *⚠ … left out: both frames are the same picture (a copy)* | A flat was copied instead of shot twice. The other pairs are used; shoot that exposure again if it was a needed one. |
+| *✖ … no flat pairs fell in the straight part of the curve …* | All the flats are saturated, or all are very dark: use the Shooting plan. |
 
 ---
 

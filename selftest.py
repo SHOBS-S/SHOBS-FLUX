@@ -173,6 +173,11 @@ def s3b_bench():
     r = bench.run_bench(mono, "Central 50 %")
     check("mono 12-bit camera: gain per file ADU, step 16", r.adu_step == 16 and list(r.channels) == ["L"]
           and abs(r.gain / t["gain"] - 1) < 0.04)
+    own = os.path.join(TMP, "ladder_own12")
+    t = synth_bench.make_ladder(own, shape=(400, 500), bayer=None, gain=4.0, bias=31.0, read_noise=6.0)
+    r = bench.run_bench(own, "Central 50 %")
+    check("mono 12-bit camera writing its own ADU, pixels fill first: gain and full well", abs(r.gain / t["gain"] - 1) < 0.04
+          and abs(r.full_well_e / t["full_well"] - 1) < 0.05 and abs(r.saturation_adu - 3781) < 15)
     # 1.0.0: an unsteady, color-drifting panel with a step at one rung; the color ratio must still find the bend
     ex = ([2.0] + [0.1, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8] + [2.0] +
           [2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.2, 4.6] + [2.0])
