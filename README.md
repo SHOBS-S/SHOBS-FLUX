@@ -103,6 +103,10 @@ Highlights:
 - **Fixed: no gain for a camera whose pixels fill well below the top of its files** (#14), such as a 12- or 14-bit camera that
   writes its own ADU. FLUX took 65,535 ADU as the top and found no straight part in the curve. It now sees where the pixels
   fill from the noise, which collapses there.
+- **Fixed: filter names with their system.** *Bessell R*, *Bessel B*, *Johnson-V* or *V (Bessell)* in a frame's FILTER is that
+  filter; FLUX took them for Clear (CV). *Bessell V* and *Johnson V* were read right before. Nights saved under one of
+  those names are still kept as Clear: add them again to have them under their own
+  filter, then **Take out of the profile…** (Nights tab) the Clear one.
 - **What else changed with the layout:** FLUX opens on Systems. A profile is learned from the nights you saved and the
   ones you add, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
   keep their format and names, so SHOBS-P and SHOBS-SCHED read them as before.

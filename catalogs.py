@@ -15,6 +15,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -53,14 +54,15 @@ class CatalogError(Exception):
 
 def band_of_filter(filter_text) -> str:
     """The SHOBS band code of a FILTER header value: g′ / gp / SG / "Sloan g" / g → SG (r, i, z alike); V, B, R, I as
-    they are; L, Lum, Clear, CV, none or empty → CV; anything else → CV."""
+    they are, also with their system's name (Johnson V, Bessell R, "V (Bessell)"); L, Lum, Clear, CV, none or empty → CV; anything else → CV."""
     t = str(filter_text or "").strip()
     if not t:
         return "CV"
-    if t in ("V", "B", "R", "I", "U", "Rc", "Ic"):          # capital letters: Johnson-Cousins
+    if t in ("V", "B", "R", "I", "Rc", "Ic"):          # capital letters: Johnson-Cousins
         return t[0]
     low = t.lower().replace("’", "'").replace("′", "'")
-    low = low.replace("sloan", "").replace("sdss", "").replace("filter", "").strip(" _-")
+    sloan = "sloan" in low or "sdss" in low
+    low = low.replace("sloan", "").replace("sdss", "").replace("filter", "").strip(" _-()[]" if sloan else " _-")
     if low.upper() in ("SG", "SR", "SI", "SZ", "SU"):
         return low.upper()
     for letter in "griuz":
@@ -68,14 +70,19 @@ def band_of_filter(filter_text) -> str:
                    letter + "2", letter + "''"):
             return "S" + letter.upper()
     up = low.upper()
-    if up in ("V", "B", "R", "I", "U"):
+    if up in ("V", "B", "R", "I"):
         return up
     if up in ("RC", "R_C", "COUSINS R", "JOHNSON R"):
         return "R"
     if up in ("IC", "I_C", "COUSINS I"):
         return "I"
-    if up in ("JOHNSON V", "JOHNSON B", "BESSEL V", "BESSELL V", "BESSELL B"):
-        return up[-1]
+    # the system's name before or after the letter, spaces, dashes and brackets as they come, Bessell with one l or two
+    # (29 Dec 2026: "Bessell R", "Bessel B", "Johnson-V" and "V (Bessell)" were taken for Clear)
+    # (U stays Clear: FLUX has no U catalog, words or typical extinction)
+    word = re.sub(r"[\s_\-/()\[\]]+", "", up).replace("BESSELL", "BESSEL")
+    m = re.fullmatch(r"(?:JOHNSON|KRON|COUSINS|BESSEL)+([BVRI])C?|([BVRI])C?(?:JOHNSON|KRON|COUSINS|BESSEL)+", word)
+    if m and not sloan:
+        return m.group(1) or m.group(2)
     return "CV"
 
 

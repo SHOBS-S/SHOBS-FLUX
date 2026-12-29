@@ -64,7 +64,8 @@ lights of one field** with cataloged stars (any field: a transit, a variable, an
   star size is kept apart as *Seeing, imaging focus*, never mixed with photometry seeing. Its zero point, extinction and
   sky count as usual.
 - **Color**: which color of a one-shot-color camera to measure (**Green (TG)**, **Red (TR)** or **Blue (TB)**). A mono
-  camera uses each frame's **FILTER** instead, and the choice is grayed.
+  camera uses each frame's **FILTER** instead, and the choice is grayed. A filter may be named with its system, in either
+  order: *Johnson V*, *Bessell R*, *V (Bessell)*, *Cousins I*.
 
 - **Site latitude, longitude and elevation**: where the frames were shot, for the airmass when they do not carry it. They
   start from SHOBS-P's settings; frames that carry their own site use that.

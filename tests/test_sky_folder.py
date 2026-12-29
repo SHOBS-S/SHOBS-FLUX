@@ -201,6 +201,16 @@ class TestCatalogs(TempData):
                            ("I", "I"), ("L", "CV"), ("Lum", "CV"), ("Clear", "CV"), ("CV", "CV"), ("", "CV"),
                            (None, "CV"), ("Ha", "CV")):
             self.assertEqual(catalogs.band_of_filter(text), band, text)
+        for band in "BVRI":     # 29 Dec 2026
+            for text in ("Bessell {}", "Bessel {}", "Johnson {}", "Johnson-{}", "{} (Bessell)", "{}_Johnson", "Johnson-Cousins {}",
+                         "Johnson/Cousins {}", "Kron-Cousins {}",
+                         "bessell {} filter"):
+                self.assertEqual(catalogs.band_of_filter(text.format(band)), band, text.format(band))
+        for text, band in (("Cousins R", "R"), ("Bessell Rc", "R"), ("Ic (Cousins)", "I"), ("Bessell", "CV"),
+                           ("Neutral Density", "CV"), ("Red", "CV"), ("r (sdss)", "SR"), ("[Sloan] g'", "SG"),
+                           ("Bessell Sloan r", "CV"), ("Bessell U", "CV"), ("U", "CV"),
+                           ("u'", "SU"), ("Sloan u", "SU")):
+            self.assertEqual(catalogs.band_of_filter(text), band, text)
         self.assertEqual(catalogs.catalog_band("TG"), "V")
         self.assertEqual(catalogs.catalog_band("SI"), "SI")
         self.assertEqual(catalogs.catalog_band("XX"), "V")
