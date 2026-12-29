@@ -54,12 +54,15 @@ class CatalogError(Exception):
 
 def band_of_filter(filter_text) -> str:
     """The SHOBS band code of a FILTER header value: g′ / gp / SG / "Sloan g" / g → SG (r, i, z alike); V, B, R, I as
-    they are, also with their system's name (Johnson V, Bessell R, "V (Bessell)"); L, Lum, Clear, CV, none or empty → CV; anything else → CV."""
+    they are, also with their system's name (Johnson V, Bessell R, "V (Bessell)"); L, Lum, Clear, CV, none
+    or empty → CV; anything else, U too → CV."""
     t = str(filter_text or "").strip()
     if not t:
         return "CV"
     if t in ("V", "B", "R", "I", "Rc", "Ic"):          # capital letters: Johnson-Cousins
         return t[0]
+    if t == "U":            # Johnson U, never Sloan u: FLUX has no U catalog, words or typical extinction
+        return "CV"
     low = t.lower().replace("’", "'").replace("′", "'")
     sloan = "sloan" in low or "sdss" in low
     low = low.replace("sloan", "").replace("sdss", "").replace("filter", "").strip(" _-()[]" if sloan else " _-")
@@ -78,7 +81,6 @@ def band_of_filter(filter_text) -> str:
         return "I"
     # the system's name before or after the letter, spaces, dashes and brackets as they come, Bessell with one l or two
     # (29 Dec 2026: "Bessell R", "Bessel B", "Johnson-V" and "V (Bessell)" were taken for Clear)
-    # (U stays Clear: FLUX has no U catalog, words or typical extinction)
     word = re.sub(r"[\s_\-/()\[\]]+", "", up).replace("BESSELL", "BESSEL")
     m = re.fullmatch(r"(?:JOHNSON|KRON|COUSINS|BESSEL)+([BVRI])C?|([BVRI])C?(?:JOHNSON|KRON|COUSINS|BESSEL)+", word)
     if m and not sloan:
