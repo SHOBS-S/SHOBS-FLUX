@@ -124,6 +124,15 @@ class TestEvents(Case):
             low = ax.transData.transform((0, 19.99))[1]
             self.assertGreater(low, max(b.y1 for b in boxes))                     # nor over the lowest point
 
+    def test_four_events_a_day_do_not_become_one_flag(self):
+        from matplotlib.figure import Figure
+        pts = [{"date": f"2026-10-{d:02d}", "value": 20.0, "sigma": 0.01, "photometric": True} for d in range(1, 12)]
+        ev = [{"date": f"2026-10-{d:02d}", "note": f"n{i}"} for d in range(1, 11) for i in range(4)]
+        fig = Figure(figsize=(11, 3.2))
+        trend_plots.draw_trend(fig, pts, "Zero point", "mag", events=ev)
+        got = [t.get_text() for t in fig.axes[0].texts]
+        self.assertEqual((got[0], got[-1], len(got)), ("1–4", "37–40", 10))
+
     def test_the_report_lists_them(self):
         (s,) = self.look()
         systems.set_event(s, "2026-10-19", COL)
@@ -209,6 +218,22 @@ class TestGain(Case):
             self.assertEqual(history.moved_on(None, "TG", now, when), moved, when)
         self.assertTrue(history.moved_on(None, "CV", now, "2026-12-28T09:00:00-05:00"))     # the Clear limit is new
         self.assertFalse(history.moved_on(None, "V", None, "2026-12-24"))
+
+    def test_the_revision_of_that_time_is_gone_or_damaged(self):
+        self.settle()
+        time.sleep(1.1)
+        self.unmark()
+        time.sleep(1.1)
+        self.new_gain()
+        n = len(history.stale_runs())
+        self.assertEqual(n, 3)
+        path = sp.history_of("cameras", sp.load(self.d["camera_path"])["profile_id"])[-1]
+        with open(path, "w") as fh:
+            fh.write("{")
+        history._old_revision.cache_clear()
+        self.assertEqual(len(history.stale_runs()), n)
+        os.remove(path)
+        self.assertEqual(len(history.stale_runs()), n)
 
     def unmark(self):
         """As FLUX 1.3.0 saved them: no night and no filter says what it was judged with."""

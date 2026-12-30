@@ -727,12 +727,15 @@ def _camera_then(cam: dict | None, when) -> dict | None:
         m = re.search(r"__rev\d+__(\d{8})-(\d{6})", os.path.basename(path))
         if m and m[1] + m[2] > at:
             later.append((m[1] + m[2], path))
-    for _replaced, path in sorted(later):                      # the first one replaced after that time
-        doc = _old_revision(path)
-        if doc is not None:
-            then = doc
-            break
-    return None if _stamp(then.get("created")) > at else then
+    if later:                                                  # the first one replaced after that time
+        then = _old_revision(min(later)[1])
+    if _stamp((then or cam).get("created")) > at:
+        return None
+    if then is None or _stamp(then.get("updated")) > at:       # the one of that time is damaged or gone from the folder: a
+        days = [str((sp.camera_value(cam, "gain_e_per_adu", ch)[1] or {}).get("date") or "")[:10]        # gain set on that
+                for ch in (None, "R", "G", "B")]                                                         # day or later
+        return None if re.sub(r"\D", "", max(days)) >= at[:8] else cam                                   # is another one
+    return then
 
 
 def mark_of(mark, band: str, cam: dict | None, when) -> dict:

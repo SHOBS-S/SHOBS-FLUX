@@ -126,8 +126,11 @@ def _mark_events(ax, marks: list[tuple], split: str | None, compact: bool) -> No
     size = 6.5 if compact else 8
     per_day = max(20.0, ax.get_position().width * ax.figure.get_figwidth() * 72.0) / (hi - lo)         # points
 
+    def said(nums) -> str:
+        return ", ".join(nums) if len(nums) < 4 else f"{nums[0]}–{nums[-1]}"
+
     def wide(nums) -> float:
-        return len(", ".join(nums)) * 0.6 * size + 8
+        return len(said(nums)) * 0.6 * size + 8
     groups: list = []
     for i, e in marks:
         x = float(mdates.date2num(_day(e["date"])))
@@ -140,8 +143,7 @@ def _mark_events(ax, marks: list[tuple], split: str | None, compact: bool) -> No
                 break
             groups[-2:] = [[a0, b1, na + nb]]
     for x0, x1, nums in groups:
-        words = ", ".join(nums) if len(nums) < 4 else f"{nums[0]}–{nums[-1]}"
-        ax.text((x0 + x1) / 2, 0.02, words, transform=ax.get_xaxis_transform(), ha="center", va="bottom",
+        ax.text((x0 + x1) / 2, 0.02, said(nums), transform=ax.get_xaxis_transform(), ha="center", va="bottom",
                 fontsize=size, color=EVENT, zorder=4, clip_on=True,
                 bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": EVENT, "linewidth": 0.8})
 
