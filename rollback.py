@@ -164,6 +164,11 @@ def roll_back(path: str, revision_path: str, written_by: str = "") -> dict:
     rules = (now.get("learning") or {}).get("rules")
     if rules:
         doc["learning"] = dict(doc.get("learning") or {}, rules=rules)
+    if kind == "systems":                       # nor for a camera gain that changed since (1.4.0)
+        import history
+        marks = history.marks_now(doc)
+        if marks:
+            doc["learning"] = dict(doc.get("learning") or {}, judged_with=marks)
     if written_by:
         doc["written_by"] = written_by
     try:

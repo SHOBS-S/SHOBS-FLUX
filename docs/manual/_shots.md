@@ -89,7 +89,9 @@ observatory's names. Put each link back where the table says.
 | `07-sky-night.png` | 7 | Look at this night…, 16 Nov 2026 MP UMa (thin cloud, then dew). |
 | `08-overview.png` (new) | 8 | iOptron 14 RC + ASI2600MC, Overview. |
 | `08-all-values.png` (new) | 8 | All values, Camera. |
-| `09-trends.png` (new) | 9 | Trends, the zero point, event 20 Oct 2026. |
+| `09-trends.png` (new) | 9 | Trends, the zero point, two events in the list, one picked under Before / after. |
+| `09-events.png` (new) | 9, Events | The Events window with the same two events, one picked. |
+| `09-report-page.png` | 9 | Retake: the plots now mark the events. |
 | `10-busy-bar.png` | 10 | Crop during Reading the nights. |
 | `11-credits-page.png` | 11 | New sidebar. |
 

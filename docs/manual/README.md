@@ -33,7 +33,7 @@
 8. **[Systems](08-systems.md)**: what is saved: systems, settings and filters, the pulldowns, the five tabs, taking a
    night out, **Set a value…**, **Roll back…**, **Rename…**, **Merge with another…**, **Copy for AstroImageJ / EXOTIC /
    HOPS…**, **Spec curves**.
-9. **[Trends and the system report](09-trends-and-report.md)**: a value over time, dates and an event date (before /
+9. **[Trends and the system report](09-trends-and-report.md)**: a value over time, dates and events (before /
    after), **Export PNG…** and **Export CSV…**, the runs behind it, the **System report** (full or shared).
 
 ## Part 3: Reference

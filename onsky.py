@@ -176,6 +176,7 @@ class Dataset:
     scale_note: str = ""                # in words, when the scale needs a caveat
     log_version: int = 1                # the log's format_version
     star_sky: np.ndarray | None = None  # frames × stars: the sky in the ring around each star (FLUX folder runs)
+    gains: dict = field(default_factory=dict)   # the camera profile's gains it was scaled with (gains_of)
 
     @property
     def scale_exact(self) -> bool:
@@ -529,6 +530,7 @@ def load_dataset(path_or_doc, cam_lookup=None, path: str = "") -> Dataset:
     if ds.source == "SHOBS-FLUX" and str(doc.get("frames_are") or "").lower() == "imaging":
         ds.frames_are = "imaging"
     ds.has_profile = bool(cam)
+    ds.gains = gains_of(cam)
     if not ds.night and nf:
         ds.night = night_of(float(np.nanmin(ds.jd)))
     return ds
@@ -881,10 +883,18 @@ STRETCH_MIN_BINS = 3            # a stretch needs this many 10-minute bins
 STRETCH_MIN_MINUTES = 30.0      # and to be this long
 STRETCH_MAX_GAP_BINS = 1        # empty bins a stretch may step over (more = a gap: the stretch ends)
 CIRRUS_MAG = 0.05               # a steady stretch this much fainter than the established zero point: thin cloud
+CIRRUS_MAG_CLEAR = 0.10         # the same in Clear (John, 30 Dec 2026): there a star's color moves its zero point (about 0.15
+#                                 mag per mag of BP - RP on the ASI2600MM), so another field can sit 0.1 mag off in a clear sky
 FADE_SMOOTH = 0.25              # a fade is smooth when bin-to-bin climbs add up to no more than this share of it
 DEW_FWHM_RATIO = 1.08           # stars this much larger at the end of a fade than before it
 DEW_SKY_MAG = 0.05              # or the sky's own count rate this much brighter (mag; 0.05 = 5 % more light)
 DEW_ONSET_MAG = 0.02            # dew starts at the first bin this far below the level before the fade
+
+
+def cirrus_mag(band) -> float:
+    """How far below the established zero point a steady stretch may sit before it is thin cloud. (Two stretches of one
+    night see the same stars, so there it is CIRRUS_MAG in every band.)"""
+    return CIRRUS_MAG_CLEAR if str(band or "").upper() == "CV" else CIRRUS_MAG
 
 
 @dataclass
@@ -1155,7 +1165,7 @@ def _find_all(ds: Dataset, zf, ok, bins, width, k_try, k_prior, prior_measured, 
                 continue
             # the margin grows with a borrowed k's doubt (0.02 per airmass), as the stretch's zero point does
             doubt = 0.0 if math.isfinite(st.k) else 0.02 * abs(st.x_mean - 1.0)
-            if zp_ref is not None and ds.scale_exact and st.zp1 < zp_ref[0] - CIRRUS_MAG - doubt:
+            if zp_ref is not None and ds.scale_exact and st.zp1 < zp_ref[0] - cirrus_mag(ds.band) - doubt:
                 st.cirrus, st.cirrus_ref, st.cirrus_words = True, zp_ref[0], "your established"
             out.append(st)
     # the same night: a steady stretch well fainter than the night's clearest on the same pier side is thin cloud too
@@ -1403,7 +1413,8 @@ def _stretch_lines(res: NightResult) -> None:
         if s.cirrus:
             L.append(("info", f"Probably thin cloud {_span_words([s])}: steady, but its zero point {s.zp1:.3f} is "
                               f"{s.cirrus_ref - s.zp1:.3f} mag fainter than {s.cirrus_words} {s.cirrus_ref:.3f} "
-                              f"(more than {CIRRUS_MAG}), so it is not counted as clear."))
+                              f"(more than {cirrus_mag(res.ds.band) if s.cirrus_words == 'your established' else CIRRUS_MAG:.2f}"
+                              "), so it is not counted as clear."))
     if res.pier_step is not None and math.isfinite(res.pier_step):
         L.append(("info", f"Pier-side zero-point step {res.pier_step:+.3f} mag at the meridian flip: each pier side "
                           "has its own zero point, and the step is not counted as cloud (it is evidence about the "
@@ -1950,7 +1961,9 @@ def _locked_out(results: list) -> list:
             lines.append(("warn", f"⚠ {w[0].upper() + w[1:]}: {len(zps)} nights held steady but all sat about "
                                   f"{ref - float(np.median(zps)):.2f} mag below your established zero point "
                                   f"{ref:.3f} ({float(np.median(zps)):.3f} ± {spread:.3f}), so none counted as "
-                                  "clear. Dusty optics, or is the established value off? If your system changed, set "
+                                  "clear. Dusty optics, "
+                                  + ("a field of bluer stars (Clear), " if str(band).upper() == "CV" else "")
+                                  + "or is the established value off? If your system changed, set "
                                   "the zero point on the Systems page (Set a value…) and these nights will count."))
     return lines
 
@@ -1964,13 +1977,51 @@ def k_prior_from(profile: dict | None, band: str) -> tuple | None:
     return None
 
 
-def zp_ref_from(profile: dict | None, band: str) -> tuple | None:
-    """The system profile's established zero point for a band, as (zp, "profile"), or None (the cirrus guard)."""
+def zp_ref_from(profile: dict | None, band: str, ds: Dataset | None = None) -> tuple | None:
+    """The system profile's established zero point for a band, as (zp, "profile"), or None (the cirrus guard). ds: a night
+    to be compared with it. A measured value that was worked out with another camera gain is moved to today's."""
     rec = (((profile or {}).get("bands") or {}).get(band) or {}).get("zero_point")
     v = sp.value_of(rec)
     if v is not None and isinstance(rec, dict) and rec.get("source") in ("measured", "user"):
-        return float(v), "profile"
+        v = float(v)
+        mark = marks_of(profile).get(band)
+        if ds is not None and rec["source"] == "measured" and mark and mark.get("gain") != ds.gains:
+            was, now = _gain_in(mark.get("gain"), ds), _gain_in(ds.gains, ds)
+            if was and now:
+                v += 2.5 * math.log10(now / was)
+        return v, "profile"
     return None
+
+
+# ---- what a night was judged with (1.4.0) ----
+# A zero point is in electrons, so it moves with the camera's gain: a bench run that changes the gain by 5 % moves every
+# zero point by 0.06 mag. Each saved night and each filter of a system profile says which gain it was worked out with; when
+# the camera profile holds another one now, history.py works them out again (stale_runs, relearn_needed).
+
+def gains_of(cam: dict | None) -> dict:
+    """The camera profile's gains the nights are scaled with ({"all": 0.2563, "G": …}); {} when it only repeats the
+    frames' header, or there is none."""
+    out = {}
+    for ch in (None, "R", "G", "B"):
+        g, rec = sp.camera_value(cam, "gain_e_per_adu", ch) if cam else (None, None)
+        if g and rec and rec.get("source") not in ("header", "none"):
+            out[ch or "all"] = round(float(g), 6)
+    return out
+
+
+def _gain_in(gains: dict | None, ds: Dataset) -> float | None:
+    g = _f((gains or {}).get(ds.color)) or _f((gains or {}).get("all")) or _f(ds.setup.get("e_per_adu_header"))
+    return g if g and g > 0 else None
+
+
+def judged_with(band, gains: dict | None) -> dict:
+    return {"gain": dict(gains or {}), "thin_cloud": cirrus_mag(band)}
+
+
+def marks_of(profile: dict | None) -> dict:
+    """{filter: judged_with} of a system profile; {} for one saved before 1.4.0 kept it."""
+    got = ((profile or {}).get("learning") or {}).get("judged_with")
+    return {str(b): m for b, m in got.items() if isinstance(m, dict)} if isinstance(got, dict) else {}
 
 
 def run_all(datasets: list, profile: dict | None = None, aperture_mm=None, elevation_m=None,
@@ -1982,7 +2033,7 @@ def run_all(datasets: list, profile: dict | None = None, aperture_mm=None, eleva
         if step:
             step(f"Night {i + 1} of {len(kept)}: {ds.label}")
         results.append(analyse(ds, k_prior_from(profile, ds.band), aperture_mm, elevation_m,
-                               zp_ref_from(profile, ds.band)))
+                               zp_ref_from(profile, ds.band, ds)))
     return combine(results, replaced, profile)
 
 
@@ -2198,6 +2249,11 @@ def apply_to_profile(s: Summary, doc: dict | None, written_by: str, run_key: str
         doc["learning"]["rules"] = history.RULES_VERSION
     except Exception:
         pass
+    marks = marks_of(doc)
+    for r in s.nights:                                    # newest first: one camera profile scaled them all
+        if r.ds.band in s.bands:
+            marks[r.ds.band] = judged_with(r.ds.band, r.ds.gains)
+    doc["learning"]["judged_with"] = marks
     return doc
 
 
@@ -2238,7 +2294,7 @@ def night_summary(r: NightResult) -> dict:
             "defocus": r.defocus_key if r.defocused else "", "sky": n(r.sky_mag, 3), "moon": n(r.moon_illum, 3),
             "cy": n(r.cy, 3), "overhead_s": n(r.overhead_s, 3), "why_not": r.why_not, "frames_are": r.ds.frames_are,
             "log_version": r.ds.log_version, "electron_scale": r.ds.scale,
-            "rules": "stretches",
+            "rules": "stretches", "judged_with": judged_with(r.ds.band, r.ds.gains),
             "run_hours": n(r.run_hours, 2), "phot_hours": n(r.phot_hours, 2) if r.photometric else 0.0,
             "stretches": [{"from": utc_iso(s.jd0), "to": utc_iso(s.jd1), "side": s.side or "", "frames": s.n_frames,
                            "zp1": n(s.zp1), "zp1_sigma": n(s.zp1_sigma), "k": n(s.k), "airmass": [n(s.x_min, 3),

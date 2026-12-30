@@ -998,7 +998,7 @@ class TestPages(Case):
         with open(systems.registry_path(), "w") as fh:
             fh.write("{")
         app = self.open()
-        self.assertIn("system names is damaged", app.systems_page.list_msg.get())
+        self.assertIn("system names and events is damaged", app.systems_page.list_msg.get())
 
     def test_j4_a_night_an_older_flux_added_since_is_said(self):
         import sqlite3

@@ -71,8 +71,8 @@ own system's numbers instead of guesses.
 - **Trends.** Any value of a system over time: zero point,
   extinction, seeing in focus and defocused, sky brightness, scintillation, cadence, gain, read noise, dark current…
   Each night or run is a point with its error bar (marginal and non-photometric nights marked), with the profile's
-  value now and, for the camera, the maker's spec at your gain. Pick the dates, and give an **event date** (a mirror
-  cleaning, a collimation) to compare the mean before and after. **Export PNG** (stamped with the date-time group)
+  value now and, for the camera, the maker's spec at your gain. Keep a list of **events** (a mirror
+  cleaning, a collimation): each is marked on the plots, and one can be picked to compare the mean before and after. **Export PNG** (stamped with the date-time group)
   and **Export CSV**. Below the plot, the runs behind it, each with its worst finding in a few words.
 - **System report.** One PDF of a telescope + camera to keep or send: the setup and the dates of the data, the key
   numbers, every camera value with its source and the other values it has had (FLUX's own measurement beside an
@@ -88,6 +88,7 @@ Highlights:
 - A new layout: Systems shows what is saved, Add data shows what is waiting and what each save will change
 - Every gain, offset, binning and filter of a telescope and camera is kept inside one system
 - Las Cumbres Observatory (LCO) frames are read as they come
+- A list of events (a collimation, a cleaning) for each system, marked on its trend plots
 
 - **Las Cumbres Observatory (LCO) frames** (#10): compressed `.fits.fz` files, LCO's own names for the frame type,
   site, gain and plate scale, and one setup and profile per site, telescope and camera (LCO moves cameras between
@@ -107,6 +108,14 @@ Highlights:
   filter; FLUX took them for Clear (CV). *Bessell V* and *Johnson V* were read right before. Nights saved under one of
   those names are still kept as Clear: add them again to have them under their own
   filter, then **Take out of the profile…** (Nights tab) the Clear one.
+- **Events of a system.** **Events…** on the Trends tab keeps what you did to the telescope or camera and when (a collimation, a
+  mirror cleaning). Every trend plot and the system report mark them, and one can be picked for before / after.
+- **Fixed: zero points on two camera gains.** A bench run that changed the gain left the saved nights and the system profile
+  on the old one, so a trend could show a step that was not there (0.06 mag for 5 %), and the thin cloud guard compared the
+  two. FLUX now works them out again whenever the gain changes, and once at the first start.
+- **Thin cloud in Clear (CV):** a steady night may now sit 0.10 mag below your established zero point (0.05 before, still the
+  limit in every other filter). With no filter, a field of bluer stars reads that much lower in a clear sky. Saved Clear
+  nights are judged again once.
 - **What else changed with the layout:** FLUX opens on Systems. A profile is learned from the nights you saved and the
   ones you add, no longer from every log in the folder. Two camera names for one camera can be merged. The profile files
   keep their format and names, so SHOBS-P and SHOBS-SCHED read them as before.

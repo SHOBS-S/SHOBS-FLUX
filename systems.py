@@ -24,6 +24,7 @@ import os
 import re
 import threading
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import history
 import instrument
@@ -156,7 +157,7 @@ def registry_trouble() -> str:
 
 
 def load_registry(strict: bool = False) -> list[dict]:
-    """[{"name", "members": [{"camera", "focal"}], }]. A damaged file reads as empty; strict raises instead."""
+    """[{"name", "members": [{"camera", "focal"}], "events": [{"date", "note"}]}]. A damaged file reads as empty; strict raises instead."""
     try:
         with open(registry_path(), encoding="utf-8") as fh:
             got = json.load(fh)
@@ -167,18 +168,28 @@ def load_registry(strict: bool = False) -> list[dict]:
         return []
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         if strict:
-            raise RegistryError(f"the file with your system names is damaged ({registry_path()}). Move it away and try "
-                                "again; no saved number is in it") from None
+            raise RegistryError(f"the file with your system names and events is damaged ({registry_path()}). Move it "
+                                "away and try again; no saved number is in it") from None
         return []
     out = []
     for r in rows:
         if not isinstance(r, dict):
             continue
+        events = [{"date": str(e["date"])[:10], "note": str(e.get("note") or ""), "from": str(e.get("from") or "")}
+                  for e in r.get("events") or [] if isinstance(e, dict) and _iso(e.get("date"))]
         members = [{"camera": str(m["camera"]), "focal": sp._finite(m.get("focal")), "from": str(m.get("from") or "")}
                    for m in r.get("members") or [] if isinstance(m, dict) and m.get("camera")]
         if members:
-            out.append({"name": str(r.get("name") or ""), "members": members})
+            out.append({"name": str(r.get("name") or ""), "members": members, "events": events})
     return out
+
+
+def _iso(text) -> bool:
+    try:
+        datetime.strptime(str(text)[:10], "%Y-%m-%d")
+        return True
+    except ValueError:
+        return False
 
 
 def load_renamed() -> dict:
@@ -275,8 +286,11 @@ def merge(keep: "System", other: "System") -> None:
     rows = load_registry(strict=True)
     row = _entry(rows, keep.members)
     name = row["name"]                              # none given: still worked out from its profiles
-    rows = [r for r in rows if r is not row and not any(_member_of(r, m["camera"], m["focal"]) for m in other.members)]
-    new = {"name": name, "members": []}
+    gone = [r for r in rows if r is not row and any(_member_of(r, m["camera"], m["focal"]) for m in other.members)]
+    rows = [r for r in rows if r is not row and not any(r is g for g in gone)]
+    came = other.name.removesuffix(STRANGER)
+    new = {"name": name, "members": [], "events": list(row.get("events") or []) + [
+        dict(e, **{"from": e.get("from") or came}) for g in gone for e in g.get("events") or []]}
     for m in list(row["members"]) + [dict(m, **{"from": m.get("from") or other.name.removesuffix(STRANGER)}) for m in other.members]:
         if not _member_of(new, m["camera"], m["focal"]):
             new["members"].append(dict(m))
@@ -293,8 +307,95 @@ def separate(system: "System") -> None:
     for m in row["members"]:
         groups.setdefault(m.get("from") or "", []).append(dict(m, **{"from": ""}))
     for was, members in groups.items():
-        rows.append({"name": was or row["name"], "members": members})
+        rows.append({"name": was or row["name"], "members": members, "events": [
+            dict(e, **{"from": ""}) for e in row.get("events") or []
+            if (e.get("from") or "") == was or (not was and (e.get("from") or "") not in groups)]})
     save_registry(rows)
+
+
+# ---- what happened to a system (1.4.0, John 30 Dec 2026): a collimation, a cleaning ------------------------------------
+
+NOTE_MAX = 80
+
+
+class EventError(Exception):
+    """Why an event was not kept (a plain sentence)."""
+
+
+def _sorted_events(rows) -> list[dict]:
+    return sorted((dict(e) for e in rows or []), key=lambda e: (e["date"], e["note"].casefold()))
+
+
+def events(system: "System | None") -> list[dict]:
+    """[{"date": "2026-12-29", "note": "Collimation", "from": ""}], oldest first."""
+    if system is None:
+        return []
+    return _sorted_events(e for r in load_registry()
+                          if any(_member_of(r, m["camera"], m["focal"]) for m in system.members) for e in r["events"])
+
+
+def events_for(camera_id: str, focal) -> list[dict]:
+    """The events of the system a profile belongs to (the system report starts from a profile file)."""
+    camera = split_camera_id(camera_id)[0]
+    rows = load_registry()
+    mine = [r for r in rows if _member_of(r, camera, focal)]
+    if not mine and not sp._finite(focal):
+        mine = [r for r in rows if any(m["camera"] == camera for m in r["members"])]
+        mine = mine if len(mine) == 1 else []
+    return _sorted_events(e for r in mine for e in r["events"])
+
+
+@_one_at_a_time
+def set_event(system: "System", date: str, note: str, was: dict | None = None) -> dict:
+    """Keep an event (in place of was, when it is one being changed)."""
+    note = " ".join(str(note or "").split())
+    if not _iso(date):
+        raise EventError("the date is missing")
+    if not note:
+        raise EventError("say in a few words what was done")
+    if len(note) > NOTE_MAX:
+        raise EventError(f"the note is {len(note)} characters long; {NOTE_MAX} is the most that fits beside a plot")
+    if date > datetime.now().strftime("%Y-%m-%d"):
+        raise EventError("that day is still to come")
+    rows = load_registry(strict=True)
+    row = _entry(rows, system.members)
+    have = list(row.get("events") or [])
+    if was is not None:
+        if was not in have:
+            raise EventError("it was changed meanwhile (another FLUX window?): look at the list again")
+        have.remove(was)
+    if any(e["date"] == date and e["note"].casefold() == note.casefold() for e in have):
+        raise EventError("it is in the list already")
+    new = {"date": date, "note": note, "from": (was or {}).get("from") or ""}
+    row["events"] = _sorted_events(have + [new])
+    save_registry(rows)
+    return new
+
+
+@_one_at_a_time
+def remove_event(system: "System", event: dict) -> None:
+    rows = load_registry(strict=True)
+    row = _entry(rows, system.members)
+    row["events"] = [e for e in row.get("events") or [] if e != event]
+    save_registry(rows)
+
+
+def camera_profile_for(camera_id: str) -> dict | None:
+    """The camera profile a night of this camera id is scaled with: its own, else the one a merged camera name holds at the
+    same gain, offset and binning (as System.camera_doc, without looking at any log)."""
+    own = sp.find_camera_profile(camera_id)
+    if own is not None or not camera_id:
+        return own
+    camera = split_camera_id(camera_id)[0]
+    tail = str(camera_id)[len(camera):]
+    for r in load_registry():
+        names = [m["camera"] for m in r["members"]]
+        if tail and camera in names:
+            for other in names:
+                doc = sp.find_camera_profile(other + tail) if other != camera else None
+                if doc is not None:
+                    return doc
+    return None
 
 
 # ---- the systems -----------------------------------------------------------------------------------------------------

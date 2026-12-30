@@ -306,6 +306,9 @@ class Batch:
         shown = {d.band for d in use}                          # only the filters What will change showed are written
         was = (self.old or {}).get("bands") or {}
         doc["bands"] = {b: (recs if b in shown else was[b]) for b, recs in doc["bands"].items() if b in shown or b in was}
+        marks, old_marks = onsky.marks_of(doc), onsky.marks_of(self.old)       # a filter left as it was keeps its mark
+        doc["learning"]["judged_with"] = {b: m for b, m in {**old_marks, **{b: marks[b] for b in shown if b in marks}}.items()
+                                          if b in doc["bands"]}
         try:
             path = sp.save_profile(doc, settings.WRITTEN_BY)
         except (sp.ProfileError, OSError) as exc:

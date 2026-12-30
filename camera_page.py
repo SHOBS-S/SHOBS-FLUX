@@ -674,6 +674,7 @@ class CameraPage:
         self._say(f"✔ Saved to camera profile {pid}" + (" (the previous revision is in the history folder)."
                                                          if old else "."))
         self.app.set_status(f"✔ Camera profile {pid} saved.")
+        self.app.systems_page.trends.rejudge_older()        # 1.4.0: another gain moves the zero points of every saved night
         if self.picture_var.get() == "spec":
             self.redraw()
 

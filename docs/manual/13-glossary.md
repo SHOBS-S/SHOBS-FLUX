@@ -43,6 +43,8 @@ It is the maker's figure, not your camera's (chapter 5).
 
 **Exposure-timing offset.** How much longer (or shorter) a camera really exposes than it is told.
 
+**Event.** Something you did to a system on a date (a collimation, a cleaning), marked on its trend plots (chapter 9).
+
 **Extinction (k).** How much fainter a star gets per unit of airmass, in magnitudes. Your sky's clarity; larger in
 blue than in red.
 
@@ -126,8 +128,8 @@ can read its library folder and a night's quality verdict, a convenience only (c
 **System profile.** SHOBS-FLUX's file of one telescope with one camera: per band, its zero point, extinction, seeing,
 sky and scintillation (chapter 1).
 
-**Thin cloud (probably).** A steady stretch more than 0.05 mag fainter than the system's established zero point, or
-than the night's clearest stretch. A plain note; not counted as clear.
+**Thin cloud (probably).** A steady stretch more than 0.05 mag (0.10 in Clear) fainter than the system's established zero
+point, or 0.05 mag fainter than the night's clearest stretch. A plain note; not counted as clear.
 
 **TG, TR, TB.** The green, red and blue pixels of a one-shot-color camera used as photometric bands (AAVSO's codes).
 TG is calibrated against V.

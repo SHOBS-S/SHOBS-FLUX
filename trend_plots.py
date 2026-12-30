@@ -1,12 +1,13 @@
 """The Trends tab's picture: one value of one setup over time (no Tk needed: the tests, the self-test and the system
 report draw it with Agg).
 
-draw_trend(fig, points, words, unit, now=None, spec=None, event=None) fills a Figure with one axis:
+draw_trend(fig, points, words, unit, now=None, spec=None, event=None, events=None) fills a Figure with one axis:
   dots          each night or run, with its error bar; on-sky nights that were not photometric are hollow (gray: too
                 short to judge), a night that was only marginal (the zero point drifted) is orange
   dashed line   the value the profile holds now (blue, with its source)
   dotted line   the maker's spec at this gain setting (gray), for camera values that have one
-  event         an optional date (a mirror cleaning, a collimation): a vertical line, and the mean before and after
+  events        what happened to the system ([{"date", "note"}]): a thin vertical line each, with its number; in words under the plot
+  event         an optional date to split at (one of the events, or any date): a vertical line, and the mean before and after
 stamp(fig, version) writes "Created <DTG> · SHOBS-FLUX <version>" in the lower right corner for an exported PNG."""
 from __future__ import annotations
 
@@ -80,6 +81,12 @@ def before_after(points: list[dict], event: str) -> dict | None:
     return {"before": b, "after": a, "change": d, "change_err": de}
 
 
+def fields(points: list[dict], event: str, after: bool) -> set:
+    """The targets of the nights before the event date, or from it on."""
+    import onsky
+    return {onsky.name_key(p.get("target")) for p in points if p.get("target") and (str(p["date"])[:10] >= event) == after}
+
+
 def _unit_words(unit) -> str:
     import history
     return history.unit_words(unit)
@@ -97,15 +104,70 @@ def y_label(points: list[dict], words: str, unit: str) -> str:
     return f"{name} ({u})" if u else name
 
 
+def shown_events(points: list[dict], events: list[dict] | None, date_from: str = "", date_to: str = "") -> list[tuple]:
+    """[(number, event)]: the events a plot of these points marks, those from its first point on and within the picked dates.
+    An event keeps the number it has in the whole list, so every plot of a system calls it the same."""
+    days = [str(p["date"])[:10] for p in points if _day(p.get("date")) is not None and _finite(p.get("value"))]
+    if not days:
+        return []
+    first = max(min(days), date_from or "")
+    return [(i, e) for i, e in enumerate(events or [], 1) if first <= e["date"] <= (date_to or "9999")]
+
+
+def _mark_events(ax, marks: list[tuple], split: str | None, compact: bool) -> None:
+    """A thin line per event with its number in a flag at the foot; events too close to tell apart share one flag."""
+    import matplotlib.dates as mdates
+    lo, hi = (float(v) for v in ax.get_xlim())
+    groups: list = []
+    for i, e in marks:
+        x = float(mdates.date2num(_day(e["date"])))
+        if e["date"] != split:
+            ax.axvline(x, color=EVENT, linewidth=0.9, linestyle=(0, (2, 2)), zorder=1.5)
+        if groups and x - groups[-1][0] < 0.025 * (hi - lo):
+            groups[-1][1].append(str(i))
+        else:
+            groups.append((x, [str(i)]))
+    for x, nums in groups:
+        ax.text(x, 0.02, ", ".join(nums), transform=ax.get_xaxis_transform(), ha="center", va="bottom",
+                fontsize=6.5 if compact else 8, color=EVENT, zorder=4, clip_on=True,
+                bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": EVENT, "linewidth": 0.8})
+
+
+KEY_SIZE = 8.0                # points
+KEY_LINES = 4                 # the most lines of event words under a plot
+
+
+def _write_key(fig, ax, items: list[str], bottom: float) -> None:
+    """The events in words under the dates, with room made for them at the foot of the figure."""
+    import textwrap
+    wide = max(30, int(fig.get_figwidth() * 72 * 0.85 / (0.52 * KEY_SIZE)))
+    lines, line = [], ""
+    for item in items:
+        for part in textwrap.wrap(item, wide) or [""]:
+            if line and len(line) + 5 + len(part) > wide:
+                lines.append(line)
+                line = part
+            else:
+                line = f"{line}     {part}" if line else part
+    lines.append(line)
+    if len(lines) > KEY_LINES:
+        lines = lines[:KEY_LINES - 1] + ["… and more: see Events…"]
+    ax.set_xlabel("\n".join(lines), fontsize=KEY_SIZE, color=EVENT, loc="left", linespacing=1.25)
+    need = (30 + len(lines) * KEY_SIZE * 1.35) / (fig.get_figheight() * 72)
+    fig.subplots_adjust(bottom=min(0.5, max(bottom, need)))
+
+
 def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None = None, spec: float | None = None,
-               event: str | None = None, title: str | None = None, ax=None, compact: bool = False) -> None:
+               event: str | None = None, title: str | None = None, ax=None, compact: bool = False,
+               events: list[dict] | None = None, date_from: str = "", date_to: str = "", bottom: float = 0.14) -> None:
     """points: from history.series_points (date, value, sigma, photometric, marginal). now: the profile's value
     record (value, sigma, source). spec: the maker's value at this gain. ax: draw into this axis (the report) instead
     of clearing the figure."""
-    if ax is None:
+    own = ax is None                   # only a plot with a figure of its own says its events in words under it
+    if own:
         fig.clear()
         ax = fig.add_subplot(111)
-        fig.subplots_adjust(left=0.1, right=0.97, top=0.86, bottom=0.14)
+        fig.subplots_adjust(left=0.1, right=0.97, top=0.86, bottom=bottom)
     sky_plots._style(ax)
     sky_plots._title(ax, title or words)
     ax.set_ylabel(y_label(points, words, unit), fontsize=8.5 if compact else 10.5)
@@ -148,6 +210,7 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
                    label=f"profile now {now['value']:g}" + (f" ({src})" if src else ""))
     if _finite(spec):
         ax.axhline(spec, color=SPEC_GREY, linewidth=1.2, linestyle=":", zorder=2, label=f"maker's spec {spec:g}")
+    change = ""
     if event and _day(event):
         ev = _day(event)
         ax.axvline(ev, color=EVENT, linewidth=1.2, zorder=2, label=f"event {_display_day(ev)}")
@@ -158,10 +221,16 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
             ax.hlines(ba["after"]["mean"], ev, hi, colors=EVENT, linestyles="-.", linewidth=1.0, zorder=2)
             ch = ba["change"]
             err = ba["change_err"]
-            ax.text(0.99, 0.02, f"after − before: {num(ch, True)}" + (f" ± {num(err)}" if math.isfinite(err) else "")
-                    + f" {unit}", transform=ax.transAxes, ha="right", va="bottom", fontsize=8.5, color=EVENT)
+            change = f"after − before: {num(ch, True)}" + (f" ± {num(err)}" if math.isfinite(err) else "") + f" {unit}"
         days = days + [ev]
+    marks = shown_events(pts, events, date_from, date_to)
+    days = days + [_day(e["date"]) for _i, e in marks]
     sky_plots._date_axis(ax, days)
+    if marks:
+        _mark_events(ax, marks, str(event)[:10] if event else None, compact)
+    if own and (marks or change):
+        _write_key(fig, ax, [f"{i}  {_display_day(_day(e['date']))}: {e['note']}" for i, e in marks]
+                   + ([change] if change else []), bottom)
     ys = [p["value"] for p in pts] + [v for v in ((now or {}).get("value"), spec) if _finite(v)]
     es = [p["sigma"] if _finite(p.get("sigma")) else 0.0 for p in pts]
     lo = min(y - e for y, e in zip([p["value"] for p in pts], es))

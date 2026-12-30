@@ -684,9 +684,64 @@ def _summary(row) -> dict:
     return s if isinstance(s, dict) else {}
 
 
+def _camera_now(camera_id: str, cache: dict | None = None) -> dict | None:
+    """The camera profile a night of this camera is scaled with now: its own, or the merged name's."""
+    if cache is not None and camera_id in cache:
+        return cache[camera_id]
+    try:
+        import systems
+        doc = systems.camera_profile_for(camera_id)
+    except Exception:
+        doc = None
+    if cache is not None:
+        cache[camera_id] = doc
+    return doc
+
+
+def _gain_day(cam: dict | None) -> str:
+    """The day the camera profile's gain was last measured or typed."""
+    days = []
+    for ch in (None, "R", "G", "B"):
+        _g, rec = sp.camera_value(cam, "gain_e_per_adu", ch) if cam else (None, None)
+        days.append(str((rec or {}).get("date") or "")[:10])
+    return max(days)
+
+
+def moved_on(mark, band: str, cam: dict | None, when) -> bool:
+    """1.4.0: these values were worked out with another camera gain than the camera profile holds now, or another thin
+    cloud limit. mark: what they say they were judged with. Without one (saved before FLUX kept it): a clear filter (its
+    limit is new), or a gain set on that day or later. when: the day they were saved."""
+    import onsky
+    now = onsky.judged_with(band, onsky.gains_of(cam))
+    if isinstance(mark, dict):
+        return mark != now
+    return now["thin_cloud"] != onsky.CIRRUS_MAG or bool(now["gain"] and _gain_day(cam) >= str(when or "")[:10])
+
+
+def _night_moved_on(row, s: dict, cache: dict) -> bool:
+    return moved_on(s.get("judged_with"), str(s.get("band") or ""), _camera_now(row.get("camera_id") or "", cache),
+                    row.get("started"))
+
+
+def _failed_mark(row, s: dict, cache: dict) -> dict:
+    """What a night that could not be judged again (its log is gone) remembers, so that it is not tried at every look."""
+    import onsky
+    return onsky.judged_with(s.get("band"), onsky.gains_of(_camera_now(row.get("camera_id") or "", cache)))
+
+
+def marks_now(doc: dict) -> dict:
+    """{filter: what its values would be judged with today} for a system profile."""
+    import onsky
+    gains = onsky.gains_of(_camera_now(str(doc.get("camera_profile") or "")))
+    return {b: onsky.judged_with(b, gains) for b in doc.get("bands") or {}}
+
+
 def judged_by(row) -> str:
     """'' when the run's values follow today's rules; else the FLUX version whose rules they follow ('0.4.0')."""
     s = _summary(row)
+    if s.get("judged_failed"):                   # its log is gone, so it still stands on an earlier camera gain
+        v = _version(row.get("app"))
+        return ".".join(str(x) for x in v) if v else "earlier"
     if _version(s.get("rules")) is not None and _version(s["rules"]) >= _version(RULES_VERSION):
         return ""
     v = _version(row.get("app"))
@@ -699,8 +754,16 @@ def stale_runs() -> list[dict]:
     """The runs logged before today's rules that rejudge() would look at (cheap: no file is read)."""
     rows = _rows("SELECT * FROM runs WHERE kind IN ('onsky', 'darks', 'check') AND removed = 0 ORDER BY id")
     out = []
+    cams: dict = {}
+    moved = set()
     for r in rows:
-        if not judged_by(r):
+        s = _summary(r)
+        if r["kind"] == "onsky" and _night_moved_on(r, s, cams):
+            if s.get("judged_failed") != _failed_mark(r, s, cams) or (not s.get("judged_failed_log") and _find_log(r)):
+                out.append(r)
+            moved.add(r["id"])
+    for r in rows:
+        if r["id"] in moved or not judged_by(r):
             continue
         s = _summary(r)
         if r["kind"] == "check" and (s.get("worst") is not None or "kind" in s or "sky" not in s):
@@ -711,7 +774,8 @@ def stale_runs() -> list[dict]:
     # on-sky runs whose log was gone last time: only when the log has come back
     for r in rows:
         s = _summary(r)
-        if r["kind"] == "onsky" and judged_by(r) and s.get("rejudge_failed") == RULES_VERSION and _find_log(r):
+        if r["id"] not in moved and r["kind"] == "onsky" and judged_by(r) \
+                and s.get("rejudge_failed") == RULES_VERSION and _find_log(r):
             out.append(r)
     return out
 
@@ -857,10 +921,18 @@ def rejudge(step=None) -> dict:
             skip = {str(n).lower() for n in (settings.load().get("sky_scratch_logs") or [])}
         except Exception:
             skip = set()
+        cams: dict = {}
         all_logs, _bad = onsky.read_logs([p for p in onsky.log_files(sp.onsky_dir(make=False))
-                                          if os.path.basename(p).lower() not in skip])
+                                          if os.path.basename(p).lower() not in skip], lambda c: _camera_now(c, cams))
         by_path = {_norm(d.path): d for d in all_logs}
         cache: dict = {}
+
+        def failed(r, s) -> None:
+            new = dict(s, rejudge_failed=RULES_VERSION)
+            if _night_moved_on(r, s, cams):
+                new["judged_failed"], new["judged_failed_log"] = _failed_mark(r, s, cams), bool(_find_log(r))
+            if new != s:
+                updates.append((r["id"], None, new, None))
         for r in sky_runs:
             s = _summary(r)
             path = _find_log(r)
@@ -868,12 +940,11 @@ def rejudge(step=None) -> dict:
             if path:
                 ds = by_path.get(_norm(path))
                 if ds is None:
-                    got, _b = onsky.read_logs([path])
+                    got, _b = onsky.read_logs([path], lambda c: _camera_now(c, cams))
                     ds = got[0] if got else None
             if ds is None:
                 out["kept"] += 1
-                if s.get("rejudge_failed") != RULES_VERSION:
-                    updates.append((r["id"], None, dict(s, rejudge_failed=RULES_VERSION), None))
+                failed(r, s)
                 continue
             try:
                 res = _judge_night(ds, all_logs, r, cache)
@@ -886,8 +957,7 @@ def rejudge(step=None) -> dict:
                 res = None
             if res is None:
                 out["kept"] += 1
-                if s.get("rejudge_failed") != RULES_VERSION:
-                    updates.append((r["id"], None, dict(s, rejudge_failed=RULES_VERSION), None))
+                failed(r, s)
                 continue
             sid = r.get("system_id") or ""
             old_vals = _rows("SELECT key, channel, value, sigma, unit, source, date FROM run_values WHERE run_id = ?",
@@ -1024,7 +1094,8 @@ def _onsky_names() -> frozenset:
 
 
 def relearn_needed() -> list[str]:
-    """The system profiles (paths) whose on-sky values were learned before RULES_VERSION (cheap: profiles only)."""
+    """The system profiles (paths) whose on-sky values were learned before RULES_VERSION, or with another camera gain than
+    the camera profile holds now (cheap: profiles only)."""
     out = []
     names = _onsky_names() if _lost_once else None
     import instrument
@@ -1035,10 +1106,18 @@ def relearn_needed() -> list[str]:
             continue
         if doc.get("format") != sp.SYSTEM_FORMAT or not _onsky_profile(doc):
             continue
-        if (doc.get("learning") or {}).get("rules") != RULES_VERSION and \
+        if ((doc.get("learning") or {}).get("rules") != RULES_VERSION or _gain_moved(doc)) and \
                 (names is None or _lost_once.get(_norm(path)) != names):
             out.append(path)
     return out
+
+
+def _gain_moved(doc: dict) -> bool:
+    import onsky
+    cam = _camera_now(str(doc.get("camera_profile") or ""))
+    marks = onsky.marks_of(doc)
+    return any(moved_on(marks.get(b), b, cam, doc.get("updated")) for b, recs in (doc.get("bands") or {}).items()
+               if _onsky_profile({"bands": {b: recs}}))
 
 
 def relearn_profiles(step=None) -> list[dict]:
@@ -1097,7 +1176,12 @@ def relearn_profiles(step=None) -> list[dict]:
                 if step:
                     step(f"Learning system profile {pid} again by today's rules ({len(mine)} logs)")
                 ap, el = _tel_numbers(cam, focal, old)
-                summ = onsky.run_all(mine, old, ap, el)
+                ref = old
+                if _gain_moved(old) and not onsky.marks_of(old):     # its zero point's gain is not known: no guard on it
+                    ref = dict(old, bands={b: {k: r for k, r in recs.items() if k != "zero_point" or
+                                               (r or {}).get("source") != "measured"}
+                                           for b, recs in (old.get("bands") or {}).items()})
+                summ = onsky.run_all(mine, ref, ap, el)
                 changes = len(onsky.changes_for(summ, old))
                 run_key = new_run_key("sky")
                 doc = onsky.apply_to_profile(summ, old, written_by, run_key, keep_user=True)
@@ -1106,7 +1190,11 @@ def relearn_profiles(step=None) -> list[dict]:
             learning = dict(doc.get("learning") or {})
             learning["rules"] = RULES_VERSION
             learning["rejudged"] = {"rules": RULES_VERSION, "on": sp.now_iso(), "from_revision": old.get("revision"),
-                                    "why": "nights judged in photometric stretches (SHOBS-FLUX 1.1.0, GitHub #5)"}
+                                    "why": ("nights judged in photometric stretches (SHOBS-FLUX 1.1.0, GitHub #5)"
+                                            if (old.get("learning") or {}).get("rules") != RULES_VERSION else
+                                            "the camera's gain or the thin cloud limit changed (SHOBS-FLUX 1.4.0)")}
+            if not mine:                                 # nothing to learn from: marked, never tried again for it
+                learning["judged_with"] = marks_now(doc)
             doc["learning"] = learning
             sp.save_profile(doc, written_by)
             new = sp.load(path)

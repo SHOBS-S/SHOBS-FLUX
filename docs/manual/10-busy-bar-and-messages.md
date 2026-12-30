@@ -28,7 +28,7 @@ You see it while SHOBS-FLUX is:
 | Leaving a night out or taking one out | *Working the numbers out again…* |
 | Saving | *Saving…* |
 | Making the system report | *Making the system report…* |
-| Judging older runs again (once after an update, at start) | *Judging older runs by today's rules…*, then *Learning system profile … again by today's rules…* |
+| Judging saved runs again (after an update, or when the camera's gain changed) | *Judging saved runs again…*, then *Learning system profile … again by today's rules…* |
 
 A job's words change step by step. The bar itself moves back and forth; it never fills up. You can keep looking at
 other pages while it works. When the job is done, the bar disappears and the result appears.
@@ -72,7 +72,7 @@ equation (Howell)    Full list: Credits and sources*.
 | *✖ "…" is not a number.* | Set a value… wants a plain number (commas are fine). |
 | *✖ The run history could not be written (is another FLUX open?).* | Close the other SHOBS-FLUX window. |
 | *⚠ This folder gave no night to add: …* | See chapter 7. |
-| *✔ … nights logged by an older FLUX judged again by today's rules … ✔ System profile … (revision …) learned again …* | Once after an update. Nothing to do; Roll back on the Systems page puts the revision before back. |
+| *✔ … nights judged again by today's rules and camera gain … ✔ System profile … (revision …) learned again …* | After an update, or when the camera's gain changed (chapter 9). Nothing to do; Roll back on the Systems page puts the revision before back. |
 | *Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own ADU (…); it now holds … e⁻ per file ADU* | Once, for a 12- or 14-bit camera's starting profile saved before 1.3.0. Nothing to do; Roll back on the Systems page puts the old one back (and it is then left as you chose). |
 | *Your camera profile was saved by an older SHOBS-FLUX with the gain per the camera's own ADU (…): FLUX divides it by … as it reads it, but SHOBS-P, SHOBS-SCHED and Copy for tools read it as it is …* | A 12- or 14-bit camera's starting profile saved before 1.3.0, with no measured bias level yet. Run darks with bias frames (Add data), then check a light again; or a bench run. |
 | *Your camera profile holds the gain per the camera's own ADU, as you put it back …* | You rolled the profile back past the 1.3.0 correction. FLUX still divides as it reads; nothing to do. |

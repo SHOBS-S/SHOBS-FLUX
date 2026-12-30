@@ -209,7 +209,7 @@ class SystemsPage:
         from flux_app import ProfilesPage
         self.values = ProfilesPage(app, self.tabs["All values"])
         self.values.frame.pack(fill=tk.BOTH, expand=True)
-        self.values.on_saved = self.refresh
+        self.values.on_saved = self._value_saved
         nb.bind("<<NotebookTabChanged>>", lambda _e: self.show_tab())
         f.bind("<Configure>", lambda e: self.msg.configure(wraplength=max(200, e.width - px(app, 10))), add="+")
 
@@ -417,6 +417,15 @@ class SystemsPage:
         if self.app.add_page._loading and not self.opened:
             self.fill_list()
 
+    def _value_saved(self):
+        """A value was typed or rolled back. Another camera gain moves every zero point: the nights are judged again."""
+        self.refresh()
+        self.trends.rejudge_older()
+
+    def events_changed(self):
+        if self.opened and self.tab() == "Overview":
+            self.show_overview()
+
     def _refreshed(self):
         self.fill_list()
         if self.opened:
@@ -542,10 +551,10 @@ class SystemsPage:
         pts, unit, _note = history.unify_units(pts)
         trend_plots.draw_trend(self.fig, pts, "No zero point saved yet" if not pts else
                                ("Zero point, night by night: " if counted else "Zero point at each night's airmass, not "
-                                "counted: ") + systems.filter_words(band), unit, now=now)
+                                "counted: ") + systems.filter_words(band), unit, now=now, events=systems.events(self.system()), bottom=0.2)
         for ax in self.fig.axes:                              # the title says it; a short plot has no room for a long label
             ax.set_ylabel("mag")
-        self.fig.subplots_adjust(left=0.09, right=0.98, top=0.84, bottom=0.2)
+        self.fig.subplots_adjust(left=0.09, right=0.98, top=0.84)
         self.canvas.draw_idle()
 
     def runs(self) -> list:
@@ -654,6 +663,7 @@ class SystemsPage:
 
     def show_trends(self):
         self.trends.only = self._setups()
+        self.trends.set_system(self.system())
         self.trends.refresh()
 
     def show_values(self):
@@ -669,7 +679,7 @@ class SystemsPage:
         st = self.setting()
         if st and st.system_path:
             self.report_dialog = history_page.ReportDialog(
-                self.app, st.system_path, event=history_page.parse_date(self.trends.event_var.get()) or "")
+                self.app, st.system_path, event=self.trends.event_var.get())
 
     def _values_tab(self):
         self.nb.select(self.tabs["All values"])

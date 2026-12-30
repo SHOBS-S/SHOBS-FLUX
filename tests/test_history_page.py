@@ -124,6 +124,10 @@ class TestHistoryWindow(TempData):
         app = self.app
         pp = app.systems_page.values
         pp.refresh()
+        pp.pick_var.set(next(n for n in pp.pick.cget("values") if n.startswith("System")))
+        pp.show()
+        pp.roll_back()
+        self.assertIn("no earlier revision", pp.msg_var.get())
         pp.pick_var.set(next(n for n in pp.pick.cget("values") if n.startswith("Camera")))
         pp.show()
         pp.roll_back()
@@ -137,7 +141,6 @@ class TestHistoryWindow(TempData):
         self.assertIn("Revision 1 put back as revision 3", pp.msg_var.get())
         self.assertIn("rolled back to revision 1", pp.info_var.get())
         self.assertEqual(sp.load(self.d["camera_path"])["values"]["gain_e_per_adu"]["source"], "header")
-        pp.pick_var.set(next(n for n in pp.pick.cget("values") if n.startswith("System")))
-        pp.show()
-        pp.roll_back()
-        self.assertIn("no earlier revision", pp.msg_var.get())
+        self.assertTrue(app.jobs.wait(60))                           # 1.4.0: another gain, so the nights are judged again
+        import history
+        self.assertEqual((history.stale_runs(), history.relearn_needed()), ([], []))

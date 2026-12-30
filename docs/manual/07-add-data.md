@@ -187,7 +187,9 @@ stretch is *not photometric*; one with fewer than three bins is *too short to ju
   typical value for the band, and says which.
 - **Thin cloud guard.** A stretch that is steady but whose zero point is more than **0.05 mag fainter** than your
   established zero point (the system profile's), or than the night's clearest stretch on the same pier side, is
-  *probably thin cloud*. It is a plain note and does not count as clear.
+  *probably thin cloud*. It is a plain note and does not count as clear. In **Clear (CV)** the first of these limits is
+  **0.10 mag**: with no filter the zero point moves with the colors of the stars, so a field of bluer stars sits up to
+  about 0.1 mag lower in a perfectly clear sky. The price: in Clear, steady thin cloud of 0.05 to 0.10 mag can pass.
 - **The meridian flip.** When both pier sides have clear stretches, the difference between their zero points is
   reported as a *pier-side zero-point step*. It is not cloud: it says the flat does not match both sides exactly.
 - **Marginal.** A stretch whose zero point climbed or fell steadily by 0.03 mag or more is **marginal**. A night
@@ -228,7 +230,7 @@ stretch is *not photometric*; one with fewer than three bins is *too short to ju
 | *✖ The run history cannot be read …* | SHOBS-FLUX cannot tell which nights are saved, so it reads and saves nothing. Close any other SHOBS-FLUX window and try again; if it stays, see chapter 12. |
 | *not photometric: clouds or haze* | Cloud or haze all through: no 30-minute stretch held steady. It still counts for seeing, sky and C_Y. |
 | *⚠ Looks like dew from … UT* | The zero point faded smoothly and did not come back, with the stars growing or the sky brightening. Check the dew heater; the clear part before it still counts. |
-| *Probably thin cloud …* | A steady stretch, but more than 0.05 mag fainter than your usual zero point. If a whole field always does this, its catalog stars may be off rather than the sky. |
+| *Probably thin cloud …* | A steady stretch, but more than 0.05 mag (0.10 in Clear) fainter than your usual zero point. If a whole field always does this, its catalog stars may be off rather than the sky. |
 | *⚠ … nights held steady but all sat about … mag below your established zero point …* | Several steady nights agree with each other but sit below the profile's zero point, so none counts as clear. Clean the optics; if the system really changed, set the zero point on the Systems page (Set a value…). |
 | *Steady but too short to count …* | Clear, but cut short by a gap or the meridian flip before it reached 30 minutes. |
 | *Pier-side zero-point step …* | The two sides of the meridian flip differ. Not cloud: the flat does not match both pier sides. |

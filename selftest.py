@@ -401,7 +401,7 @@ def _s4b(m5_data, history, report, rollback, trend_plots, sp, Figure):
         "system", d["system_id"])))
     fig = Figure(figsize=(8, 4))
     trend_plots.draw_trend(fig, pts, "Zero point", "mag", now={"value": 20.2, "source": "measured"},
-                           event="2026-10-19")
+                           event="2026-10-19", events=[{"date": "2026-10-19", "note": "Collimation"}])
     mark = trend_plots.stamp(fig, "selftest")
     fig.savefig(os.path.join(TMP, "trend.png"))
     check("trend plot draws, stamped with the DTG", os.path.getsize(os.path.join(TMP, "trend.png")) > 10000

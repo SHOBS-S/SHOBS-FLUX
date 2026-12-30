@@ -226,6 +226,9 @@ between that level and saturation next time (**Shooting plan… → From this be
 > ratio found the camera straight within ±0.5 % (largest 0.26 %) to at least 49,349 ADU. The next pair, at 58,684 ADU, was off by
 > 0.38 ± 0.11 %: probably still good, but not certain enough to count.
 
+> **A new gain moves the zero points.** They count electrons. When you save a bench run that changes the gain, SHOBS-FLUX
+> works out this camera's saved nights and system profile again, on the busy bar (chapter 9).
+
 ## The gain in your FITS header (EGAIN)
 
 Many capture programs write the camera's gain into each frame's header as **EGAIN**, from the camera driver. It is

@@ -8,7 +8,7 @@ write_pdf(info, path, share=...) lays it out on US-letter pages with matplotlib 
 Pages: 1 summary (setup, data range, key numbers); 2 camera (each value with its source, the maker's spec and any
 other value for it, e.g. FLUX measured 1.89 against the operator's 1.904); 3 on sky, per band (numbers and four
 trend plots); 4 throughput, measured against the photon budget; 5 over time (zero point and seeing, with a before /
-after split at an optional event date such as a mirror cleaning); 6 methods and caveats.
+after split at an optional event such as a mirror cleaning, every event marked); 6 methods and caveats.
 
 share=True makes a copy to send to someone else: the site (latitude, longitude, elevation) and every file path on
 this computer are left out, and the report says so."""
@@ -25,6 +25,7 @@ import display      # 1.3.0 (FLUX-15)
 import history
 import onsky
 import shobs_profile as sp
+import systems
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 BUILTIN_SPECS = os.path.join(APP_DIR, "builtin_specs")
@@ -461,6 +462,8 @@ def gather(system_path: str, prefs: dict | None = None, event: str = "", optics_
         "plate_scale": sp.value_of(((doc.get("plate_scale") or {}).get("raw_arcsec_per_px"))),
         "revision": doc.get("revision"), "updated": str(doc.get("updated") or "")[:10],
         "date_from": date_from, "date_to": date_to,
+        "events": [e for e in systems.events_for(cam_id, tel.get("focal_mm"))
+                   if (date_from or "") <= e["date"] <= (date_to or "9999")],
     }
     info["caveats"] = caveats(info)
     return info
@@ -911,7 +914,8 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             p = new_page(pdf, f"On sky: {bd['words']}")
             pts = bd["points"]
             n = len({q['date'] for q in pts})
-            p.para(f"{n} night{'s' if n != 1 else ''} in the run history for this band." if n else
+            p.para(f"{n} night{'s' if n != 1 else ''} in the run history for this band."
+                   + (" Numbered lines are events, listed under Over time." if info["events"] else "") if n else
                    "No night for this band is in the run history; the numbers are the profile's own.", color=HINT)
             p = table(pdf, p, f"On sky: {bd['words']}", ["Value", "Now", "Source", "From"], _band_table_rows(bd),
                       [2.2, 1.6, 1.4, 2.1])
@@ -926,6 +930,7 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
                     now = bd["recs"].get(key.split(".", 1)[1])
                     trend_plots.draw_trend(None, kp, history.VALUE_WORDS.get(key, key), unit,
                                            now=now if sp.is_record(now) else None, ax=ax, compact=True,
+                                           events=info["events"],
                                            title=history.VALUE_WORDS.get(key, key) +
                                            (" (hollow = defocused)" if key == "bands.fwhm_in_focus" else ""))
             p.done()
@@ -995,24 +1000,30 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
         ev = info["event"]
         p.para("Every night's zero point and seeing from the run history" +
                (f", split at {ev}: the mean before that date against the mean from it on." if ev else
-                ". Give an event date in the report window (a mirror cleaning, a collimation) to compare before and "
-                "after."), color=HINT)
+                ". Pick an event or type a date in the report window to compare before and after."), color=HINT)
+        if info["events"]:
+            p = table(pdf, p, "Over time", ["", "Event", "What was done"],
+                      [[str(i), display.day(e["date"]), e["note"]] for i, e in enumerate(info["events"], 1)],
+                      [0.4, 1.2, PAGE_W - 2 * MARGIN - 1.6])
         any_plot = False
         for bd in info["bands"]:
             zp = [q for q in bd["points"] if q["key"] == "bands.zero_point"]
             fw = [q for q in bd["points"] if q["key"] == "bands.fwhm_in_focus"]
-            if not (zp or fw) or p.room() < 2.6:
+            if not (zp or fw):
                 continue
             any_plot = True
             for key, pts_k, unit in (("bands.zero_point", zp, "mag"), ("bands.fwhm_in_focus", fw, "″")):
-                if not pts_k or p.room() < 2.6:
+                if not pts_k:
                     continue
+                if p.room() < 3.4:                             # the plot and its line of words: never left out for want of room
+                    p.done()
+                    p = new_page(pdf, "Over time (continued)")
                 p.y -= 0.1
                 ax = p.axes(2.8)
                 now = bd["recs"].get(key.split(".", 1)[1])
                 trend_plots.draw_trend(None, pts_k, history.VALUE_WORDS[key], unit,
                                        now=now if sp.is_record(now) else None, event=ev or None, ax=ax,
-                                       title=f"{bd['words']}: {history.VALUE_WORDS[key]}")
+                                       events=info["events"], title=f"{bd['words']}: {history.VALUE_WORDS[key]}")
                 if ev:
                     ba = trend_plots.before_after(pts_k, ev)
                     if ba:
@@ -1041,7 +1052,8 @@ def _write(info, tmp, share, version, pages, new_page, table, tel, cam, mode, tr
             "stars, known variables (VSX) and stars whose catalog value disagrees with the rest are left out. "
             "Magnitude for 1 e⁻/s at airmass 1.",
             "A night is photometric when its zero point holds steady in 10-minute bins; only photometric nights set "
-            "the zero point and the extinction, and a night whose zero point drifts steadily (0.03 mag or more) is "
+            "the zero point and the extinction. A steady night more than 0.05 mag (0.10 in Clear) below the established zero point "
+            "is taken for thin cloud, and a night whose zero point drifts steadily (0.03 mag or more) is "
             "marginal and used only when no clean night exists.",
             "Extinction from the zero point against airmass on a photometric night with an airmass span of 0.25 or "
             "more. Seeing is the median FWHM per night, in focus and per defocus setting. Scintillation is Young's "

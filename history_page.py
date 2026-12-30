@@ -1,7 +1,7 @@
 """The Trends tab (0.5): the runs in FLUX's history (Check images, bench and dark runs, saved Sky nights), and any value of any setup over time.
 
-Top: the setup (a system = telescope + camera, or a camera on its own), the value, the dates, and an optional event
-date (a mirror cleaning, a collimation) to compare before and after. Export PNG (stamped with the date-time group)
+Top: the setup (a system = telescope + camera, or a camera on its own), the value, the dates, and the system's events (a
+mirror cleaning, a collimation): all are marked on the plot, and one, or any date, compares before and after. Export PNG (stamped with the date-time group)
 and Export CSV save what is plotted; System report… makes the PDF report of a telescope + camera.
 Middle: the trend plot (trend_plots.draw_trend). Bottom: the runs of this setup; a run can be taken off the page
 (a bad night, a test) and put back: nothing is deleted."""
@@ -48,6 +48,20 @@ def parse_date(text: str) -> str | None:
         except ValueError:
             return None
     return None
+
+
+NO_SPLIT = "(no split)"
+
+
+def event_words(e: dict) -> str:
+    """'29 Dec 2026: Collimation', as the Before / after box lists it."""
+    return f"{display.day(e['date'])}: {e['note']}"
+
+
+def parse_event(text: str) -> str | None:
+    """The date in the Before / after box, picked from the list or typed: '' when there is none, None when it is no date."""
+    t = (text or "").strip()
+    return "" if t in ("", NO_SPLIT) else parse_date(t.split(": ", 1)[0])
 
 
 def safe_name(text: str) -> str:
@@ -194,6 +208,7 @@ class HistoryPage:
         self.points: list[dict] = []
         self.fig = self.canvas = None
         self.run_rows: dict[str, dict] = {}
+        self.system = None                      # whose events these are (the Systems page sets it)
 
         top = ttk.Frame(self.frame, style="Card.TFrame")
         top.pack(fill=tk.X)
@@ -223,10 +238,12 @@ class HistoryPage:
         ttk.Label(row2, text="to", style="Card.TLabel").pack(side=tk.LEFT)
         self.to_entry = ttk.Entry(row2, textvariable=self.to_var, width=12)
         self.to_entry.pack(side=tk.LEFT, padx=px(app, 4))
-        ttk.Label(row2, text="   Event", style="Card.TLabel").pack(side=tk.LEFT)
-        self.event_entry = ttk.Entry(row2, textvariable=self.event_var, width=12)
+        ttk.Label(row2, text="   Before / after", style="Card.TLabel").pack(side=tk.LEFT)
+        self.event_entry = ttk.Combobox(row2, textvariable=self.event_var, width=34, postcommand=self._fill_events)
         self.event_entry.pack(side=tk.LEFT, padx=px(app, 4))
-        ttk.Label(row2, text="(a cleaning, a collimation: before / after)", style="Hint.TLabel").pack(side=tk.LEFT)
+        self.event_entry.bind("<<ComboboxSelected>>", lambda _e: self._picked_event())
+        self.events_btn = ttk.Button(row2, text="Events…", command=self.edit_events, state="disabled")
+        self.events_btn.pack(side=tk.LEFT, padx=(px(app, 4), 0))
         for e in (self.from_entry, self.to_entry, self.event_entry):
             e.bind("<Return>", lambda _e: self.typed_dates())
             e.bind("<FocusOut>", lambda _e: self.typed_dates())
@@ -284,6 +301,39 @@ class HistoryPage:
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._buttons())
         self.tree.bind("<Configure>", lambda _e: self._fit_status())
 
+    # ---- events
+    def set_system(self, system):
+        """The system the Trends tab now belongs to. An event picked for another one does not come along."""
+        was, self.system = self.system, system
+        if was is not None and system is not None and was.id != system.id and ": " in self.event_var.get():
+            self.event_var.set("")
+        self.events_btn.state(["!disabled"] if system is not None else ["disabled"])
+
+    def events(self) -> list:
+        import systems
+        return systems.events(self.system)
+
+    def _fill_events(self):
+        self.event_entry.configure(values=[NO_SPLIT] + [event_words(e) for e in reversed(self.events())])
+
+    def _picked_event(self):
+        if self.event_var.get() == NO_SPLIT:
+            self.event_var.set("")
+        self.event_entry.selection_clear()
+        self.typed_dates()
+
+    def edit_events(self):
+        if self.system is not None:
+            self.events_dialog = EventsDialog(self.app, self.system, self._events_changed)
+
+    def _events_changed(self):
+        """An event was added, changed or removed: the box forgets one that is gone, and the plot shows the list as it is."""
+        t = self.event_var.get()
+        if ": " in t and t not in [event_words(e) for e in self.events()]:
+            self.event_var.set("")
+        self.redraw()
+        self.app.systems_page.events_changed()
+
     # ---- what is shown
     def say(self, text: str):
         from flux_app import set_msg
@@ -301,6 +351,9 @@ class HistoryPage:
         """1.3.0 (FLUX-15): the Dates or Temperatures choice changed: the lists, labels and plot again, on the same
         value (its label may have changed: a dark-current temperature now in °F)."""
         idx = self.value_box.current()
+        t = self.event_var.get()
+        if ": " in t and parse_event(t):                      # the picked event in the new date style
+            self.event_var.set(event_words({"date": parse_event(t), "note": t.split(": ", 1)[1]}))
         self._show()
         names = list(self.value_box.cget("values") or ())
         if 0 <= idx < len(names) and self.value_box.current() != idx:
@@ -332,7 +385,7 @@ class HistoryPage:
             profiles = history.relearn_profiles(step)
             got = {}
             if n:
-                step(f"Judging {n} older run{'s' if n != 1 else ''} by today's rules")
+                step(f"Judging {n} saved run{'s' if n != 1 else ''} again")
                 got = history.rejudge(step)
             got["profiles"] = profiles
             return got
@@ -363,12 +416,12 @@ class HistoryPage:
             prof = [p for p in got.get("profiles") or [] if p.get("nights")]
             text = ""
             if bits:
-                text = (f"✔ {' and '.join(bits)} logged by an older FLUX judged again by today's rules (the old "
-                        "values are kept in each run).")
+                text = (f"✔ {' and '.join(bits)} judged again by today's rules and camera gain (the old values are "
+                        "kept in each run).")
             if prof:
                 text += (" " if text else "") + (
                     "✔ System profile " + ", ".join(f"{p['profile']} (revision {p['revision']})" for p in prof)
-                    + " learned again from its nights by today's rules; Roll back on the Systems page puts the "
+                    + " learned again from its nights by today's rules and camera gain; Roll back on the Systems page puts the "
                     "revision before back.")
             gone = [p for p in got.get("profiles") or [] if p.get("lost")]
             if gone:
@@ -382,7 +435,7 @@ class HistoryPage:
                 if not self.msg_var.get():
                     self.say(text)
                 self.app.set_status(text)
-        self.app.jobs.run(work, done, "Judging older runs by today's rules")
+        self.app.jobs.run(work, done, "Judging saved runs again")
         return True
 
     def _show(self):
@@ -456,8 +509,8 @@ class HistoryPage:
         """(from, to, event) as YYYY-MM-DD ('' when empty), or None after saying which one is not a date."""
         self._dates_seen = (self.from_var.get().strip(), self.to_var.get().strip(), self.event_var.get().strip())
         out = []
-        for var, words in ((self.from_var, "From"), (self.to_var, "To"), (self.event_var, "Event")):
-            d = parse_date(var.get())
+        for var, words in ((self.from_var, "From"), (self.to_var, "To"), (self.event_var, "Before / after")):
+            d = parse_event(var.get()) if var is self.event_var else parse_date(var.get())
             if d is None:
                 self.say(f"⚠ {words}: “{var.get().strip()}” is not a date (type it as "
                          f"{display.ISO_EXAMPLE} or 30 Oct 2026).")
@@ -507,7 +560,8 @@ class HistoryPage:
         spec = spec_value(st, key)
         self._figure()
         import trend_plots
-        trend_plots.draw_trend(self.fig, self.points, words, unit, now=now, spec=spec, event=event or None)
+        trend_plots.draw_trend(self.fig, self.points, words, unit, now=now, spec=spec, event=event or None,
+                               events=self.events(), date_from=d_from, date_to=d_to)
         for ax in self.fig.axes:                              # the title names the value; the long label was cut off
             ax.set_ylabel(history.unit_words(unit))
         self.canvas.draw_idle()
@@ -521,6 +575,11 @@ class HistoryPage:
                              f"{tp.num(ba['after']['mean'])} ({ba['after']['n']}); change "
                              f"{tp.num(ba['change'], True)}" + (f" ± {tp.num(e)}" if e == e else "")
                              + (f" {uw}" if uw else "") + ".")
+                if key == "bands.zero_point" and channel == "CV":
+                    old_f, new_f = (trend_plots.fields(self.points, event, side) for side in (False, True))
+                    if not old_f & new_f:
+                        notes.insert(1, "⚠ Not the same field before and after: in Clear, star colors alone can move the "
+                                        "zero point by about 0.1 mag.")
             else:
                 notes.insert(0, f"⚠ No point on one side of {display.day(event)} in these dates, so there is no before / after "
                                 "yet.")
@@ -675,6 +734,132 @@ class HistoryPage:
         return True
 
 
+# ---- the events window -------------------------------------------------------------------------------------------------
+
+NOTE_IDEAS = ("Collimation", "Mirror cleaning", "Back plate or focuser work", "Camera or filter change", "Shroud on", "Shroud off")
+
+
+class EventsDialog(tk.Toplevel):
+    """What was done to one system, and when: add, change, remove. Every trend plot of the system and its report mark them."""
+
+    def __init__(self, app, system, changed=None):
+        super().__init__(app)
+        self.app, self.system, self.changed = app, system, changed
+        self.title(f"{settings.APP_NAME}: Events")
+        self.configure(bg=style.CARD)
+        self.transient(app)
+        body = ttk.Frame(self, style="Card.TFrame", padding=(px(app, 16), px(app, 12)))
+        body.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(body, text=f"Events of {system.name}", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(body, text="Work that may have changed the telescope or the camera. Each event is marked on this system's trend "
+                             "plots and in its report. No saved number changes.", style="Hint.TLabel",
+                  wraplength=px(app, 560), justify=tk.LEFT).pack(anchor="w", pady=(0, px(app, 8)))
+        btns = ttk.Frame(body, style="Card.TFrame")
+        btns.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(app, 10), 0))
+        self.msg_var = tk.StringVar()
+        self.msg = ttk.Label(body, textvariable=self.msg_var, style="Card.TLabel", wraplength=px(app, 560), justify=tk.LEFT)
+        self.msg.pack(side=tk.BOTTOM, anchor="w", fill=tk.X, pady=(px(app, 6), 0))
+        line = ttk.Frame(body, style="Card.TFrame")
+        line.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(app, 8), 0))
+        ttk.Label(line, text="Date", style="Card.TLabel").pack(side=tk.LEFT)
+        self.date_var, self.note_var = tk.StringVar(), tk.StringVar()
+        self.date_entry = ttk.Entry(line, textvariable=self.date_var, width=14)
+        self.date_entry.pack(side=tk.LEFT, padx=(px(app, 6), px(app, 12)))
+        ttk.Label(line, text="What was done", style="Card.TLabel").pack(side=tk.LEFT)
+        self.note_box = ttk.Combobox(line, textvariable=self.note_var, width=44, values=NOTE_IDEAS)
+        self.note_box.pack(side=tk.LEFT, padx=(px(app, 6), 0), fill=tk.X, expand=True)
+        tf = ttk.Frame(body, style="Card.TFrame")
+        tf.pack(fill=tk.BOTH, expand=True)
+        self.tree = ttk.Treeview(tf, columns=("date", "note"), show="headings", height=8, selectmode="browse")
+        for c, w, t in (("date", 120, "Date"), ("note", 440, "What was done")):
+            self.tree.heading(c, text=t, anchor="w")
+            self.tree.column(c, width=px(app, w), stretch=c == "note", anchor="w")
+        bar = ttk.Scrollbar(tf, orient=tk.VERTICAL, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=bar.set)
+        bar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._picked())
+        self.add_btn = style.green_button(btns, "Add", self.add)
+        self.add_btn.pack(side=tk.LEFT)
+        self.change_btn = ttk.Button(btns, text="Save the change", command=self.change)
+        self.change_btn.pack(side=tk.LEFT, padx=px(app, 8))
+        self.remove_btn = ttk.Button(btns, text="Remove", command=self.remove)
+        self.remove_btn.pack(side=tk.LEFT)
+        ttk.Button(btns, text="Close", command=self.destroy).pack(side=tk.RIGHT)
+        self.note_box.bind("<Return>", lambda _e: self.add())
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self.fill()
+        self.date_entry.focus_set()
+
+    def say(self, text):
+        from flux_app import set_msg
+        set_msg(self.msg_var, self.msg, text)
+
+    def fill(self, pick: dict | None = None):
+        import systems
+        self.rows = {}
+        self.tree.delete(*self.tree.get_children())
+        for e in reversed(systems.events(self.system)):
+            iid = self.tree.insert("", "end", values=(display.day(e["date"]), e["note"]))
+            self.rows[iid] = e
+            if e == pick:
+                self.tree.selection_set(iid)
+                self.tree.see(iid)
+        self._picked()
+
+    def picked(self) -> dict | None:
+        sel = self.tree.selection()
+        return self.rows.get(sel[0]) if sel else None
+
+    def _picked(self):
+        e = self.picked()
+        for b in (self.change_btn, self.remove_btn):
+            b.state(["!disabled"] if e else ["disabled"])
+        if e:
+            self.date_var.set(display.day(e["date"]))
+            self.note_var.set(e["note"])
+
+    def _do(self, act, done: str) -> bool:
+        import systems
+        try:
+            got = act()
+        except (systems.EventError, systems.RegistryError, OSError) as exc:
+            self.say(f"✖ Not kept: {exc}.")
+            return False
+        self.fill(got)
+        self.say(done)
+        if self.changed:
+            self.changed()
+        return True
+
+    def _typed(self) -> str | None:
+        d = parse_date(self.date_var.get())
+        if not d:
+            self.say(f"⚠ Type the date as {display.ISO_EXAMPLE} or 30 Oct 2026.")
+            return None
+        return d
+
+    def add(self):
+        import systems
+        d = self._typed()
+        if d and self._do(lambda: systems.set_event(self.system, d, self.note_var.get()), "✔ Added."):
+            self.tree.selection_set(())
+            self.date_var.set("")
+            self.note_var.set("")
+
+    def change(self):
+        import systems
+        e, d = self.picked(), self._typed()
+        if e and d:
+            self._do(lambda: systems.set_event(self.system, d, self.note_var.get(), was=e), "✔ Changed.")
+
+    def remove(self):
+        import systems
+        e = self.picked()
+        if e and self._do(lambda: systems.remove_event(self.system, e), f"✔ Removed: {event_words(e)}. Add puts it back."):
+            self.tree.selection_set(())
+
+
 # ---- the system report window ----------------------------------------------------------------------------------------
 
 class ReportDialog(tk.Toplevel):
@@ -709,7 +894,7 @@ class ReportDialog(tk.Toplevel):
         self.sys_var = tk.StringVar()
         self.sys_box = ttk.Combobox(body, textvariable=self.sys_var, state="readonly", values=self.names, width=52)
         self.sys_box.grid(row=2, column=1, columnspan=2, sticky="w", pady=px(app, 2))
-        self.sys_box.bind("<<ComboboxSelected>>", lambda _e: self.load_optics())
+        self.sys_box.bind("<<ComboboxSelected>>", lambda _e: self._picked_system())
         ttk.Label(body, text="For the photon budget (blank = assumed, shown in the report):",
                   style="Section.TLabel").grid(row=3, column=0, columnspan=3, sticky="w", pady=(px(app, 10), 2))
         self.opt_vars: dict[str, tk.StringVar] = {}
@@ -722,13 +907,13 @@ class ReportDialog(tk.Toplevel):
             ttk.Label(body, textvariable=h, style="Hint.TLabel").grid(row=4 + i, column=2, sticky="w")
             self.opt_vars[key], self.opt_hints[key] = v, h
         r = 4 + len(report.OPTICS)
-        ttk.Label(body, text="Event date (optional)", style="Card.TLabel").grid(row=r, column=0, sticky="w",
+        ttk.Label(body, text="Before / after (optional)", style="Card.TLabel").grid(row=r, column=0, sticky="w",
                                                                                 pady=(px(app, 10), 0))
         self.event_var = tk.StringVar(value=event)
-        ttk.Entry(body, textvariable=self.event_var, width=12).grid(row=r, column=1, sticky="w", padx=px(app, 6),
-                                                                    pady=(px(app, 10), 0))
-        ttk.Label(body, text="a cleaning or collimation: before / after", style="Hint.TLabel").grid(
-            row=r, column=2, sticky="w", pady=(px(app, 10), 0))
+        self.event_box = ttk.Combobox(body, textvariable=self.event_var, width=42, postcommand=self._fill_events)
+        self.event_box.grid(row=r, column=1, columnspan=2, sticky="w", padx=px(app, 6), pady=(px(app, 10), 0))
+        self.event_box.bind("<<ComboboxSelected>>", lambda _e: self.event_var.set(
+            "" if self.event_var.get() == NO_SPLIT else self.event_var.get()))
         self.share_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(body, text="Shared copy: leave out the site (latitude, longitude, elevation) and the file "
                                    "locations on this computer", variable=self.share_var).grid(
@@ -754,6 +939,21 @@ class ReportDialog(tk.Toplevel):
     def say(self, text):
         from flux_app import set_msg
         set_msg(self.msg_var, self.msg, text)
+
+    def _picked_system(self):
+        if ": " in self.event_var.get():                     # an event of the system shown before
+            self.event_var.set("")
+        self.load_optics()
+
+    def _fill_events(self):
+        import systems
+        path, rows = self.path(), []
+        try:
+            doc = sp.load(path) if path else {}
+            rows = systems.events_for(doc.get("camera_profile"), (doc.get("telescope") or {}).get("focal_mm"))
+        except sp.ProfileError:
+            pass
+        self.event_box.configure(values=[NO_SPLIT] + [event_words(e) for e in reversed(rows)])
 
     def path(self) -> str | None:
         i = self.sys_box.current()
@@ -833,9 +1033,9 @@ class ReportDialog(tk.Toplevel):
         optics = self.optics()
         if optics is None:
             return
-        event = parse_date(self.event_var.get())
+        event = parse_event(self.event_var.get())
         if event is None:
-            self.say(f"✖ Event date: “{self.event_var.get().strip()}” is not a date ("
+            self.say(f"✖ Before / after: “{self.event_var.get().strip()}” is not a date ("
                      f"{display.ISO_EXAMPLE} or 30 Oct 2026).")
             return
         share = self.share_var.get()
