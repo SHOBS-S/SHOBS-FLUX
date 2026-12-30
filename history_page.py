@@ -323,8 +323,16 @@ class HistoryPage:
         self.typed_dates()
 
     def edit_events(self):
-        if self.system is not None:
-            self.events_dialog = EventsDialog(self.app, self.system, self._events_changed)
+        if self.system is None:
+            return
+        old = getattr(self, "events_dialog", None)               # one window, of the system that is open
+        if old is not None and old.winfo_exists():
+            if old.system.id == self.system.id:
+                old.lift()
+                old.focus_set()
+                return
+            old.destroy()
+        self.events_dialog = EventsDialog(self.app, self.system, self._events_changed)
 
     def _events_changed(self):
         """An event was added, changed or removed: the box forgets one that is gone, and the plot shows the list as it is."""
@@ -365,7 +373,9 @@ class HistoryPage:
         """Runs logged by an older FLUX are judged again by today's rules (history.rejudge), on the busy bar, the
         first time the page opens after an update (and whenever a run with older rules turns up). True when started."""
         if getattr(self, "_rejudging", False):
+            self._look_again = True                       # something was saved while the job runs: looked at when it is done
             return False
+        self._look_again = False
         try:
             stale = history.stale_runs()
         except Exception:
@@ -393,8 +403,10 @@ class HistoryPage:
         def done(got, exc):
             self._rejudging = False
             if exc is not None:
-                settings.log(f"re-judging older runs failed: {exc!r}")
+                settings.log(f"re-judging saved runs failed: {exc!r}")
                 return
+            if any(p.get("again") for p in got.get("profiles") or []):
+                self._look_again = True
             settings.log(f"older runs judged again by the {history.RULES_VERSION} rules: {got}")
             try:
                 if not self.frame.winfo_exists():
@@ -435,6 +447,8 @@ class HistoryPage:
                 if not self.msg_var.get():
                     self.say(text)
                 self.app.set_status(text)
+            if self._look_again:
+                self.rejudge_older()
         self.app.jobs.run(work, done, "Judging saved runs again")
         return True
 
@@ -552,6 +566,11 @@ class HistoryPage:
             notes.append(f"⚠ {n} point{'s' if n != 1 else ''} (ringed) judged by FLUX {', '.join(old)}: "
                          f"{'their' if n != 1 else 'its'} on-sky log is gone, so today's rules cannot read "
                          f"{'them' if n != 1 else 'it'} again.")
+        n = sum(1 for p in self.points if p.get("left_behind"))
+        if n:
+            notes.append(f"⚠ {n} point{'s stand' if n != 1 else ' stands'} on an earlier camera gain or limit (ringed): "
+                         f"{'their' if n != 1 else 'its'} on-sky log is gone or damaged, so FLUX cannot judge "
+                         f"{'them' if n != 1 else 'it'} again.")
         joined = [p for p in self.points if p.get("joined")]
         if joined:
             notes.append(f"{len(joined)} night{'s' if len(joined) != 1 else ''} with no focal length in the headers "
@@ -577,8 +596,8 @@ class HistoryPage:
                              + (f" {uw}" if uw else "") + ".")
                 if key == "bands.zero_point" and channel == "CV":
                     old_f, new_f = (trend_plots.fields(self.points, event, side) for side in (False, True))
-                    if not old_f & new_f:
-                        notes.insert(1, "⚠ Not the same field before and after: in Clear, star colors alone can move the "
+                    if old_f and new_f and old_f != new_f:
+                        notes.insert(1, "⚠ Not the same fields before and after: in Clear, star colors alone can move the "
                                         "zero point by about 0.1 mag.")
             else:
                 notes.insert(0, f"⚠ No point on one side of {display.day(event)} in these dates, so there is no before / after "
@@ -612,6 +631,8 @@ class HistoryPage:
             status = ("(taken off)  " if off else "") + display.text(history.status_text(r))
             if r["kind"] == "onsky" and history.judged_by(r):
                 status += f"  (judged by FLUX {history.judged_by(r)})"
+            if r["kind"] == "onsky" and history.left_behind(r):
+                status += "  (on an earlier camera gain or limit)"
             src = read_words(r, rows)
             if r.get("joined"):
                 src = f"{src}  ({r['joined']})"
@@ -786,7 +807,7 @@ class EventsDialog(tk.Toplevel):
         self.remove_btn = ttk.Button(btns, text="Remove", command=self.remove)
         self.remove_btn.pack(side=tk.LEFT)
         ttk.Button(btns, text="Close", command=self.destroy).pack(side=tk.RIGHT)
-        self.note_box.bind("<Return>", lambda _e: self.add())
+        self.note_box.bind("<Return>", lambda _e: self.change() if self.picked() else self.add())
         self.bind("<Escape>", lambda _e: self.destroy())
         self.fill()
         self.date_entry.focus_set()

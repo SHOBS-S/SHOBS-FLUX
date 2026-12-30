@@ -36,7 +36,7 @@ list belongs to the system, so every gain and filter shows it. When you merge tw
 
 > **Compare the same field.** With no filter (**Clear**), a star's color moves its zero point: the camera sees red light that
 > the catalog's V magnitude leaves out. Two fields with different stars can sit 0.1 mag apart on the same clear night.
-> When the nights before and after an event have no field in common, SHOBS-FLUX says so (⚠) beside the numbers.
+> When the fields before and after an event are not the same ones, SHOBS-FLUX says so (⚠) beside the numbers.
 
 ## The plot
 
@@ -69,8 +69,8 @@ revision**; the status strip names it.
 
 The same happens when the **camera's gain** changes, because a bench run measured it or you typed one. A zero point counts
 electrons, so 5 % more gain makes every zero point 0.06 mag brighter. SHOBS-FLUX works out all saved nights and the profile
-again with the new gain, so the plot never mixes two. A night whose log is gone keeps its old value, with a ring around
-it. To go back, use **Roll back…** on the Systems page (chapter 8).
+again with the new gain, so the plot never mixes two. A night whose log is gone or damaged keeps its old value, with an
+orange ring around it. To go back, use **Roll back…** on the Systems page (chapter 8).
 
 ## The system report
 

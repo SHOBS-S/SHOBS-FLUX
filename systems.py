@@ -374,9 +374,12 @@ def set_event(system: "System", date: str, note: str, was: dict | None = None) -
 
 @_one_at_a_time
 def remove_event(system: "System", event: dict) -> None:
+    """Take an event off the list."""
     rows = load_registry(strict=True)
     row = _entry(rows, system.members)
-    row["events"] = [e for e in row.get("events") or [] if e != event]
+    if event not in (row.get("events") or []):
+        raise EventError("it was changed or removed meanwhile (another FLUX window?): look at the list again")
+    row["events"] = [e for e in row["events"] if e != event]
     save_registry(rows)
 
 

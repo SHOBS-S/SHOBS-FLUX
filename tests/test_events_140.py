@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 import unittest
 
 import history
@@ -104,6 +105,25 @@ class TestEvents(Case):
         fig.canvas.draw()
         self.assertGreaterEqual(ax.xaxis.label.get_window_extent().y0, 0)                 # the words are on the picture
 
+    def test_many_events_in_a_low_plot(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.figure import Figure
+        pts = [{"date": f"2026-10-{d:02d}", "value": 20.0, "sigma": 0.01, "photometric": True} for d in range(1, 28)]
+        ev = [{"date": f"2026-10-{d:02d}", "note": "Collimation " * 5} for d in range(1, 28)]
+        for size in ((11, 3.2), (9, 1.9)):
+            fig = Figure(figsize=size)
+            FigureCanvasAgg(fig)
+            trend_plots.draw_trend(fig, pts, "Zero point", "mag", events=ev, event="2026-10-12")
+            ax = fig.axes[0]
+            self.assertTrue(ax.get_xlabel().startswith("after − before"))
+            self.assertGreater(ax.get_position().height, 0.4)
+            fig.canvas.draw()
+            boxes = [t.get_window_extent() for t in ax.texts]
+            for a, b in zip(boxes, boxes[1:]):
+                self.assertLess(a.x1, b.x0)                                       # no flag runs into the next
+            low = ax.transData.transform((0, 19.99))[1]
+            self.assertGreater(low, max(b.y1 for b in boxes))                     # nor over the lowest point
+
     def test_the_report_lists_them(self):
         (s,) = self.look()
         systems.set_event(s, "2026-10-19", COL)
@@ -167,7 +187,7 @@ class TestGain(Case):
         self.settle()
         pt = [x for x in history.series_points("system", self.d["system_id"], "bands.zero_point", "TG")
               if x["date"] == "2026-10-18"]
-        self.assertTrue(pt[0]["judged_by"])
+        self.assertTrue(pt[0]["left_behind"])
         self.assertEqual(history.stale_runs(), [])
         with open(p, "wb") as fh:                                             # its log is back: judged again
             fh.write(keep)
@@ -176,13 +196,94 @@ class TestGain(Case):
         self.assertEqual(history.stale_runs(), [])
 
     def test_saved_before_flux_kept_the_gain(self):
-        cam = sp.load(self.d["camera_path"])
-        gain = {"values": {"gain_e_per_adu": sp.record(0.25, "e-/ADU", "measured", date="2026-12-27")}}
-        self.assertTrue(history.moved_on(None, "TG", gain, "2026-12-24"))
-        self.assertFalse(history.moved_on(None, "TG", gain, "2026-12-29"))
-        self.assertTrue(history.moved_on(None, "CV", gain, "2026-12-29"))     # the Clear limit is new
+        def cam(gain, source, created="2026-12-20T10:00:00-05:00"):
+            return {"format": sp.CAMERA_FORMAT, "format_version": 1, "profile_id": "x__g1__o1__bin1", "created": created,
+                    "values": {"gain_e_per_adu": sp.record(gain, "e-/ADU", source)}, "per_channel": {}}
+        now = cam(0.25, "measured")
+        os.makedirs(sp.sub_dir("history"), exist_ok=True)
+        for rev, stamp, doc in ((1, "20261224-120000", cam(0.24, "header")), (2, "20261227-120000", cam(0.26, "measured"))):
+            sp.write_json(os.path.join(sp.sub_dir("history"), f"cameras__x__g1__o1__bin1__rev{rev}__{stamp}-000001.json"), doc)
+        for when, moved in (("2026-12-23T09:00:00-05:00", True), ("2026-12-26T09:00:00-05:00", True),
+                            ("2026-12-28T09:00:00-05:00", False), ("sky-20261226-090000-ab12", True),
+                            ("sky-20261228-090000-ab12", False), ("2026-12-01T09:00:00-05:00", True)):
+            self.assertEqual(history.moved_on(None, "TG", now, when), moved, when)
+        self.assertTrue(history.moved_on(None, "CV", now, "2026-12-28T09:00:00-05:00"))     # the Clear limit is new
         self.assertFalse(history.moved_on(None, "V", None, "2026-12-24"))
-        self.assertTrue(cam)
+
+    def unmark(self):
+        """As FLUX 1.3.0 saved them: no night and no filter says what it was judged with."""
+        con = history.connect()
+        for rid, summ in con.execute("SELECT id, summary FROM runs").fetchall():
+            s = json.loads(summ)
+            s.pop("judged_with", None)
+            con.execute("UPDATE runs SET summary = ? WHERE id = ?", (json.dumps(s), rid))
+        con.commit()
+        con.close()
+        doc = sp.load(self.d["system_path"])
+        for k in ("judged_with", "judged_tried"):
+            doc["learning"].pop(k, None)
+        doc["bands"]["TG"]["zero_point"]["run"] = history.new_run_key("sky")
+        sp.write_json(self.d["system_path"], doc)
+
+    def test_nights_and_profile_move_together_after_a_typed_value(self):
+        self.settle()
+        time.sleep(1.1)                                                       # the history folder counts seconds
+        self.unmark()
+        self.assertEqual((history.stale_runs(), history.relearn_needed()), ([], []))
+        was = self.profile_zp()
+        time.sleep(1.1)
+        self.new_gain()
+        doc = sp.load(self.d["system_path"])
+        doc["telescope"]["aperture_mm"] = 350.0                               # saved after the bench run, never learned again
+        sp.save_profile(doc, "test")
+        self.assertEqual((len(history.stale_runs()), len(history.relearn_needed())), (3, 1))
+        self.settle()
+        self.assertAlmostEqual(self.profile_zp() - was, 2.5 * math.log10(1.06), delta=0.003)
+
+    def test_it_settles_when_a_filter_has_no_night(self):
+        self.settle()
+        doc = sp.load(self.d["system_path"])
+        doc["bands"]["TR"] = json.loads(json.dumps(doc["bands"]["TG"]))
+        sp.save_profile(doc, "test")
+        self.new_gain()
+        self.settle()
+        self.assertEqual((history.stale_runs(), history.relearn_needed()), ([], []))
+        self.new_gain()                                                       # and it is tried again for another gain
+        self.assertEqual(len(history.relearn_needed()), 1)
+
+    def test_it_settles_with_two_merged_cameras_of_different_gain(self):
+        other = "zwo-asi2600mc-duo__g100__o50__bin1"
+        cam = sp.load(self.d["camera_path"])
+        cam["profile_id"] = other
+        for ch in [cam["values"]] + list((cam.get("per_channel") or {}).values()):
+            ch["gain_e_per_adu"]["value"] *= 1.02
+        sp.save_profile(cam, "test")
+        path = log(night="2026-09-01", seed=5, setup=dict(synth_sky.ZWO, camera_id=other))
+        a, b = sorted(self.look(), key=lambda s: not s.known)
+        systems.merge(a, b)
+        (x,) = self.batch(path)
+        x.save()
+        self.settle()
+        rev = sp.load(self.d["system_path"])["revision"]
+        self.assertEqual((history.stale_runs(), history.relearn_needed()), ([], []))
+        self.settle()
+        self.assertEqual(sp.load(self.d["system_path"])["revision"], rev)
+
+    def test_what_you_save_meanwhile_is_kept(self):
+        self.settle()
+        self.new_gain()
+
+        def step(words):
+            if words.startswith("Learning"):
+                doc = sp.load(self.d["system_path"])
+                doc["telescope"]["aperture_mm"] = 111.0
+                sp.save_profile(doc, "test")
+        (got,) = history.relearn_profiles(step)
+        self.assertTrue(got["again"])
+        self.assertEqual(sp.load(self.d["system_path"])["telescope"]["aperture_mm"], 111.0)
+        self.settle()                                                         # the next look learns it, with your value
+        self.assertEqual(sp.load(self.d["system_path"])["telescope"]["aperture_mm"], 111.0)
+        self.assertEqual(history.relearn_needed(), [])
 
     def test_a_roll_back_is_not_learned_over(self):
         self.settle()
@@ -268,6 +369,8 @@ class TestWindows(Case):
         d.tree.selection_set(d.tree.get_children()[0])
         self.app.update()
         self.assertFalse(d.remove_btn.instate(["disabled"]))
+        hp.edit_events()
+        self.assertIs(hp.events_dialog, d)                                    # one window
         d.note_var.set("Collimation: again")
         d.change()
         self.assertEqual(hp.event_var.get(), "")                              # the picked one is not there under that name

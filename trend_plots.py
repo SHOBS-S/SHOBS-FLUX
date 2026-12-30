@@ -114,22 +114,35 @@ def shown_events(points: list[dict], events: list[dict] | None, date_from: str =
     return [(i, e) for i, e in enumerate(events or [], 1) if first <= e["date"] <= (date_to or "9999")]
 
 
+def _high(ax) -> float:
+    """The plot's height in points."""
+    return max(20.0, ax.get_position().height * ax.figure.get_figheight() * 72.0)
+
+
 def _mark_events(ax, marks: list[tuple], split: str | None, compact: bool) -> None:
-    """A thin line per event with its number in a flag at the foot; events too close to tell apart share one flag."""
+    """A thin line per event with its number in a flag at the foot; flags that would touch become one."""
     import matplotlib.dates as mdates
     lo, hi = (float(v) for v in ax.get_xlim())
+    size = 6.5 if compact else 8
+    per_day = max(20.0, ax.get_position().width * ax.figure.get_figwidth() * 72.0) / (hi - lo)         # points
+
+    def wide(nums) -> float:
+        return len(", ".join(nums)) * 0.6 * size + 8
     groups: list = []
     for i, e in marks:
         x = float(mdates.date2num(_day(e["date"])))
         if e["date"] != split:
             ax.axvline(x, color=EVENT, linewidth=0.9, linestyle=(0, (2, 2)), zorder=1.5)
-        if groups and x - groups[-1][0] < 0.025 * (hi - lo):
-            groups[-1][1].append(str(i))
-        else:
-            groups.append((x, [str(i)]))
-    for x, nums in groups:
-        ax.text(x, 0.02, ", ".join(nums), transform=ax.get_xaxis_transform(), ha="center", va="bottom",
-                fontsize=6.5 if compact else 8, color=EVENT, zorder=4, clip_on=True,
+        groups.append([x, x, [str(i)]])
+        while len(groups) > 1:
+            (a0, a1, na), (b0, b1, nb) = groups[-2:]
+            if ((b0 + b1) - (a0 + a1)) / 2 * per_day >= (wide(na) + wide(nb)) / 2:
+                break
+            groups[-2:] = [[a0, b1, na + nb]]
+    for x0, x1, nums in groups:
+        words = ", ".join(nums) if len(nums) < 4 else f"{nums[0]}–{nums[-1]}"
+        ax.text((x0 + x1) / 2, 0.02, words, transform=ax.get_xaxis_transform(), ha="center", va="bottom",
+                fontsize=size, color=EVENT, zorder=4, clip_on=True,
                 bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": EVENT, "linewidth": 0.8})
 
 
@@ -138,9 +151,11 @@ KEY_LINES = 4                 # the most lines of event words under a plot
 
 
 def _write_key(fig, ax, items: list[str], bottom: float) -> None:
-    """The events in words under the dates, with room made for them at the foot of the figure."""
+    """The events in words under the dates (the before / after first), with room made for them at the foot of the figure. A
+    low figure gets fewer lines, so that the plot itself never shrinks away."""
     import textwrap
     wide = max(30, int(fig.get_figwidth() * 72 * 0.85 / (0.52 * KEY_SIZE)))
+    high, step = fig.get_figheight() * 72, KEY_SIZE * 1.35
     lines, line = [], ""
     for item in items:
         for part in textwrap.wrap(item, wide) or [""]:
@@ -150,10 +165,15 @@ def _write_key(fig, ax, items: list[str], bottom: float) -> None:
             else:
                 line = f"{line}     {part}" if line else part
     lines.append(line)
-    if len(lines) > KEY_LINES:
-        lines = lines[:KEY_LINES - 1] + ["… and more: see Events…"]
+    most = max(1, min(KEY_LINES, int((0.38 * high - 30) / step)))
+    if len(lines) > most:
+        more = " … (all of them: Events…)"
+        lines = lines[:most]
+        if len(lines[-1]) + len(more) > wide:
+            lines[-1] = lines[-1][:wide - len(more)].rstrip()
+        lines[-1] += more
     ax.set_xlabel("\n".join(lines), fontsize=KEY_SIZE, color=EVENT, loc="left", linespacing=1.25)
-    need = (30 + len(lines) * KEY_SIZE * 1.35) / (fig.get_figheight() * 72)
+    need = (30 + len(lines) * step) / high
     fig.subplots_adjust(bottom=min(0.5, max(bottom, need)))
 
 
@@ -203,6 +223,10 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
         vers = sorted({p["judged_by"] for p in old})
         ax.plot([_day(p["date"]) for p in old], [p["value"] for p in old], linestyle="none", marker="o", ms=11,
                 mfc="none", mec=SPEC_GREY, mew=1.2, zorder=4, label="judged by FLUX " + ", ".join(vers))
+    left = [p for p in pts if p.get("left_behind") and not p.get("judged_by")]
+    if left:                         # the camera's gain or a limit changed since, and their log is gone
+        ax.plot([_day(p["date"]) for p in left], [p["value"] for p in left], linestyle="none", marker="o", ms=11,
+                mfc="none", mec=ORANGE, mew=1.2, zorder=4, label="on an earlier camera gain or limit")
     days = [_day(p["date"]) for p in pts]
     if now and _finite(now.get("value")):
         src = now.get("source") or ""
@@ -229,8 +253,8 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
     if marks:
         _mark_events(ax, marks, str(event)[:10] if event else None, compact)
     if own and (marks or change):
-        _write_key(fig, ax, [f"{i}  {_display_day(_day(e['date']))}: {e['note']}" for i, e in marks]
-                   + ([change] if change else []), bottom)
+        _write_key(fig, ax, ([change] if change else [])
+                   + [f"{i}  {_display_day(_day(e['date']))}: {e['note']}" for i, e in marks], bottom)
     ys = [p["value"] for p in pts] + [v for v in ((now or {}).get("value"), spec) if _finite(v)]
     es = [p["sigma"] if _finite(p.get("sigma")) else 0.0 for p in pts]
     lo = min(y - e for y, e in zip([p["value"] for p in pts], es))
@@ -238,7 +262,12 @@ def draw_trend(fig, points: list[dict], words: str, unit: str, now: dict | None 
     lo, hi = min([lo] + ys), max([hi] + ys)
     pad = (hi - lo) * 0.15 or abs(hi) * 0.05 or 1.0
     ax.ticklabel_format(axis="y", style="plain", useOffset=False) if max(abs(lo), abs(hi)) >= 1 else None
-    ax.set_ylim(lo - pad, hi + pad * (3.0 if compact else 2.2))     # room at the top for the legend
+    top = hi + pad * (3.0 if compact else 2.2)                      # room at the top for the legend
+    foot = lo - pad
+    if marks:                                                       # and at the foot for the flags, under the lowest point
+        f = min(0.35, (17.0 if compact else 21.0) / _high(ax))
+        foot = min(foot, lo - f / (1.0 - f) * (top - lo))
+    ax.set_ylim(foot, top)
     ax.legend(loc="upper left", fontsize=6.5 if compact else 8, frameon=False, ncol=2 if compact else 3)
 
 

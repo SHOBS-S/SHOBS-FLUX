@@ -168,7 +168,7 @@ def roll_back(path: str, revision_path: str, written_by: str = "") -> dict:
         import history
         marks = history.marks_now(doc)
         if marks:
-            doc["learning"] = dict(doc.get("learning") or {}, judged_with=marks)
+            doc["learning"] = dict(doc.get("learning") or {}, judged_tried=marks)
     if written_by:
         doc["written_by"] = written_by
     try:
